@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { FileSearch, RefreshCw } from "lucide-react";
 import { useI18n } from "./i18n.jsx";
 import "./coverage.css";
@@ -53,10 +53,13 @@ export default function ModCoverage({
   busy,
   perform,
   Dialog,
+  report,
+  setReport,
 }) {
   const { t, message, locale } = useI18n();
-  const [open, setOpen] = useState(false),
-    [report, setReport] = useState(null);
+  const [open, setOpen] = useState(false);
+  // Round 65: the scan is expensive, so the report is owned by the app shell and
+  // survives leaving the mod library page. Only a configuration change invalidates it.
   const [kind, setKind] = useState("all"),
     [groupId, setGroupId] = useState("");
   const [snippet, setSnippet] = useState(null),
@@ -69,7 +72,12 @@ export default function ModCoverage({
     state.settings.launchMode,
     state.game.version,
   ]);
+  // An effect runs on mount too: without this ref, returning to the page would clear a
+  // report that belongs to the same configuration. Only a real stamp change invalidates it.
+  const stampRef = useRef(stamp);
   useEffect(() => {
+    if (stampRef.current === stamp) return;
+    stampRef.current = stamp;
     setReport(null);
     setSnippet(null);
     setGroupId("");
@@ -83,15 +91,28 @@ export default function ModCoverage({
           .includes(query.trim().toLocaleLowerCase())),
   );
   const selected = groups.find((group) => group.id === groupId) || groups[0];
+  // A real 26-mod playset produces one notice per affected file category, so the
+  // dialog opened with 14 separate lines and the evidence list started 832 px
+  // below the top — the useful part was off screen. Keep every message, but put
+  // them behind a summary that names the affected mods.
+  const noticedMods = new Set();
+  for (const notice of report?.notices || []) {
+    const name = /^模组「(.+?)」：/.exec(notice)?.[1];
+    if (name) noticedMods.add(name);
+  }
   const scan = () =>
     perform("coverage-scan", async () => {
       setError("");
       setSnippet(null);
-      setReport(null);
+      // Round 50: this used to clear the report BEFORE awaiting the scan, so a
+      // cancelled or failed re-check threw away the result the user was reading — the
+      // dialog fell back to "检查当前组合" with only an error line. Keep the previous
+      // report until a new one actually arrives, and say that it is still the old one.
       try {
         const next = await api.scanModCoverage();
         setReport(next);
         setGroupId("");
+        setError("");
         return next;
       } catch (e) {
         setError(e.message);
@@ -141,6 +162,11 @@ export default function ModCoverage({
             </p>
             <div className="coverage-toolbar">
               <strong>{active.name}</strong>
+              {/* The check walks every enabled mod's files. Naming the scope up
+                  front tells the user what the wait is proportional to. */}
+              <span className="coverage-scope">
+                {t("{0} 个已启用模组", { 0: (active.modIds || []).length })}
+              </span>
               <button
                 className="button primary"
                 disabled={busy || !api.scanModCoverage}
@@ -153,6 +179,9 @@ export default function ModCoverage({
             {error && (
               <p className="inline-note" role="alert">
                 {message(error)}
+                {/* Say explicitly that the numbers below are from the previous run, or
+                    a failed re-check looks like a half-broken result. */}
+                {report ? ` ${t("下面仍是上一次检查的结果。")}` : ""}
               </p>
             )}
             {report && (
@@ -167,7 +196,7 @@ export default function ModCoverage({
                   <span>
                     {new Date(report.checkedAt).toLocaleString(locale)}
                   </span>
-                </div>
+                </div>{" "}
                 <p
                   className={`inline-note ${report.partial ? "coverage-partial" : ""}`}
                   role="status"
@@ -178,11 +207,19 @@ export default function ModCoverage({
                       : "已完成当前检查范围；结果不能证明所有 Mod 兼容。",
                   )}
                 </p>
-                {report.notices.map((notice, index) => (
-                  <p className="performance-hint" key={index}>
-                    {message(notice)}
-                  </p>
-                ))}
+                {!!report.notices.length && (
+                  <details className="coverage-notices">
+                    <summary>
+                      {t("涉及 {0} 个 Mod、{1} 条说明", {
+                        0: noticedMods.size,
+                        1: report.notices.length,
+                      })}
+                    </summary>
+                    {report.notices.map((notice, index) => (
+                      <p key={index}>{message(notice)}</p>
+                    ))}
+                  </details>
+                )}
                 <details className="coverage-mods">
                   <summary>{t("查看检查范围")}</summary>
                   {report.mods.map((mod) => (

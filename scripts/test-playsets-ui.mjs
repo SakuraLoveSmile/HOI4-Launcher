@@ -1,4 +1,5 @@
 import { chromium } from "playwright";
+import { waitForPreview } from "./preview-server.mjs";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import fs from "node:fs/promises";
@@ -133,11 +134,11 @@ try {
   server.stderr.on("data", (data) => {
     serverLog += data;
   });
-  await until(async () => {
-    if (server.exitCode !== null)
-      throw new Error(`Preview server exited: ${serverLog}`);
-    return serverLog.includes("127.0.0.1:4187");
-  }, "preview server startup");
+  await waitForPreview({
+    server,
+    getLog: () => serverLog,
+    origin: "http://127.0.0.1:4187",
+  });
   browser = await chromium.launch({
     channel: process.env.TEST_BROWSER_CHANNEL || "msedge",
     headless: true,
@@ -301,6 +302,78 @@ try {
   );
   await librarySearch.fill("");
   await memberSearch.fill("");
+  // Leaving the page and coming back must not throw the view away: the source
+  // tab, status filter, sort order, both searches and the density choice are
+  // the user's setup, not page-local state.
+  await library.getByRole("button", { name: "创意工坊", exact: true }).click();
+  await page
+    .getByLabel("模组状态筛选", { exact: true })
+    .selectOption("unadded");
+  await page
+    .getByLabel("模组库排序", { exact: true })
+    .selectOption("name-desc");
+  await librarySearch.fill("A");
+  await memberSearch.fill("B");
+  const densityOnce = page.getByRole("button", {
+    name: "简化显示",
+    exact: true,
+  });
+  await densityOnce.click();
+  await page.getByRole("button", { name: /^总览/ }).click();
+  await openMods();
+  check(
+    (await librarySearch.inputValue()) === "A" &&
+      (await memberSearch.inputValue()) === "B" &&
+      (await page.getByLabel("模组状态筛选", { exact: true }).inputValue()) ===
+        "unadded" &&
+      (await page.getByLabel("模组库排序", { exact: true }).inputValue()) ===
+        "name-desc" &&
+      (await densityOnce.getAttribute("aria-pressed")) === "true" &&
+      (await library
+        .getByRole("button", { name: "创意工坊", exact: true })
+        .getAttribute("aria-pressed")) === "true",
+    "the mods view keeps its filters, searches and density across page switches",
+  );
+  await densityOnce.click();
+  await library.getByRole("button", { name: "全部模组", exact: true }).click();
+  await page.getByLabel("模组状态筛选", { exact: true }).selectOption("all");
+  await page.getByLabel("模组库排序", { exact: true }).selectOption("name");
+  await librarySearch.fill("");
+  await memberSearch.fill("");
+  // A 398-mod library must not spend its whole tab order on mod rows: one row
+  // per column is a tab stop, arrows walk the rows.
+  await librarySearch.focus();
+  let tabPresses = 0;
+  for (let index = 1; index <= 40; index++) {
+    await page.keyboard.press("Tab");
+    if (
+      await page.evaluate(() =>
+        Boolean(document.activeElement?.closest?.(".playset-members")),
+      )
+    ) {
+      tabPresses = index;
+      break;
+    }
+  }
+  check(
+    tabPresses > 0 && tabPresses <= 15,
+    `Tab reaches the playset column in ${tabPresses} presses with the full library`,
+  );
+  const firstMember = members.locator(".mod-row").first();
+  await firstMember.focus();
+  const beforeArrow = await firstMember.getAttribute("data-mod-id");
+  await page.keyboard.press("ArrowDown");
+  const afterArrow = await page.evaluate(
+    () => document.activeElement?.dataset?.modId,
+  );
+  await page.keyboard.press("ArrowUp");
+  check(
+    afterArrow &&
+      afterArrow !== beforeArrow &&
+      (await page.evaluate(() => document.activeElement?.dataset?.modId)) ===
+        beforeArrow,
+    "arrow keys walk the playset rows and come back",
+  );
   await add("gamma");
   check(
     (await active()).modIds.includes("local:gamma.mod"),
@@ -536,14 +609,40 @@ try {
   assert.deepEqual((await active()).modOrder, ["local:alpha.mod"]);
   check(true, "bulk add affects only matching library mods");
   await librarySearch.fill("");
+  // The same button adds the whole filtered library. It now states the count in its
+  // own label, so the decision is possible before the press; above a small number
+  // it asks for confirmation first (see tests/bulk-add.test.cjs). This fixture has
+  // four mods and one is already a member, so it stays below that threshold — only
+  // the label is asserted here, leaving the playset for the checks below.
+  const bulkAdd = library.getByRole("button", { name: /^加入 \d+ 个模组$/ });
+  const bulkLabel = (await bulkAdd.textContent()).trim();
+  check(
+    Number(bulkLabel.replace(/\D+/g, "")) === 3,
+    "the bulk add button states how many mods it will add before the press",
+  );
   await add("beta");
   await members.getByRole("button", { name: "全部停用", exact: true }).click();
+  check(
+    (await page.locator(".playset-confirm").count()) === 1,
+    "disabling every mod asks for confirmation and states the affected count",
+  );
+  await page
+    .locator(".playset-confirm")
+    .getByRole("button", { name: "停用全部", exact: true })
+    .click();
   await until(async () => (await active()).modIds.length === 0, "bulk disable");
   await settled();
   await memberSearch.fill("Beta");
+  // The mirror image of 加入筛选结果: with a single match the label stays plain and no
+  // confirmation appears. Round 31 found this button enabling hundreds of rows with
+  // no count and no confirmation; the shared rule now covers both directions.
   await members
     .getByRole("button", { name: "启用筛选结果", exact: true })
     .click();
+  check(
+    (await page.locator(".playset-confirm").count()) === 0,
+    "a single-row bulk enable does not ask for confirmation",
+  );
   await until(
     async () => (await active()).modIds.length === 1,
     "filtered bulk enable",
@@ -593,6 +692,17 @@ try {
   await page
     .getByRole("button", { name: "删除当前播放集", exact: true })
     .click();
+  // Deleting throws away the arrangement, not just a name: the confirmation has to
+  // say how many mods and how many of them were enabled, or the user learns that
+  // after the fact.
+  const deleteText = await page
+    .getByRole("dialog")
+    .innerText()
+    .then((text) => text.replace(/\s+/g, " "));
+  check(
+    /\d+ 个模组/.test(deleteText) && /\d+ 个处于启用状态/.test(deleteText),
+    "the delete confirmation states the mod count and how many were enabled",
+  );
   await page.getByRole("button", { name: "删除播放集", exact: true }).click();
   await page.getByRole("dialog").waitFor({ state: "hidden" });
   const final = await launcher.getState();

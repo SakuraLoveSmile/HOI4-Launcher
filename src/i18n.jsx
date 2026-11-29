@@ -13,12 +13,41 @@ import {
   translatedTemplate,
   translateMessage,
   formatDiagnostic,
-} from "./i18n-core.mjs";
+  loadCatalog,
+  hasCatalog,
+} from "./i18n-runtime.mjs";
 const Context = createContext(null);
 const token = /\{(\d+)\}/g;
+
+// Start fetching the user's most likely catalog while the renderer waits for
+// the first state read, so choosing a language rarely waits on a chunk.
+function systemLanguage() {
+  if (typeof navigator === "undefined") return "";
+  const value = String(
+    navigator.languages?.[0] || navigator.language || "",
+  ).toLowerCase();
+  if (value.startsWith("zh"))
+    return /-(tw|hk|mo)\b/.test(value) ? "zh-hant" : "zh-hans";
+  const base = value.split("-")[0];
+  return base && base !== "en" ? base : "";
+}
+const prefetch = systemLanguage();
+if (prefetch) loadCatalog(prefetch);
+
 export function I18nProvider({ children }) {
   const [language, setLanguage] = useState("zh-hans");
+  const [catalogVersion, setCatalogVersion] = useState(0);
   const effective = availableLanguage(language);
+  useEffect(() => {
+    if (hasCatalog(effective)) return undefined;
+    let mounted = true;
+    loadCatalog(effective).then((loaded) => {
+      if (mounted && loaded) setCatalogVersion((value) => value + 1);
+    });
+    return () => {
+      mounted = false;
+    };
+  }, [effective]);
   const context = useMemo(() => {
     const locale = languages.find((item) => item.id === effective).locale;
     return {
@@ -33,7 +62,7 @@ export function I18nProvider({ children }) {
           : translateMessage(effective, value ?? fallback),
       date: (value) => new Intl.DateTimeFormat(locale).format(new Date(value)),
     };
-  }, [effective, language]);
+  }, [effective, language, catalogVersion]);
   useEffect(() => {
     document.documentElement.lang = context.locale;
     document.title = context.t("IRONCLAD · 钢铁雄心 IV 启动器");

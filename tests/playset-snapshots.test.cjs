@@ -213,7 +213,9 @@ test(
 
 test(
   "restore creates fixed local projects and one new playset, preserves originals and honors external descriptors",
-  { timeout: 30000 },
+  // Copying every snapshot file and re-verifying each digest is real disk work; it
+  // takes ~10 s alone and exceeded 30 s while the other heavy suites ran beside it.
+  { timeout: 120000 },
   async (t) => {
     const f = await fixture(t),
       snapshot = await f.service.create({ name: "Restore set" }),

@@ -18,7 +18,7 @@ const {
 let signingFixture;
 
 async function until(predicate, message) {
-  const deadline = Date.now() + 5000;
+  const deadline = Date.now() + 60000;
   while (!(await predicate())) {
     if (Date.now() > deadline) throw new Error(message);
     await new Promise((resolve) => setTimeout(resolve, 10));

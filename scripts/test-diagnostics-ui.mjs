@@ -7,6 +7,7 @@ import os from "node:os";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { translate } from "../src/i18n-core.mjs";
+import { waitForPreview } from "./preview-server.mjs";
 const require = createRequire(import.meta.url);
 const { createLauncherService } = require("../electron/launcher-service.cjs");
 const {
@@ -227,11 +228,11 @@ try {
   server.stderr.on("data", (value) => {
     log += value;
   });
-  const deadline = Date.now() + 15000;
-  while (!log.includes(`127.0.0.1:${port}`)) {
-    if (server.exitCode !== null || Date.now() > deadline) throw new Error(log);
-    await new Promise((resolve) => setTimeout(resolve, 50));
-  }
+  await waitForPreview({
+    server,
+    getLog: () => log,
+    origin: `http://127.0.0.1:${port}`,
+  });
   browser = await chromium.launch({
     channel: process.env.TEST_BROWSER_CHANNEL || "msedge",
     headless: true,

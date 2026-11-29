@@ -11,7 +11,10 @@ const { createPdxDownloads } = require("../electron/pdx-downloads.cjs");
 const { createPdxInstallService } = require("../electron/pdx-install.cjs");
 const { createPdxFixture } = require("../scripts/pdx-fixture.cjs");
 
-async function waitFor(predicate, message, timeoutMs = 2000) {
+// The whole suite runs beside a dozen other test files, so a two-second budget
+// measures the machine's load rather than the behaviour under test. Keep the
+// polling responsive but give a slow machine room before declaring a stall.
+async function waitFor(predicate, message, timeoutMs = 30000) {
   const deadline = Date.now() + timeoutMs;
   while (!(await predicate())) {
     if (Date.now() >= deadline) throw new Error(message);

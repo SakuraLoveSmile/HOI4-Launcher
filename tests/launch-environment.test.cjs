@@ -441,6 +441,33 @@ test("a missing item does not prevent other enabled mods from being fingerprinte
   assert.equal(hashes["workshop:1"].status, "verified");
 });
 
+test("directory hashing stays proportional to the content, not to the directory depth", async (t) => {
+  const f = await fixture(t);
+  // A real workshop mod holds thousands of files several directories deep. The
+  // per-file ancestor walk made this cost tens of thousands of stats, so assert
+  // the scan does not re-walk the chain for every file.
+  const nested = path.join(f.two, "common", "decisions", "deep");
+  await fs.mkdir(nested, { recursive: true });
+  for (let index = 0; index < 60; index++)
+    await fs.writeFile(
+      path.join(nested, `file-${index}.txt`),
+      `value = ${index}\n`,
+    );
+  const original = fs.realpath;
+  let realpathCalls = 0;
+  t.mock.method(fs, "realpath", (...args) => {
+    realpathCalls++;
+    return original(...args);
+  });
+  const hashes = await fingerprintMods(f.state);
+  assert.equal(hashes["local:two.mod"].status, "verified");
+  // One chain per fingerprint plus one check per directory, not per file.
+  assert.ok(
+    realpathCalls < 60,
+    `realpath should not scale with file count (was ${realpathCalls})`,
+  );
+});
+
 test("directory junctions are rejected at the content root, within the tree and in an ancestor", async (t) => {
   const f = await fixture(t),
     linked = path.join(f.root, "linked");

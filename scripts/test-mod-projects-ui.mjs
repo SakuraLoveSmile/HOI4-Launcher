@@ -1,4 +1,5 @@
 import { chromium } from "playwright";
+import { waitForPreview } from "./preview-server.mjs";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import fs from "node:fs/promises";
@@ -155,7 +156,11 @@ try {
   server.stderr.on("data", (data) => {
     serverLog += data;
   });
-  await until(() => serverLog.includes("127.0.0.1:4193"), "Vite preview");
+  await waitForPreview({
+    server,
+    getLog: () => serverLog,
+    origin: "http://127.0.0.1:4193",
+  });
   browser = await chromium.launch({
     channel: process.env.TEST_BROWSER_CHANNEL || "msedge",
     headless: true,
@@ -213,6 +218,31 @@ try {
         .isChecked()),
     "library context entry preselects the clicked original and leaves baseline confirmation unchecked",
   );
+  // A library can hold hundreds of mods; the picker only grows a filter then.
+  // The filter logic itself is covered by tests/source-filter.test.cjs, including
+  // the case where a filtered-out selection must stay visible.
+  const filter = page.getByLabel("查找模组", { exact: true });
+  if ((await filter.count()) > 0) {
+    const sourceCount = await page
+      .getByLabel("来源模组", { exact: true })
+      .locator("option")
+      .count();
+    await filter.fill("no-such-source");
+    await until(
+      async () =>
+        (await page
+          .getByLabel("来源模组", { exact: true })
+          .locator("option")
+          .count()) < sourceCount,
+      "source filter narrows the list",
+    );
+    check(
+      (await page.getByLabel("来源模组", { exact: true }).inputValue()) ===
+        "workshop:123",
+      "a filtered-out selection stays visible so the form never lies about the source",
+    );
+    await filter.fill("");
+  }
   await page
     .getByRole("dialog")
     .getByRole("button", { name: "取消", exact: true })
@@ -408,6 +438,17 @@ try {
   nextOpen = backupPath;
   await page.getByRole("button", { name: "创建二改项目", exact: true }).click();
   await page.getByLabel("导入来源", { exact: true }).selectOption("backup");
+  // A local source does not wait on Steam, and pressing the button opens a
+  // picker rather than creating anything straight away; the dialog has to say so.
+  const backupHint = await page
+    .getByRole("dialog")
+    .innerText()
+    .then((text) => text.replace(/\s+/g, " "));
+  check(
+    /选择此前导出的项目备份/.test(backupHint) &&
+      !/工坊原始版本需连接 Steam/.test(backupHint),
+    "a backup source explains the picker and drops the Steam-only hint",
+  );
   await page.getByRole("button", { name: "创建独立项目", exact: true }).click();
   await until(
     async () => (await projects.list()).projects.length === 2,

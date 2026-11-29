@@ -47,6 +47,11 @@ export function SnapshotProgress({ api, active }) {
           {t("取消")}
         </button>
       )}
+      {value &&
+        !value.canCancel &&
+        ["restoring", "committing"].includes(value.phase) && (
+          <small>{t("此阶段不可取消，请稍候。")}</small>
+        )}
     </div>
   );
 }
@@ -66,6 +71,7 @@ export default function PlaysetSnapshots({
   const [name, setName] = useState(""),
     [selectedId, setSelectedId] = useState(""),
     [restore, setRestore] = useState(false),
+    [discard, setDiscard] = useState(null),
     [verified, setVerified] = useState("");
   const selected =
     data?.snapshots.find((s) => s.id === selectedId) || data?.snapshots[0];
@@ -319,28 +325,80 @@ export default function PlaysetSnapshots({
                   </>
                 )}
                 {!!data?.retainedDirectories?.length && (
-                  <details>
+                  // Open by default: this section now carries the only exit for the
+                  // space these directories take, so hiding it behind a collapsed
+                  // summary would hide the action too.
+                  <details open>
                     <summary>{t("未完成的快照目录已保留")}</summary>
+                    <p className="performance-hint">
+                      {t(
+                        "这些是取消或中断留下的未完成副本，不会出现在快照列表里。可以只删除它们，已保存的快照不受影响。",
+                      )}
+                    </p>
                     {data.retainedDirectories.map((item) => (
                       <div className="snapshot-retained" key={item.id}>
                         <span>{item.path}</span>
-                        <button
-                          className="text-button"
-                          disabled={busy}
-                          onClick={() =>
-                            action("folder", () =>
-                              api.openPlaysetSnapshotFolder(item.id),
-                            )
-                          }
-                        >
-                          {t("打开目录")}
-                        </button>
+                        <div className="button-row">
+                          <button
+                            className="text-button"
+                            disabled={busy}
+                            onClick={() =>
+                              action("folder", () =>
+                                api.openPlaysetSnapshotFolder(item.id),
+                              )
+                            }
+                          >
+                            {t("打开目录")}
+                          </button>
+                          <button
+                            className="text-button danger"
+                            disabled={busy}
+                            onClick={() => setDiscard(item)}
+                          >
+                            {t("删除此未完成快照")}
+                          </button>
+                        </div>
                       </div>
                     ))}
                   </details>
                 )}
               </>
             )}
+          </div>
+        </Dialog>
+      )}
+      {discard && (
+        <Dialog
+          title={t("删除未完成的组合快照")}
+          onClose={() => !busy && setDiscard(null)}
+        >
+          <p className="modal-description">
+            {t(
+              "这份快照没有完成保存，无法用于恢复；删除只会移除这个未完成的副本，已保存的快照与当前播放集不受影响。",
+            )}
+          </p>
+          <p className="path-box">{discard.path}</p>
+          <div className="modal-actions">
+            <button
+              className="button subtle"
+              disabled={busy}
+              onClick={() => setDiscard(null)}
+            >
+              {t("取消")}
+            </button>
+            <button
+              className="button danger"
+              disabled={busy}
+              onClick={async () => {
+                const id = discard.id;
+                const result = await action("discard", () =>
+                  api.discardPlaysetSnapshot(id),
+                );
+                if (result !== null) setDiscard(null);
+              }}
+            >
+              {t("删除未完成快照")}
+            </button>
           </div>
         </Dialog>
       )}

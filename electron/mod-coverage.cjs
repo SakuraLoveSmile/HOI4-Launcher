@@ -104,7 +104,18 @@ async function safeStat(filename) {
   return stat;
 }
 async function assertStat(filename, expected) {
-  const actual = await safeStat(filename);
+  // Round 50: a mod deleted or moved between the scan and clicking its evidence row made
+  // this throw the raw Node error ("ENOENT: no such file or directory, lstat 'C:\\…'"),
+  // which reached the dialog with an absolute path in it. A missing file is simply
+  // "the evidence changed", like any other difference.
+  let actual;
+  try {
+    actual = await safeStat(filename);
+  } catch (error) {
+    if (error.code === "ENOENT")
+      throw failure("证据文件已变化，请重新检查覆盖证据。");
+    throw error;
+  }
   if (!stableStat(expected, actual))
     throw failure("证据文件已变化，请重新检查覆盖证据。");
   return actual;

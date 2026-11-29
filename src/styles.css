@@ -3,7 +3,6 @@
   color: var(--text);
   background: var(--bg);
   font-synthesis: none;
-  text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
   font-size: 14px;
   font-weight: 400;
@@ -501,6 +500,8 @@ h1 {
 .hero {
   position: relative;
   overflow: hidden;
+  display: flex;
+  flex-direction: column;
   border: 1px solid var(--line-strong);
   background: linear-gradient(
     120deg,
@@ -539,6 +540,10 @@ h1 {
   padding: 29px 33px 29px;
   position: relative;
   z-index: 1;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
 }
 .hero-overline {
   display: flex;
@@ -589,6 +594,24 @@ h1 {
   display: flex;
   align-items: center;
   gap: 18px;
+  flex-wrap: wrap;
+}
+/* A disabled 启动游戏 gets no tooltip and no focus, so the reason it is disabled
+   has to be on the page. */
+.launch-blocker {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  color: var(--warning);
+  font-size: 11px;
+  line-height: 1.6;
+  flex-basis: 100%;
+}
+/* The game died after starting. Distinct from a blocker: the button is usable and
+   the previous attempt left something behind worth reporting. */
+.launch-blocker.launch-crashed {
+  color: var(--danger);
 }
 .launch-button {
   background: var(--gold);
@@ -1484,6 +1507,50 @@ h1 {
   color: var(--text-secondary);
   text-align: center;
 }
+/* Last resort when a component throws: the whole window used to go blank because
+   React unmounts the tree on an uncaught error. */
+.render-crash {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 100vh;
+  flex-direction: column;
+  gap: 16px;
+  padding: 40px 24px;
+  color: var(--text-secondary);
+  text-align: center;
+}
+.render-crash h1 {
+  font-size: 19px;
+  color: var(--text);
+}
+.render-crash p {
+  font-size: 12px;
+  line-height: 1.8;
+  max-width: 620px;
+  margin: 0;
+}
+.render-crash pre {
+  max-width: 720px;
+  max-height: 240px;
+  overflow: auto;
+  margin: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--panel-raised);
+  font-size: 11px;
+  text-align: left;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.render-crash-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
 .loading-panel h2 {
   font-size: 19px;
 }
@@ -1512,6 +1579,12 @@ h1 {
   font-size: 12px;
   line-height: 1.65;
   animation: fade-in 0.2s ease;
+  /* A confirmation is information, not a control. It sits over the list for
+     five seconds after almost every action, and with a normal hit area it
+     swallowed clicks aimed at the row underneath: toggling one DLC left the
+     next toggle under the toast dead for those five seconds. Clicks pass
+     through except on the close button, which opts back in below. */
+  pointer-events: none;
 }
 .toast.error {
   border-color: var(--danger-line);
@@ -1526,6 +1599,7 @@ h1 {
   color: inherit;
   margin-left: 8px;
   padding: 2px;
+  pointer-events: auto;
 }
 .modal-backdrop {
   position: fixed;
@@ -2305,6 +2379,12 @@ h1 {
   color: var(--muted);
   margin-top: 6px;
 }
+/* Which set the DLC switches are currently showing: the game's own file, or this
+   playset's own saved choice. */
+.feature-intro p.feature-intro-source {
+  color: var(--gold);
+  margin-top: 3px;
+}
 .feature-intro > span {
   font-size: 11px;
   color: var(--text-secondary);
@@ -2410,6 +2490,17 @@ h1 {
   padding: 10px 12px;
   margin-top: 12px;
   overflow-wrap: anywhere;
+}
+/* A field-level validation message stays attached to its input, so the user does
+   not have to relate a corner toast back to the field that rejected the value. */
+.field-error {
+  color: var(--danger);
+  font-size: 11px;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+.field-error::before {
+  content: "⚠ ";
 }
 .transfer-toolbar {
   display: flex;
@@ -2661,21 +2752,6 @@ h1 {
   display: grid;
   gap: 20px;
 }
-.catalog-intro {
-  padding: 28px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 20px;
-}
-.catalog-intro h2 {
-  margin: 8px 0 12px;
-}
-.catalog-intro p:not(.eyebrow) {
-  color: var(--muted);
-  font-size: 12px;
-  line-height: 1.8;
-}
 .catalog-panel {
   padding: 22px;
 }
@@ -2709,11 +2785,38 @@ h1 {
   display: flex;
   flex-direction: column;
 }
+.catalog-cover {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  border-radius: 7px;
+  border: 1px solid var(--line);
+  background: var(--panel-inset);
+  margin-bottom: 14px;
+}
 .catalog-card-header {
   display: flex;
   justify-content: space-between;
   color: var(--green);
   font-size: 10px;
+}
+/* The 下载 panel lives below the whole grid, so a card states its own progress while
+   its download runs — otherwise the only feedback is "every button went grey". */
+.catalog-card.is-downloading .catalog-card-header span {
+  color: var(--gold);
+}
+.catalog-card-progress {
+  width: 100%;
+  height: 3px;
+  appearance: none;
+  border: 0;
+  background: var(--line);
+}
+.catalog-card-progress::-webkit-progress-bar {
+  background: var(--line);
+}
+.catalog-card-progress::-webkit-progress-value {
+  background: var(--gold);
 }
 .catalog-card h3 {
   overflow-wrap: anywhere;
@@ -2765,7 +2868,6 @@ h1 {
   .catalog-grid {
     grid-template-columns: 1fr;
   }
-  .catalog-intro,
   .catalog-toolbar {
     flex-wrap: wrap;
   }

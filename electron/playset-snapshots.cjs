@@ -617,14 +617,30 @@ function createPlaysetSnapshotService({
         await data.directory(root);
       } catch (error) {
         if (error.code === "ENOENT")
-          return { snapshots, notices, retainedDirectories };
+          return {
+            snapshots,
+            notices,
+            retainedDirectories,
+            truncated: false,
+          };
         throw error;
       }
       const entries = await fs.opendir(root);
-      let seen = 0;
+      let seen = 0,
+        hidden = 0,
+        // Round 49: this used to throw above 500 directories, which made the whole panel
+        // unusable — and the only way to reach 500 was abandoned/cancelled captures,
+        // since nothing could delete them. Inspect at most 500 (each requires reading a
+        // record) but keep counting the rest from the directory stream, so the notice
+        // tells the truth about how much is still there.
+        truncated = false;
       for await (const entry of entries) {
         if (!data.UUID.test(entry.name)) continue;
-        if (++seen > 500) throw failure("组合快照目录超过 500 项，请先整理。");
+        if (++seen > 500) {
+          truncated = true;
+          hidden += 1;
+          continue;
+        }
         try {
           const { record } = await load(entry.name);
           if (
@@ -671,14 +687,63 @@ function createPlaysetSnapshotService({
           );
         }
       }
+      if (truncated)
+        notices.push(
+          `组合快照目录超过 500 项（共 ${seen} 项），仅检查前 500 项；另有 ${hidden} 项未显示，删除未完成的快照后可继续浏览。`,
+        );
       return {
         snapshots: snapshots.sort((a, b) =>
           b.createdAt.localeCompare(a.createdAt),
         ),
         notices: [...new Set(notices)],
         retainedDirectories,
+        truncated,
       };
     },
+    // Round 49: a cancelled capture keeps its directory on purpose ("未完成内容已保留"),
+    // but nothing could ever remove it — a cancelled copy of a 0.92 GiB library held
+    // ~56 MB forever, and enough of them bricked the list at the 500-entry cap. Only
+    // directories WITHOUT a valid complete record can be discarded: saved snapshots are
+    // the user's content and are not deletable here.
+    discard: (value) =>
+      serial(true, async () => {
+        id(value);
+        const directory = directoryFor(value);
+        // Refuse to touch a directory that holds a valid record.
+        const existing = await load(value).catch(() => null);
+        if (existing)
+          throw failure(
+            "这是已保存的组合快照，不能在面板里删除；未完成的快照才可以删除。",
+          );
+        const entry = await data.directory(directory);
+        if (!data.samePath(entry, directory))
+          throw failure("组合快照目录包含链接，未删除任何内容。");
+        // Walk first so a link or unexpected entry aborts before anything is removed.
+        const pendingDirectories = [directory],
+          files = [],
+          directories = [];
+        while (pendingDirectories.length) {
+          const current = pendingDirectories.pop();
+          const children = await fs.readdir(current, { withFileTypes: true });
+          for (const child of children) {
+            const target = path.join(current, child.name);
+            if (child.isSymbolicLink())
+              throw failure("组合快照目录包含链接，未删除任何内容。");
+            if (child.isDirectory()) {
+              directories.push(target);
+              pendingDirectories.push(target);
+            } else if (child.isFile()) files.push(target);
+            else throw failure("组合快照目录包含特殊文件，未删除任何内容。");
+          }
+        }
+        await gameGuard();
+        for (const file of files) await fs.unlink(file);
+        // Deepest first so each directory is empty when removed.
+        for (const item of directories.sort((a, b) => b.length - a.length))
+          await fs.rmdir(item);
+        await fs.rmdir(directory);
+        return { id: value, discarded: true };
+      }),
     create: (input) =>
       serial(true, async () => {
         if (!object(input) || Object.keys(input).some((k) => k !== "name"))

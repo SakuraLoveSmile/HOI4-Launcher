@@ -14,7 +14,7 @@ const {
   digest,
 } = require("./fixtures/pdx-patches/create-fixture.cjs");
 async function until(predicate) {
-  const deadline = Date.now() + 15000;
+  const deadline = Date.now() + 60000;
   while (!(await predicate())) {
     if (Date.now() > deadline)
       throw new Error("Patch integration did not settle");

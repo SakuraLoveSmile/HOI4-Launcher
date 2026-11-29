@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { Layers3, Plus, Pencil, Trash2, FolderOpen } from "lucide-react";
 import { useI18n } from "./i18n.jsx";
+import { builtInLabel } from "./default-names.mjs";
 import "./game-instances.css";
 
 export default function GameInstances({
@@ -52,7 +53,7 @@ export default function GameInstances({
       >
         {instances.map((instance) => (
           <option key={instance.id} value={instance.id}>
-            {instance.name}
+            {builtInLabel(instance.name, instance.id, t)}
           </option>
         ))}
       </select>

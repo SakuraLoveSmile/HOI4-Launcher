@@ -1,4 +1,5 @@
 import { chromium } from "playwright";
+import { waitForPreview } from "./preview-server.mjs";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import fs from "node:fs/promises";
@@ -133,9 +134,10 @@ try {
   server.stderr.on("data", (b) => {
     serverLog += b;
   });
-  await until(() => {
-    if (server.exitCode !== null) throw new Error(serverLog);
-    return serverLog.includes("127.0.0.1:4197");
+  await waitForPreview({
+    server,
+    getLog: () => serverLog,
+    origin: "http://127.0.0.1:4197",
   });
   browser = await chromium.launch({
     channel: process.env.TEST_BROWSER_CHANNEL || "msedge",
@@ -176,6 +178,12 @@ try {
     name: "跨 Mod 覆盖证据",
     exact: true,
   });
+  // The wait is proportional to how many mods are enabled, so the scope is named
+  // before the press rather than only in the report afterwards.
+  check(
+    /2 个已启用模组/.test(await manager.innerText()),
+    "the coverage dialog names how many enabled mods the check will walk",
+  );
   await manager
     .getByRole("button", { name: "检查当前组合", exact: true })
     .click();
@@ -192,6 +200,36 @@ try {
     ),
     "all four kinds of evidence reach the interface",
   );
+
+  // Round 65: a scan is expensive. Leaving the mod library page and coming back must not
+  // drop the report silently; the button label proves the old report is still on screen.
+  const scansBefore = lastReport;
+  await page
+    .getByRole("button", { name: "关闭对话框", exact: true })
+    .first()
+    .click();
+  await page.getByRole("button", { name: /总览/ }).first().click();
+  await page.waitForTimeout(500);
+  await page
+    .getByRole("button", { name: /模组管理/ })
+    .first()
+    .click();
+  await page.waitForTimeout(500);
+  await page.getByRole("button", { name: "覆盖检查", exact: true }).click();
+  await page.waitForTimeout(400);
+  check(
+    Boolean(
+      await manager
+        .getByRole("button", { name: "重新检查覆盖", exact: true })
+        .count(),
+    ) && lastReport === scansBefore,
+    "the previous coverage report survives leaving and re-entering the page without a rescan",
+  );
+  await page
+    .getByRole("button", { name: "关闭", exact: true })
+    .first()
+    .click()
+    .catch(() => {});
   check(
     !lastReport.groups.some(
       (g) => g.value === "fake.2" || g.value === "Author reference",
@@ -305,6 +343,25 @@ try {
       ),
     "missing enabled content remains explicitly outside the completed scan",
   );
+  // A full library produces one notice per mod and file category. They stay
+  // available, but behind a summary: 14 open lines pushed the evidence list off
+  // screen before this.
+  const noticeSummary = manager.locator(".coverage-notices summary");
+  await noticeSummary.waitFor();
+  check(
+    (await manager.locator(".coverage-notices[open]").count()) === 0 &&
+      (await noticeSummary.textContent()).includes(
+        String(lastReport.notices.length),
+      ),
+    "partial-scan notices collapse into one countable summary",
+  );
+  await noticeSummary.click();
+  check(
+    (await manager.locator(".coverage-notices p").count()) ===
+      lastReport.notices.length,
+    "expanding the summary still shows every original notice",
+  );
+  await noticeSummary.click();
   check(errors.length === 0, "coverage interface has no page exceptions");
   check(
     external.filter((u) => !u.includes("kaspersky-labs.com")).length === 0,

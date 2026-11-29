@@ -169,7 +169,8 @@ function createCampaignService({
       await data.directory(records);
       entries = await fs.readdir(records, { withFileTypes: true });
     } catch (error) {
-      if (error.code === "ENOENT") return { campaigns: [], notices: [] };
+      if (error.code === "ENOENT")
+        return { campaigns: [], notices: [], otherInstances: 0 };
       throw error;
     }
     const selected = entries.filter(
@@ -182,6 +183,11 @@ function createCampaignService({
     let totalRecordBytes = 0;
     const campaigns = [],
       notices = [];
+    // Round 47: campaigns belonging to another version instance were skipped with a bare
+    // `continue`, so switching versions emptied the list with no explanation — the user
+    // had just bound two campaigns and the page simply said none existed. Count them so
+    // the list can say where they went.
+    let otherInstances = 0;
     for (const entry of selected) {
       try {
         const stat = await data.file(
@@ -195,8 +201,10 @@ function createCampaignService({
         if (
           record.instanceId !== state.settings.activeGameInstanceId ||
           !data.samePath(record.userData, state.paths.userData)
-        )
+        ) {
+          otherInstances += 1;
           continue;
+        }
         let available = true;
         try {
           await savedFile(record);
@@ -220,6 +228,7 @@ function createCampaignService({
         b.updatedAt.localeCompare(a.updatedAt),
       ),
       notices: [...new Set(notices)],
+      otherInstances,
     };
   }
   async function review(id) {

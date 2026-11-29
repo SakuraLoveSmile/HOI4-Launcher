@@ -3,7 +3,14 @@ import React, { useEffect, useRef, useState } from "react";
 
 // A state scan produces new mod objects. Share reads between the library and
 // details for that scan, while allowing Refresh to pick up changed covers.
+//
+// The key cannot be the mod object alone: every playset switch re-scans and
+// builds fresh objects, so an object-keyed cache missed all 372 covers and
+// re-decoded the whole visible library each time (~10 MB of renderer heap per
+// switch, measured over six rounds). Key by identity plus the cover the mod
+// declares; a cover replaced on disk changes `picture`, which correctly misses.
 const reads = new WeakMap();
+const readsCache = new Map();
 const waiting = [];
 let active = 0;
 function schedule(read) {
@@ -29,7 +36,7 @@ function drain() {
       });
   }
 }
-async function displayImage(result) {
+async function displayImage(result, maxEdge) {
   if (
     !/^data:image\/(?:png|jpeg|gif|webp|bmp);base64,/.test(
       result?.dataUrl || "",
@@ -41,7 +48,7 @@ async function displayImage(result) {
   await image.decode();
   const scale = Math.min(
     1,
-    512 / Math.max(image.naturalWidth, image.naturalHeight),
+    maxEdge / Math.max(image.naturalWidth, image.naturalHeight),
   );
   const canvas = document.createElement("canvas");
   canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
@@ -50,21 +57,38 @@ async function displayImage(result) {
   // Keep a small display copy rather than retaining full cover files in the list.
   return canvas.toDataURL("image/webp", 0.84);
 }
-function thumbnail(api, mod) {
+function thumbnail(api, mod, maxEdge) {
   let mods = reads.get(api);
   if (!mods) {
-    mods = new WeakMap();
+    mods = new Map();
     reads.set(api, mods);
+    readsCache.set(api, mods);
   }
-  if (!mods.has(mod)) {
+  // `picture` is the declared cover path; a mod whose cover changed on disk
+  // reports a new one, and the entry is re-read. The edge is part of the key so
+  // the 46 px list emblem and the full-width detail artwork keep separate copies.
+  const key = `${mod.id}\u0000${mod.picture || ""}\u0000${maxEdge}`;
+  if (!mods.has(key)) {
+    // Bounded so a long session cannot grow the cache without limit.
+    if (mods.size >= 1500) mods.delete(mods.keys().next().value);
     mods.set(
-      mod,
+      key,
       schedule(async () =>
-        displayImage(await api.getModThumbnail(mod.id)),
+        displayImage(await api.getModThumbnail(mod.id), maxEdge),
       ).catch(() => null),
     );
   }
-  return mods.get(mod);
+  return mods.get(key);
+}
+
+// An explicit 刷新资料 is the one action that must re-read covers: the file on
+// disk can be replaced without the descriptor's `picture` path changing. A
+// playset switch also produces fresh mod objects but changes nothing on disk, so
+// it keeps the cache — re-decoding 372 covers per switch was the growth this
+// cache exists to avoid.
+export function invalidateThumbnails() {
+  for (const mods of readsCache.values()) mods.clear();
+  readsCache.clear();
 }
 export default function ModThumbnail({
   api,
@@ -73,6 +97,10 @@ export default function ModThumbnail({
   fallback = null,
   eager = false,
   hideWhenEmpty = false,
+  // Longest edge of the cached display copy. The list emblem renders at 46 px
+  // (92 px at 2x); the detail artwork is 404 px wide. Keeping 512 px copies for
+  // every row wasted ~2.9 MB of decode per 377 covers for images shown at 46 px.
+  maxEdge = 512,
 }) {
   const { t, message, locale } = useI18n();
   const ref = useRef(null);
@@ -106,7 +134,7 @@ export default function ModThumbnail({
     )
       return;
     let alive = true;
-    thumbnail(api, mod).then((dataUrl) => {
+    thumbnail(api, mod, maxEdge).then((dataUrl) => {
       if (alive)
         setImage({
           mod,
@@ -116,7 +144,7 @@ export default function ModThumbnail({
     return () => {
       alive = false;
     };
-  }, [api, mod, visible]);
+  }, [api, mod, visible, maxEdge]);
   const source = image?.mod === mod ? image.dataUrl : null;
   if (hideWhenEmpty && !source) return null;
   return (

@@ -1,4 +1,5 @@
 import { chromium } from "playwright";
+import { waitForPreview } from "./preview-server.mjs";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import fs from "node:fs/promises";
@@ -276,11 +277,11 @@ try {
   server.stderr.on("data", (data) => {
     serverLog += data;
   });
-  await until(async () => {
-    if (server.exitCode !== null)
-      throw new Error(`Preview server exited: ${serverLog}`);
-    return serverLog.includes("127.0.0.1:4194");
-  }, "preview server startup");
+  await waitForPreview({
+    server,
+    getLog: () => serverLog,
+    origin: "http://127.0.0.1:4194",
+  });
   browser = await chromium.launch({
     channel: process.env.TEST_BROWSER_CHANNEL || "msedge",
     headless: true,
@@ -337,7 +338,7 @@ try {
     .waitFor();
   check(
     (await page
-      .getByRole("heading", { name: "游戏统计.", exact: true })
+      .getByRole("heading", { name: "游戏统计", exact: true })
       .count()) === 1,
     "statistics page is reachable through the complete App navigation",
   );

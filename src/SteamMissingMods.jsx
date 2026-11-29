@@ -1,6 +1,7 @@
 import { useI18n, T } from "./i18n.jsx";
 import React, { useEffect, useRef, useState } from "react";
 import { Download, RefreshCw, Square } from "lucide-react";
+import { createPoller } from "./polling.mjs";
 const PAGE_SIZE = 40;
 const activeStatuses = new Set(["queued", "running", "cancelling"]);
 const jobLabels = {
@@ -41,11 +42,14 @@ export default function SteamMissingMods({
   const [planPage, setPlanPage] = useState(0),
     [jobPage, setJobPage] = useState(0);
   const reading = useRef(false);
+  const snapshotRef = useRef(snapshot);
+  snapshotRef.current = snapshot;
+  const poller = useRef(null);
   const availableApi = typeof api.getSteamMissingMods === "function";
   useEffect(() => {
     if (!availableApi) return;
     let alive = true;
-    const refresh = async () => {
+    async function refresh() {
       if (reading.current) return;
       reading.current = true;
       try {
@@ -56,12 +60,22 @@ export default function SteamMissingMods({
       } finally {
         reading.current = false;
       }
-    };
-    refresh();
-    const timer = setInterval(refresh, 1000);
+    }
+    // A missing-mod request only changes while the job runs; the panel also sits
+    // inside a collapsed <details>, so an unconditional 1 s tick was waking the
+    // main process for a section the user had not opened.
+    const instance = createPoller({
+      run: refresh,
+      activeDelay: 1000,
+      idleDelay: 10000,
+      isActive: () => activeStatuses.has(snapshotRef.current?.job?.status),
+    });
+    poller.current = instance;
+    instance.start();
     return () => {
       alive = false;
-      clearInterval(timer);
+      instance.stop();
+      poller.current = null;
     };
   }, [api, availableApi]);
   if (!availableApi) return null;

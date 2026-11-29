@@ -4,6 +4,7 @@ import { once } from "node:events";
 import { mkdir } from "node:fs/promises";
 import { resolve } from "node:path";
 import assert from "node:assert/strict";
+import { waitForPreview } from "./preview-server.mjs";
 
 // Independent, headless browser profile. Never attaches to a user's open browser.
 const output = resolve("test-results");
@@ -32,12 +33,11 @@ const check = (condition, message) => {
   console.log(`PASS ${message}`);
 };
 try {
-  const deadline = Date.now() + 15000;
-  while (!serverLog.includes("127.0.0.1:4173")) {
-    if (server.exitCode !== null || Date.now() > deadline)
-      throw new Error(`Preview server failed: ${serverLog}`);
-    await new Promise((resolve) => setTimeout(resolve, 100));
-  }
+  await waitForPreview({
+    server,
+    getLog: () => serverLog,
+    origin: "http://127.0.0.1:4173",
+  });
   browser = await chromium.launch({
     channel: process.env.TEST_BROWSER_CHANNEL || "msedge",
     headless: true,
@@ -50,7 +50,7 @@ try {
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
   await page.goto("http://127.0.0.1:4173");
-  await page.getByRole("heading", { name: /历史的下一页/ }).waitFor();
+  await page.getByRole("heading", { name: "钢铁雄心 IV" }).waitFor();
   check(
     await page.getByText("界面预览 · 示例数据").isVisible(),
     "browser preview clearly marks sample data",
@@ -181,6 +181,10 @@ try {
     "copy playset preserves enabled mods",
   );
   await page.getByRole("button", { name: "全部停用", exact: true }).click();
+  await page
+    .locator(".playset-confirm")
+    .getByRole("button", { name: "停用全部", exact: true })
+    .click();
   await page.waitForFunction(
     () => !document.querySelector("[role=switch][aria-checked=true]"),
   );
@@ -272,9 +276,13 @@ try {
         settings: "isolated-fixture/settings.json",
       },
       warnings: [],
+      // A game that died with an access violation: the launcher recorded the code
+      // and used to show nothing at all.
+      launchStatus: { running: false, pid: 4242, lastExitCode: 3221225477 },
     };
     window.launcher = {
       getState: async () => {
+        window.__stateReads = (window.__stateReads || 0) + 1;
         state.warnings = state.settings.playsets[0].modIds.includes("missing")
           ? ["当前播放集有 1 个模组不可用，请移除或重新安装后启动。"]
           : [];
@@ -295,11 +303,55 @@ try {
       .isDisabled(),
     "missing game blocks launch",
   );
+  // A disabled button gives no tooltip and cannot be focused, so the reason has
+  // to be readable somewhere. Here the missing-mod banner already says it, so
+  // the hero must not repeat the same sentence.
+  check(
+    (await empty.locator("#launch-blocker").count()) === 0,
+    "the hero does not repeat a blocker the banner already explains",
+  );
   check(
     await empty
       .getByText("当前播放集有 1 个模组文件缺失，请清理后再启动。")
       .isVisible(),
     "missing selected mod is surfaced",
+  );
+  // A crash right after launch used to leave the window indistinguishable from the
+  // pre-launch state. The code is now named next to the launch button.
+  check(
+    (await empty.locator("#launch-exited").innerText()).includes("0xC0000005"),
+    "a crash after launch is reported with its exit code",
+  );
+  check(
+    (await empty.locator("#launch-exited").getAttribute("role")) === "alert",
+    "the crash notice is announced as an alert",
+  );
+  // Steam writes into the same user-data directory the launcher reads. Coming back
+  // from Steam has to re-read the library; otherwise the count stays stale until
+  // the user thinks to press 刷新资料.
+  await empty.evaluate(() => {
+    window.dispatchEvent(new Event("blur"));
+    window.dispatchEvent(new FocusEvent("focus"));
+  });
+  await empty.waitForFunction(
+    () => (window.__stateReads || 0) >= 2,
+    undefined,
+    {
+      timeout: 5000,
+    },
+  );
+  check(true, "returning to the window re-reads the library");
+  // A focus event that was never preceded by a blur (startup, or a click inside the
+  // window) must not trigger another full scan.
+  const readsAfterReturn = await empty.evaluate(() => window.__stateReads);
+  await empty.evaluate(() => {
+    window.dispatchEvent(new FocusEvent("focus"));
+    window.dispatchEvent(new FocusEvent("focus"));
+  });
+  await empty.waitForTimeout(600);
+  check(
+    (await empty.evaluate(() => window.__stateReads)) === readsAfterReturn,
+    "focus without having left the window does not rescan",
   );
   await empty.getByRole("button", { name: "移除缺失项" }).click();
   await empty
@@ -316,7 +368,7 @@ try {
   });
   await empty.getByRole("button", { name: "模组管理" }).click();
   check(
-    await empty.getByText("你的模组库，等待集结").isVisible(),
+    await empty.getByText("模组库", { exact: true }).isVisible(),
     "fresh install shows instructions instead of sample mods",
   );
   check(
@@ -387,9 +439,52 @@ try {
       .getAttribute("aria-checked")) === "false",
     "official preset DLC choice is shown",
   );
+  // The panel has to say whether it is showing the game's own switches or this
+  // playset's saved choice, because the first toggle silently pins the latter.
+  const dlcIntro = page.locator(".feature-intro");
+  check(
+    (await dlcIntro.innerText()).includes("正在使用自己的 DLC 选择"),
+    "a playset with its own DLC list says it no longer follows the game file",
+  );
   await page
     .getByRole("switch", { name: "停用 DLC No Step Back", exact: true })
     .click();
+  // The confirmation toast sits over the list for five seconds after every
+  // action. It is information, not a control, so it must not swallow the next
+  // click: a user toggling two DLCs in a row loses the second one otherwise.
+  await page.locator(".toast").waitFor();
+  check(
+    await page.evaluate(() => {
+      const toast = document.querySelector(".toast");
+      const button = toast?.querySelector("button");
+      if (!toast || !button) return false;
+      // The body passes clicks through; the close button opts back in. This is
+      // what keeps the control underneath the toast usable.
+      return (
+        getComputedStyle(toast).pointerEvents === "none" &&
+        getComputedStyle(button).pointerEvents === "auto"
+      );
+    }),
+    "the confirmation toast lets clicks reach the control underneath it",
+  );
+  check(
+    await page.evaluate(() => {
+      const button = document.querySelector(".toast button");
+      if (!button) return false;
+      const r = button.getBoundingClientRect();
+      return (
+        document.elementFromPoint(
+          r.left + r.width / 2,
+          r.top + r.height / 2,
+        ) === button ||
+        button.contains(
+          document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2),
+        )
+      );
+    }),
+    "the toast close button still receives its own clicks",
+  );
+  await page.locator(".toast button").click();
   await page.reload();
   await page.getByRole("button", { name: "DLC 管理", exact: true }).click();
   check(
@@ -408,6 +503,134 @@ try {
       .getAttribute("aria-checked")) === "true",
     "DLC choices are independent across playsets",
   );
+  // A filter/search chosen on a page is the user's setup; a page switch must not
+  // silently throw it away. This applies to every page with a filter row.
+  await page.getByRole("button", { name: "已停用", exact: true }).click();
+  await page.getByLabel("搜索 DLC", { exact: true }).fill("No Step");
+  await page.getByRole("button", { name: "总览", exact: true }).click();
+  await page.getByRole("button", { name: "DLC 管理", exact: true }).click();
+  check(
+    (await page
+      .getByRole("button", { name: "已停用", exact: true })
+      .getAttribute("aria-pressed")) === "true" &&
+      (await page.getByLabel("搜索 DLC", { exact: true }).inputValue()) ===
+        "No Step",
+    "the DLC filter and search survive a page switch",
+  );
+  // 停用筛选结果 used to disable every matching DLC in one unconfirmed click.
+  await page.getByRole("button", { name: "全部 DLC", exact: true }).click();
+  await page.getByLabel("搜索 DLC", { exact: true }).fill("");
+  // The playset switch above saves in the background; the bulk buttons stay
+  // disabled until that settles.
+  await page
+    .getByRole("button", { name: "停用筛选结果", exact: true })
+    .waitFor();
+  await page.waitForFunction(
+    () =>
+      ![...document.querySelectorAll("button")].some(
+        (button) =>
+          button.textContent.trim() === "停用筛选结果" && button.disabled,
+      ),
+  );
+  const enabledDlc = await page
+    .locator('.dlc-card [role="switch"][aria-checked="true"]')
+    .count();
+  await page.getByRole("button", { name: "停用筛选结果", exact: true }).click();
+  check(
+    (await page.locator(".dlc-confirm").count()) === 1 &&
+      (await page
+        .locator('.dlc-card [role="switch"][aria-checked="true"]')
+        .count()) === enabledDlc,
+    "bulk DLC disabling asks for confirmation before changing anything",
+  );
+  await page
+    .locator(".dlc-confirm")
+    .getByRole("button", { name: "取消" })
+    .click();
+  check(
+    (await page
+      .locator('.dlc-card [role="switch"][aria-checked="true"]')
+      .count()) === enabledDlc,
+    "cancelling the bulk DLC confirmation leaves every DLC enabled",
+  );
+  // The mirror direction: after disabling everything, the enable button states the
+  // count and asks first. Round 32 found it acting immediately with no count.
+  await page.getByRole("button", { name: "停用筛选结果", exact: true }).click();
+  await page
+    .locator(".dlc-confirm")
+    .getByRole("button", { name: "停用这些 DLC" })
+    .click();
+  await page
+    .locator('.dlc-card [role="switch"][aria-checked="true"]')
+    .first()
+    .waitFor({ state: "hidden" })
+    .catch(() => {});
+  await page.waitForTimeout(1200);
+  const dlcEnableCounted = page.getByRole("button", {
+    name: /^启用 \d+ 个 DLC$/,
+  });
+  check(
+    (await dlcEnableCounted.count()) === 1,
+    "the DLC bulk enable states how many DLC it will enable",
+  );
+  await dlcEnableCounted.click();
+  await page.waitForTimeout(500);
+  // The preview fixture has three DLC, below the confirmation threshold, so the
+  // press must apply directly — the threshold itself is covered by
+  // tests/dlc-bulk-mirror.test.cjs and by the real-library probe in round 32.
+  check(
+    (await page.locator(".dlc-confirm").count()) === 0,
+    "a small DLC bulk enable applies without a dialog",
+  );
+  await page.waitForTimeout(1500);
+  check(
+    (await page
+      .locator('.dlc-card [role="switch"][aria-checked="true"]')
+      .count()) === enabledDlc,
+    "the bulk DLC enable restores every DLC",
+  );
+  // 42 DLC switches used to be 42 tab stops; a roving tab index puts one card in
+  // the tab order and arrow keys walk the grid.
+  check(
+    (await page.locator('.dlc-card [role="switch"][tabindex="0"]').count()) ===
+      1,
+    "the DLC grid exposes a single tab stop instead of one per card",
+  );
+  await page.evaluate(() => {
+    document.querySelector('input[aria-label="搜索 DLC"]')?.focus();
+  });
+  for (let index = 0; index < 8; index++) {
+    await page.keyboard.press("Tab");
+    if (
+      await page.evaluate(() =>
+        Boolean(document.activeElement?.closest?.(".dlc-grid")),
+      )
+    )
+      break;
+  }
+  const firstDlcLabel = await page.evaluate(() =>
+    document.activeElement?.getAttribute("aria-label"),
+  );
+  await page.keyboard.press("End");
+  check(
+    await page.evaluate(() => {
+      const switches = [
+        ...document.querySelectorAll('.dlc-card [role="switch"]'),
+      ];
+      return (
+        document.activeElement === switches.at(-1) &&
+        switches.at(-1).getAttribute("aria-label") !== null
+      );
+    }),
+    "End reaches the last DLC without tabbing through the grid",
+  );
+  check(
+    (await page.locator('.dlc-card [role="switch"][tabindex="0"]').count()) ===
+      1 && firstDlcLabel !== null,
+    "arrow movement keeps exactly one card in the tab order",
+  );
+  await page.getByRole("button", { name: "全部 DLC", exact: true }).click();
+  await page.getByLabel("搜索 DLC", { exact: true }).fill("");
   await page.getByRole("button", { name: "设置", exact: true }).click();
   await page.getByLabel("渲染器", { exact: true }).selectOption("opengl");
   await page.getByLabel("游戏语言", { exact: true }).selectOption("l_english");
@@ -460,6 +683,44 @@ try {
   );
   await page.getByRole("button", { name: "关闭对话框", exact: true }).click();
   await page.getByRole("button", { name: "导入 JSON", exact: true }).click();
+  // A rejected document must explain itself inside the dialog, next to the field
+  // that has to be fixed. It used to appear only in the corner toast, ~215 px
+  // below the dialog, with no marker on the textarea and focus back on <body>.
+  await page.getByLabel("播放集 JSON", { exact: true }).fill("{not json");
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "导入 JSON", exact: true })
+    .click();
+  await page.locator("#playset-json-error").waitFor();
+  // Focus returns on the next tick, so wait for it instead of sampling once and
+  // racing the task that moves it.
+  await page
+    .waitForFunction(
+      () => document.activeElement?.tagName === "TEXTAREA",
+      undefined,
+      { timeout: 5000 },
+    )
+    .catch(() => {});
+  // The wording comes from whichever backend is behind the bridge (the desktop
+  // service or the browser preview), so assert the contract: the reason is inside
+  // the dialog, the field is marked invalid, and focus is back on the field.
+  check(
+    (await page.locator("#playset-json-error").textContent()).trim().length >
+      0 &&
+      (await page
+        .getByLabel("播放集 JSON", { exact: true })
+        .getAttribute("aria-invalid")) === "true" &&
+      (await page
+        .getByLabel("播放集 JSON", { exact: true })
+        .getAttribute("aria-describedby")) === "playset-json-error" &&
+      (await page.evaluate(() => document.activeElement?.tagName)) ===
+        "TEXTAREA",
+    "a rejected playset JSON explains itself in the dialog and returns focus to the textarea",
+  );
+  check(
+    (await page.locator(".toast.error").count()) === 0,
+    "the dialog error is not duplicated in the corner toast",
+  );
   await page.getByLabel("播放集 JSON", { exact: true }).fill(
     JSON.stringify({
       game: "hoi4",
@@ -473,6 +734,10 @@ try {
         },
       ],
     }),
+  );
+  check(
+    (await page.locator("#playset-json-error").count()) === 0,
+    "editing the JSON clears the stale error",
   );
   await page
     .getByRole("dialog")
@@ -499,7 +764,29 @@ try {
   await page.getByRole("button", { name: "模组管理" }).click();
   await page.getByRole("button", { name: "创建本地模组", exact: true }).click();
   await page.getByLabel("模组名称", { exact: true }).fill("My first mod");
+  // The backend rejects path separators, reserved names and trailing dots/spaces.
+  // Explaining that next to the field beats a toast after the user pressed 创建模组.
+  await page.getByLabel("模组文件夹名称", { exact: true }).fill("my/mod");
+  check(
+    (await page.locator("#mod-folder-error").textContent()).includes(
+      "或控制字符",
+    ) &&
+      (await page
+        .getByLabel("模组文件夹名称", { exact: true })
+        .getAttribute("aria-invalid")) === "true" &&
+      (await page
+        .getByRole("button", { name: "创建模组", exact: true })
+        .isDisabled()),
+    "an invalid folder name explains the rule next to the field and blocks submit",
+  );
   await page.getByLabel("模组文件夹名称", { exact: true }).fill("my_first_mod");
+  check(
+    (await page.locator("#mod-folder-error").count()) === 0 &&
+      !(await page
+        .getByRole("button", { name: "创建模组", exact: true })
+        .isDisabled()),
+    "fixing the folder name clears the field error and re-enables submit",
+  );
   await page.screenshot({
     path: resolve(output, "local-mod-editor.png"),
     fullPage: true,

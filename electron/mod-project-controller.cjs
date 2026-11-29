@@ -152,6 +152,14 @@ function createModProjectController({
     },
     getModProjectUpstream: () => upstream.getState(),
     cancelModProjectUpstream: () => upstream.cancel(),
+    // Round 48: a project publishes a mod that `canDelete` refuses to remove, so this is
+    // the only exit. The service moves the published content into the recoverable mod
+    // trash and refuses while a playset still pins it.
+    removeModProject: (id) =>
+      runMutation(async () => {
+        const result = await projects.remove(id);
+        return { ...result, state: await launcher.getState() };
+      }),
   };
 }
 module.exports = { createModProjectController };

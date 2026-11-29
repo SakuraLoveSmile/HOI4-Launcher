@@ -20,6 +20,12 @@
   font-size: 13px;
   overflow-wrap: anywhere;
 }
+.coverage-scope {
+  margin-left: auto;
+  margin-right: 12px;
+  font-size: 11px;
+  color: var(--muted);
+}
 .coverage-summary {
   font-size: 11px;
   color: var(--muted);
@@ -27,6 +33,21 @@
 }
 .coverage-partial {
   color: var(--warning);
+}
+/* 14 notice lines used to push the evidence list 832 px down, off screen. The
+   count stays visible; the individual lines open on demand. */
+.coverage-notices {
+  color: var(--warning);
+  font-size: 11px;
+}
+.coverage-notices summary {
+  cursor: pointer;
+}
+.coverage-notices p {
+  margin: 6px 0 0;
+  color: var(--muted);
+  line-height: 1.7;
+  overflow-wrap: anywhere;
 }
 .coverage-mods {
   color: var(--muted);

@@ -39,6 +39,7 @@ contextBridge.exposeInMainWorld("launcher", {
       "fetchModProjectUpstream",
       "getModProjectUpstream",
       "cancelModProjectUpstream",
+      "removeModProject",
     ].map((method) => [
       method,
       (...args) =>
@@ -54,6 +55,7 @@ contextBridge.exposeInMainWorld("launcher", {
   downloadLauncherUpdate: () => invoke("update:download"),
   cancelLauncherUpdate: () => invoke("update:cancel"),
   installLauncherUpdate: () => invoke("update:install"),
+  openLauncherUpdateLog: () => invoke("update:log"),
   openLauncherReleases: () => invoke("update:releases"),
   scanModCoverage: () => invoke("coverage:scan"),
   getModCoverageProgress: () => invoke("coverage:progress"),
@@ -66,6 +68,7 @@ contextBridge.exposeInMainWorld("launcher", {
   createPlaysetSnapshot: (input) => invoke("snapshots:create", input),
   verifyPlaysetSnapshot: (id) => invoke("snapshots:verify", id),
   restorePlaysetSnapshot: (id) => invoke("snapshots:restore", id),
+  discardPlaysetSnapshot: (id) => invoke("snapshots:discard", id),
   openPlaysetSnapshotFolder: (id) => invoke("snapshots:folder", id),
   getCampaigns: () => invoke("campaigns:state"),
   getCampaignProgress: () => invoke("campaigns:progress"),
@@ -101,6 +104,7 @@ contextBridge.exposeInMainWorld("launcher", {
   listCacheBackups: () => invoke("maintenance:list"),
   clearCache: (ids) => invoke("maintenance:clear", ids),
   restoreCacheBackup: (id) => invoke("maintenance:restore", id),
+  deleteCacheBackup: (id) => invoke("maintenance:delete", id),
   createLocalMod: (input) => invoke("mods:create", input),
   getLocalModMetadata: (id) => invoke("mods:metadata", id),
   getModThumbnail: (id) => invoke("mods:thumbnail", id),
@@ -109,6 +113,9 @@ contextBridge.exposeInMainWorld("launcher", {
   getLocalizedModName: (id) => invoke("mods:localized-name", id),
   updateMod: (id) => invoke("mods:update", id),
   deleteMod: (id) => invoke("mods:delete", id),
+  listModTrash: () => invoke("mods:trash"),
+  restoreModTrash: (id) => invoke("mods:trash-restore", id),
+  deleteModTrash: (id) => invoke("mods:trash-delete", id),
   updateLocalModMetadata: (id, input) =>
     invoke("mods:update-metadata", id, input),
   getDisplays: () => invoke("system:displays"),
@@ -161,6 +168,10 @@ contextBridge.exposeInMainWorld("launcher", {
   openNews: (id) => invoke("news:open", id),
   openLink: (name) => invoke("links:open", name),
   exportDiagnostics: () => invoke("diagnostics:export"),
+  // A renderer exception is shown to the user by the error boundary but used to
+  // reach no record anywhere: a bug report had the sentence and nothing else.
+  // One-way by design — the renderer must not be able to write arbitrary events.
+  reportRendererError: (detail) => invoke("diagnostics:renderer-error", detail),
   copyText: (text) => invoke("system:copy-text", text),
   openModFolder: (id) => invoke("mods:folder", id),
   openModPage: (id) => invoke("mods:page", id),

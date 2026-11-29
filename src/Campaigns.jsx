@@ -8,7 +8,7 @@ import {
   Play,
   Plus,
 } from "lucide-react";
-import { useI18n } from "./i18n.jsx";
+import { useI18n, T } from "./i18n.jsx";
 import "./campaigns.css";
 
 export const changeLabels = {
@@ -244,7 +244,21 @@ export default function Campaigns({
         <section className="panel performance-empty">
           <Archive size={30} />
           <h2>{t("当前版本暂无战役档案")}</h2>
-          <p>{t("选择 save games 目录中的存档，开始记录这场战役。")}</p>
+          {/* Campaigns belong to the version instance they were bound in. Switching
+              versions used to empty this list with no explanation (round 47), so say
+              where the records went and how to get back to them. */}
+          <p>
+            {data.otherInstances > 0 ? (
+              <T
+                id={
+                  "另有 {0} 个战役档案属于其他版本实例；切回对应版本即可查看。"
+                }
+                values={[data.otherInstances]}
+              />
+            ) : (
+              <T id={"选择 save games 目录中的存档，开始记录这场战役。"} />
+            )}
+          </p>
         </section>
       )}
       {!!data?.campaigns.length && (

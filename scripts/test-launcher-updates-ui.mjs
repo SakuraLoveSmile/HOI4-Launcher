@@ -1,4 +1,5 @@
 import { chromium } from "playwright";
+import { waitForPreview } from "./preview-server.mjs";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import fs from "node:fs/promises";
@@ -21,8 +22,10 @@ const calls = {
   downloads: 0,
   cancellations: 0,
   installs: 0,
+  logs: 0,
   releases: 0,
   launches: 0,
+  reads: 0,
 };
 let browser, page, server;
 const check = (value, label) => {
@@ -89,7 +92,10 @@ try {
     getSteamMissingMods: async () => ({ job: null, plan: null }),
     getAccount: async () => ({ status: "signed-out", canRemember: false }),
     getDisplays: async () => [],
-    getLauncherUpdate: async () => structuredClone(update),
+    getLauncherUpdate: async () => {
+      calls.reads++;
+      return structuredClone(update);
+    },
     checkLauncherUpdate: async () => {
       calls.checks++;
       update = { ...update, status: "checking", error: null };
@@ -134,7 +140,14 @@ try {
       assert.equal(running, false);
       calls.installs++;
       update = { ...update, status: "installing" };
-      return structuredClone(update);
+      return {
+        ...structuredClone(update),
+        logPath: "C:\\fixture\\updates\\install.log",
+      };
+    },
+    openLauncherUpdateLog: async () => {
+      calls.logs++;
+      return true;
     },
     openLauncherReleases: async () => {
       calls.releases++;
@@ -165,11 +178,11 @@ try {
   server.stderr.on("data", (data) => {
     serverLog += data;
   });
-  await until(() => {
-    if (server.exitCode !== null)
-      throw new Error("Preview server failed: " + serverLog);
-    return serverLog.includes("127.0.0.1:4201");
-  }, "Vite preview startup");
+  await waitForPreview({
+    server,
+    getLog: () => serverLog,
+    origin: "http://127.0.0.1:4201",
+  });
   browser = await chromium.launch({
     channel: process.env.TEST_BROWSER_CHANNEL || "msedge",
     headless: true,
@@ -328,6 +341,19 @@ try {
     calls.installs === 1 && calls.launches === 0,
     "confirmed installation invokes only the inert mock installer once",
   );
+  await until(
+    async () => (await panel.textContent()).includes("安装日志已保存"),
+    "installation log guidance",
+  );
+  check(
+    (await panel.textContent()).includes("查看安装日志"),
+    "the installation log location is offered while the launcher is still open",
+  );
+  await panel.getByRole("button", { name: "查看安装日志" }).click();
+  check(
+    calls.logs === 1,
+    "viewing the installation log asks the backend to reveal the saved file",
+  );
 
   update = { ...update, status: "ready", canInstall: false };
   await expectStatus("通过校验");
@@ -379,6 +405,26 @@ try {
     (await button("下载更新").count()) === 0,
     "the current-version status never offers a download even if release metadata remains present",
   );
+
+  // The panel used to read its status every 700 ms forever. With nothing running
+  // that is pure wake-up cost on a page the user may not even be watching, so an
+  // idle panel backs off; the progress tick stays fast while a job is active.
+  const idleStart = calls.reads;
+  await page.waitForTimeout(5000);
+  check(
+    calls.reads - idleStart <= 2,
+    `an idle update panel backs off instead of polling every 700 ms (read ${calls.reads - idleStart} times in 5 s)`,
+  );
+  const busyStart = calls.reads;
+  await button("检查更新").click();
+  await until(() => Boolean(completeCheck), "pending update check");
+  await page.waitForTimeout(2500);
+  check(
+    calls.reads - busyStart >= 3,
+    "a running update check resumes the fast progress tick",
+  );
+  finishCheck();
+  await expectStatus("发现启动器新版本");
 
   failCheck = true;
   await button("检查更新").click();

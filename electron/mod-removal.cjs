@@ -7,6 +7,7 @@ const { parseDescriptor } = require("./mod-authoring.cjs");
 const { diagnosticError } = require("./diagnostic-message.cjs");
 
 const MAX_DESCRIPTOR_BYTES = 1024 * 1024;
+const TRASH_DIRECTORY = "ironclad-mod-trash";
 const locks = new Map();
 const messages = {
   local: "仅支持移除用户目录内独立安装的本地模组。",
@@ -163,11 +164,8 @@ async function validate(
     ...(await chain(io, modRoot)),
     ...(await chain(io, path.dirname(content))),
   ];
-  const existingTrash = await optional(
-    io,
-    path.join(root, "ironclad-mod-trash"),
-  );
-  if (existingTrash) await chain(io, path.join(root, "ironclad-mod-trash"));
+  const existingTrash = await optional(io, path.join(root, TRASH_DIRECTORY));
+  if (existingTrash) await chain(io, path.join(root, TRASH_DIRECTORY));
   const selected = await descriptor(io, registration);
   if (!samePath(path.resolve(root, selected.rawPath), content))
     throw new Error(messages.changed);
@@ -244,6 +242,152 @@ async function canRemoveLocalMod(input = {}) {
   }
 }
 
+// Round 36: deleting a local mod moves its content + descriptor into
+// `ironclad-mod-trash/<uuid>`, and that was the end of it — the toast said "模组删除
+// 操作已完成", no path was shown anywhere, and nothing could list or reclaim the space.
+// A real 12 MB mod left 12 MB behind per delete; five deletes left five copies. The
+// manifest already records every original path, so both a listing and an undo are
+// cheap to offer.
+const MAX_TRASH_ENTRIES = 500;
+
+async function listTrash({ userData, fileOps } = {}) {
+  const io = { ...fs, ...fileOps };
+  const root = absolute(userData);
+  const trash = path.join(root, TRASH_DIRECTORY);
+  const stat = await optional(io, trash);
+  if (!stat || !stat.isDirectory()) return [];
+  const items = [];
+  for (const entry of (await io.readdir(trash, { withFileTypes: true })).slice(
+    0,
+    MAX_TRASH_ENTRIES,
+  )) {
+    if (!entry.isDirectory() || /^\./.test(entry.name)) continue;
+    const directory = path.join(trash, entry.name);
+    try {
+      const manifest = JSON.parse(
+        await io.readFile(path.join(directory, "manifest.json"), "utf8"),
+      );
+      if (
+        !object(manifest) ||
+        manifest.operation !== "remove-local-mod" ||
+        !Array.isArray(manifest.entries) ||
+        !manifest.entries.length
+      )
+        throw new Error();
+      // Only offer an undo when every recorded original path is still inside the
+      // user directory and free.
+      const targets = [];
+      for (const item of manifest.entries) {
+        if (
+          !object(item) ||
+          typeof item.originalPath !== "string" ||
+          typeof item.backupName !== "string" ||
+          !inside(root, item.originalPath) ||
+          !inside(directory, path.join(directory, item.backupName))
+        )
+          throw new Error();
+        if (await optional(io, item.originalPath)) throw new Error();
+        if (!(await optional(io, path.join(directory, item.backupName))))
+          throw new Error();
+        targets.push({
+          originalPath: item.originalPath,
+          backupPath: path.join(directory, item.backupName),
+        });
+      }
+      items.push({
+        id: entry.name,
+        createdAt:
+          typeof manifest.createdAt === "string" ? manifest.createdAt : "",
+        modId: typeof manifest.modId === "string" ? manifest.modId : null,
+        modName: typeof manifest.modName === "string" ? manifest.modName : null,
+        locations: targets.map((target) =>
+          path.relative(root, target.originalPath).replace(/\\/g, "/"),
+        ),
+        restorable: true,
+      });
+    } catch {
+      // A directory this code cannot interpret is reported, not silently ignored:
+      // it still occupies space and the user should be able to see it.
+      items.push({
+        id: entry.name,
+        createdAt: "",
+        modId: null,
+        modName: null,
+        locations: [],
+        restorable: false,
+      });
+    }
+  }
+  return items.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+}
+
+async function restoreTrash({ userData, id, fileOps } = {}) {
+  const io = { ...fs, ...fileOps };
+  const root = absolute(userData);
+  if (typeof id !== "string" || !/^[0-9a-f-]{36}$/i.test(id))
+    throw new Error("回收项标识无效。");
+  const trash = path.join(root, TRASH_DIRECTORY);
+  await chain(io, trash);
+  await chain(io, path.join(trash, id));
+  const directory = path.join(trash, id);
+  // A directory without a readable manifest is not something this code created.
+  // Read it defensively: a raw ENOENT/JSON error would reach the user as-is.
+  let manifest;
+  try {
+    manifest = JSON.parse(
+      await io.readFile(path.join(directory, "manifest.json"), "utf8"),
+    );
+  } catch {
+    throw new Error("回收项信息无效，未恢复任何文件。");
+  }
+  if (
+    !object(manifest) ||
+    manifest.operation !== "remove-local-mod" ||
+    !Array.isArray(manifest.entries)
+  )
+    throw new Error("回收项信息无效，未恢复任何文件。");
+  // Validate every target before touching anything, so a partial restore is not
+  // possible when one of them is occupied.
+  const plan = [];
+  for (const item of manifest.entries) {
+    if (
+      !object(item) ||
+      typeof item.originalPath !== "string" ||
+      typeof item.backupName !== "string" ||
+      !inside(root, item.originalPath) ||
+      !inside(directory, path.join(directory, item.backupName))
+    )
+      throw new Error("回收项位置无效，未恢复任何文件。");
+    if (await optional(io, item.originalPath))
+      throw new Error("原位置已有同名文件，未恢复任何文件。请先移走它。");
+    if (!(await optional(io, path.join(directory, item.backupName))))
+      throw new Error("回收项缺少内容文件，未恢复任何文件。");
+    plan.push(item);
+  }
+  const restored = [];
+  for (const item of plan) {
+    await io.mkdir(path.dirname(item.originalPath), { recursive: true });
+    await io.rename(path.join(directory, item.backupName), item.originalPath);
+    restored.push(item.originalPath);
+  }
+  // The directory now holds only the manifest; remove it so the listing stays honest.
+  await io.rm(directory, { recursive: true, force: true }).catch(() => {});
+  return { id, restored };
+}
+
+async function deleteTrash({ userData, id, fileOps } = {}) {
+  const io = { ...fs, ...fileOps };
+  const root = absolute(userData);
+  if (typeof id !== "string" || !/^[0-9a-f-]{36}$/i.test(id))
+    throw new Error("回收项标识无效。");
+  const trash = path.join(root, TRASH_DIRECTORY);
+  await chain(io, trash);
+  await chain(io, path.join(trash, id));
+  const directory = path.join(trash, id);
+  await io.rm(directory, { recursive: true, force: true });
+  return { id, deleted: true };
+}
+
 async function removeLocalMod(input = {}) {
   const root = absolute(input.userData);
   if (input.commit !== undefined && typeof input.commit !== "function")
@@ -263,7 +407,7 @@ async function removeLocalMod(input = {}) {
 async function remove(input) {
   const io = { ...fs, ...input.fileOps };
   const ctx = await validate(input, io, true);
-  const trash = path.join(ctx.root, "ironclad-mod-trash");
+  const trash = path.join(ctx.root, TRASH_DIRECTORY);
   const backupDirectory = path.join(trash, randomUUID());
   let backupIdentity;
   try {
@@ -291,6 +435,7 @@ async function remove(input) {
             operation: "remove-local-mod",
             createdAt: new Date().toISOString(),
             modId: typeof input.mod.id === "string" ? input.mod.id : null,
+            modName: typeof input.mod.name === "string" ? input.mod.name : null,
             userData: ctx.root,
             entries: ctx.entries.map(({ originalPath, backupName }) => ({
               originalPath,
@@ -386,4 +531,11 @@ async function remove(input) {
   }
 }
 
-module.exports = { canRemoveLocalMod, removeLocalMod };
+module.exports = {
+  canRemoveLocalMod,
+  removeLocalMod,
+  listTrash,
+  restoreTrash,
+  deleteTrash,
+  TRASH_DIRECTORY,
+};

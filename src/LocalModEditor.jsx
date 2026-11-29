@@ -1,6 +1,7 @@
 import { useI18n, T } from "./i18n.jsx";
 import React, { useState } from "react";
 import { ArrowRight } from "lucide-react";
+import { folderProblem } from "./mod-folder.mjs";
 export default function LocalModEditor({
   request,
   state,
@@ -25,8 +26,19 @@ export default function LocalModEditor({
   );
   const [tags, setTags] = useState((metadata.tags || []).join(", "));
   const [description, setDescription] = useState(metadata.description || "");
+  // The backend rejects path separators, Windows reserved names and trailing dots
+  // or spaces. Checking only "not empty" here meant pressing 创建模组 and getting a
+  // corner toast that did not point at the field, so validate as the user types.
+  const folderError = folderProblem(folder);
+  const [showFolderError, setShowFolderError] = useState(false);
+  const visibleFolderError =
+    showFolderError && folderError ? t(folderError) : "";
   async function submit(event) {
     event.preventDefault();
+    if (folderError) {
+      setShowFolderError(true);
+      return;
+    }
     await perform(
       "mod-authoring",
       async () => {
@@ -81,12 +93,25 @@ export default function LocalModEditor({
             <input
               aria-label={t("模组文件夹名称")}
               value={folder}
-              onChange={(e) => setFolder(e.target.value)}
+              onChange={(e) => {
+                setFolder(e.target.value);
+                setShowFolderError(true);
+              }}
+              onBlur={() => setShowFolderError(true)}
               required
               maxLength={80}
               disabled={busy || editing}
               placeholder={t("例如 my_first_mod")}
+              aria-invalid={visibleFolderError ? true : undefined}
+              aria-describedby={
+                visibleFolderError ? "mod-folder-error" : undefined
+              }
             />
+            {visibleFolderError && (
+              <span className="field-error" id="mod-folder-error" role="alert">
+                {visibleFolderError}
+              </span>
+            )}
           </label>
           <div className="authoring-columns">
             <label>
@@ -147,7 +172,9 @@ export default function LocalModEditor({
           <button
             type="submit"
             className="button primary"
-            disabled={busy || !name.trim() || !folder.trim()}
+            disabled={
+              busy || !name.trim() || !folder.trim() || Boolean(folderError)
+            }
           >
             {editing ? t("保存资料") : t("创建模组")}
             <ArrowRight size={16} />

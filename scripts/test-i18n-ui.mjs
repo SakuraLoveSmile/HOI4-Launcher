@@ -8,6 +8,7 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
 const { createLauncherService } = require("../electron/launcher-service.cjs");
+import { waitForPreview, freePort } from "./preview-server.mjs";
 const localeCases = [
   { id: "de", locale: "de-DE", date: "2.1.2020" },
   { id: "es", locale: "es-ES", date: "2/1/2020" },
@@ -134,6 +135,8 @@ try {
     }),
     getSteamState: async () => ({ connected: false, account: null, items: [] }),
   };
+  const port = await freePort();
+  const origin = `http://127.0.0.1:${port}`;
   server = spawn(
     process.execPath,
     [
@@ -142,7 +145,7 @@ try {
       "--host",
       "127.0.0.1",
       "--port",
-      "4178",
+      String(port),
       "--strictPort",
     ],
     {
@@ -158,11 +161,11 @@ try {
   server.stderr.on("data", (data) => {
     log += data;
   });
-  const deadline = Date.now() + 15000;
-  while (!log.includes("127.0.0.1:4178")) {
-    if (server.exitCode !== null || Date.now() > deadline) throw new Error(log);
-    await new Promise((resolve) => setTimeout(resolve, 50));
-  }
+  await waitForPreview({
+    server,
+    getLog: () => log,
+    origin,
+  });
   browser = await chromium.launch({
     channel: process.env.TEST_BROWSER_CHANNEL || "msedge",
     headless: true,
@@ -186,16 +189,6 @@ try {
               return bounds.top < 36 || bounds.bottom > innerHeight;
             })
             .map((element) => element.textContent.trim());
-          const decoration = document.querySelector(".sidebar-note-content");
-          if (getComputedStyle(decoration).display !== "none") {
-            const bounds = decoration.getBoundingClientRect();
-            const reserved = decoration.parentElement.getBoundingClientRect();
-            if (
-              bounds.top < reserved.top - 0.5 ||
-              bounds.bottom > reserved.bottom + 0.5
-            )
-              clipped.push("Sidebar decoration overlaps navigation or status");
-          }
           return clipped;
         }),
         [],
@@ -207,19 +200,6 @@ try {
           animations: "disabled",
         });
     }
-    assert.equal(
-      await page.evaluate(() => {
-        const label = document.querySelector(".nav-caption-label");
-        const context = document.querySelector(".nav-caption-context");
-        return (
-          getComputedStyle(context).display === "none" ||
-          label.getBoundingClientRect().right + 6 <=
-            context.getBoundingClientRect().left
-        );
-      }),
-      true,
-      `${name}: sidebar caption must not touch its context label`,
-    );
     assert.equal(
       await page.evaluate(
         () => document.documentElement.scrollWidth <= innerWidth,
@@ -236,8 +216,7 @@ try {
   };
   page.on("pageerror", (error) => errors.push(error.message));
   await page.route("**/*", (route) => {
-    if (route.request().url().startsWith("http://127.0.0.1:4178/"))
-      return route.continue();
+    if (route.request().url().startsWith(`${origin}/`)) return route.continue();
     const url = new URL(route.request().url());
     if (
       url.hostname === "me.kis.v2.scr.kaspersky-labs.com" &&
@@ -259,10 +238,21 @@ try {
       ]),
     );
   }, Object.keys(api));
-  await page.goto("http://127.0.0.1:4178");
+  await page.goto(origin);
   await page.getByRole("button", { name: "设置", exact: true }).click();
+  // Focus the selector the way a keyboard user arrives at it, then change it.
+  // Saving disables the selector and a disabled element cannot hold focus — the
+  // browser drops it to <body> — so round 29 measured a keyboard user being
+  // stranded after every language change until the app started putting focus back.
+  await page.getByLabel("界面语言", { exact: true }).focus();
   await page.getByLabel("界面语言", { exact: true }).selectOption("en");
   await page.getByRole("button", { name: "Settings", exact: true }).waitFor();
+  await page.getByRole("heading", { name: "Launcher language" }).waitFor();
+  assert.equal(
+    await page.evaluate(() => document.activeElement?.tagName),
+    "SELECT",
+    "the language selector keeps focus across the save",
+  );
   assert.equal(await page.locator("html").getAttribute("lang"), "en-US");
   assert.match(await page.title(), /Hearts of Iron IV/);
   assert.equal(

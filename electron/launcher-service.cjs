@@ -13,9 +13,16 @@ const { createModThumbnails } = require("./mod-thumbnails.cjs");
 const instances = require("./game-instances.cjs");
 const modRemoval = require("./mod-removal.cjs");
 const { captureEnvironment } = require("./launch-environment.cjs");
+const { mapSystemLanguage } = require("./system-language.cjs");
+// Shared with the renderer so the import path and the copy/rename dialogs cannot drift
+// apart on what counts as a taken name.
+const { uniquePlaysetName } = require("../src/playset-name.mjs");
 
 const execFileAsync = promisify(execFile);
 const MANAGED_MARKER = "# Managed by IRONCLAD.\n";
+// Enough overlap to hide per-file latency without flooding the disk queue.
+const MOD_SCAN_CONCURRENCY = 16;
+const DELETE_CHECK_CONCURRENCY = 8;
 const LAUNCHER_LANGUAGES = new Set([
   "en",
   "de",
@@ -41,6 +48,11 @@ const DEFAULT_SETTINGS = {
   modDisplayNames: {},
   launcherPreferences: { closeOnLaunch: false, language: "zh-hans" },
 };
+// The default above is what an existing profile falls back to when it has no saved
+// language. A *fresh* profile follows the operating system instead — see
+// `systemLanguage` in createLauncherService, which the host supplies from
+// `app.getLocale()`. Without it every new user saw a Chinese UI regardless of their
+// system language (round 28 measured --lang=de-DE / en-US / ja-JP all opening in 总览).
 
 const clone = (value) => JSON.parse(JSON.stringify(value));
 const forward = (value) => value.replace(/\\/g, "/");
@@ -76,6 +88,34 @@ async function readOptional(target) {
     if (error.code === "ENOENT" || error.code === "ENOTDIR") return null;
     throw error;
   }
+}
+
+// A large local library is mostly independent file reads. Keep same-order results
+// while overlapping the I/O instead of paying one round trip per mod.
+async function mapLimit(items, limit, worker) {
+  const results = new Array(items.length);
+  let next = 0;
+  let failed = false;
+  let failure;
+  const runners = Array.from(
+    { length: Math.min(limit, items.length) },
+    async () => {
+      while (!failed) {
+        const index = next++;
+        if (index >= items.length) return;
+        try {
+          results[index] = await worker(items[index], index);
+        } catch (error) {
+          failed = true;
+          failure = error;
+          return;
+        }
+      }
+    },
+  );
+  await Promise.all(runners);
+  if (failed) throw failure;
+  return results;
 }
 
 async function atomicWrite(target, text) {
@@ -538,7 +578,21 @@ function createLauncherService(options = {}) {
           settingsPath;
       }
     } else {
-      settings = normalizeSettings(clone(DEFAULT_SETTINGS));
+      // A brand-new profile: pick the launcher language from the operating system
+      // instead of forcing Chinese. The host passes `app.getLocale()` (as a value or
+      // a getter, so the service can stay lazy); without one the historical Chinese
+      // default stays.
+      const systemLanguage =
+        typeof options.systemLanguage === "function"
+          ? options.systemLanguage()
+          : options.systemLanguage;
+      settings = normalizeSettings({
+        ...clone(DEFAULT_SETTINGS),
+        launcherPreferences: {
+          ...DEFAULT_SETTINGS.launcherPreferences,
+          language: mapSystemLanguage(systemLanguage),
+        },
+      });
       settings.gameDirectory = await findGame();
       settings = normalizeSettings(settings);
       if (settings.gameDirectory)
@@ -638,124 +692,143 @@ function createLauncherService(options = {}) {
       if (error.code !== "ENOENT")
         warnings.push("无法读取本地模组目录，请检查文件访问权限。");
     }
-    for (const entry of descriptors
-      .filter(
-        (item) => item.isFile() && item.name.toLowerCase().endsWith(".mod"),
-      )
-      .sort((a, b) => a.name.localeCompare(b.name))) {
-      const descriptorPath = path.join(modDirectory, entry.name);
-      try {
-        const content = await fs.readFile(descriptorPath, "utf8");
-        // Fixed project registrations are generated only as launch outputs;
-        // their library identity is the parent project, not another mod.
-        if (content.startsWith("# Managed by IRONCLAD project version.\n"))
-          continue;
-        const document = parseDocument(content.replace(/^\uFEFF/, ""));
-        const rawPath = document.get("path") || document.get("archive");
-        const contentPath =
-          typeof rawPath === "string" && rawPath
-            ? path.resolve(userData, rawPath)
-            : "";
-        const remote = document.get("remote_file_id");
-        const pdxMatch = entry.name.match(/^pdx_(\d+)(?:_(\d+))?\.mod$/i);
-        const pdxId = pdxMatch?.[1] || null;
-        const workshopId =
-          (typeof remote === "string" && /^\d+$/.test(remote)
-            ? remote
-            : null) ||
-          forward(contentPath).match(
-            /\/workshop\/content\/394360\/(\d+)(?:\/|$)/,
-          )?.[1] ||
-          entry.name.match(/(?:^ugc_|^ironclad_ugc_)(\d+)\.mod$/i)?.[1];
-        const id = pdxId
-          ? "pdx:" + pdxId
-          : workshopId
-            ? "workshop:" + workshopId
-            : "local:" + entry.name.toLowerCase();
-        const managedDescriptor =
-          !pdxId &&
-          !!workshopId &&
-          content.replace(/^\uFEFF/, "").startsWith(MANAGED_MARKER);
-        const liveDescriptorPath =
-          managedDescriptor && contentPath
-            ? path.join(contentPath, "descriptor.mod")
-            : "";
-        const liveDescriptorText = liveDescriptorPath
-          ? await readOptional(liveDescriptorPath)
-          : null;
-        const metadata =
-          managedDescriptor && liveDescriptorText !== null
-            ? parseDocument(liveDescriptorText.replace(/^\uFEFF/, ""))
-            : document;
-        const available =
-          !!contentPath &&
-          (await exists(contentPath)) &&
-          (!managedDescriptor || liveDescriptorText !== null);
-        const mod = {
-          id,
-          name:
-            typeof metadata.get("name") === "string"
-              ? metadata.get("name")
-              : entry.name.slice(0, -4),
-          source: pdxId ? "pdx" : workshopId ? "workshop" : "local",
-          managedPdx: Boolean(
-            pdxId &&
-              /^# Managed by IRONCLAD PDX installer: [a-f0-9-]{36}\r?\n/.test(
-                content,
-              ),
-          ),
-          descriptorPath: managedDescriptor
-            ? liveDescriptorPath
-            : descriptorPath,
-          contentPath,
-          supportedVersion:
-            typeof metadata.get("supported_version") === "string"
-              ? metadata.get("supported_version")
-              : "",
-          tags: Array.isArray(metadata.get("tags"))
-            ? metadata
-                .get("tags")
-                .filter((tag) => !["{", "}", "="].includes(tag))
-            : [],
-          dependencies: Array.isArray(metadata.get("dependencies"))
-            ? metadata
-                .get("dependencies")
-                .filter((value) => !["{", "}", "="].includes(value))
-            : [],
-          remoteId: pdxId || workshopId || null,
-          installedRevision: pdxMatch?.[2] || null,
-          version:
-            typeof metadata.get("version") === "string"
-              ? metadata.get("version")
-              : "",
-          picture:
-            typeof metadata.get("picture") === "string"
-              ? metadata.get("picture")
-              : "",
-          available,
-          localDescriptor: managedDescriptor ? undefined : descriptorPath,
-          workshopId,
-          managedDescriptorPath: managedDescriptor ? descriptorPath : undefined,
-          descriptorText: managedDescriptor ? liveDescriptorText : undefined,
-        };
-        const previous = found.get(id);
-        const pinned = references.find((ref) => ref.id === id)?.version;
-        const pdxPriority = (candidate) =>
-          pinned
-            ? Number(candidate.installedRevision === pinned)
-            : candidate.managedPdx
-              ? 2
-              : Number(!candidate.installedRevision);
-        if (
-          !previous ||
-          (!previous.available && available) ||
-          (pdxId && available && pdxPriority(mod) > pdxPriority(previous)) ||
-          (previous.managedDescriptorPath && !managedDescriptor && available)
+    const pinnedVersions = new Map(
+      references.map((ref) => [ref.id, ref.version]),
+    );
+    const scanned = await mapLimit(
+      descriptors
+        .filter(
+          (item) => item.isFile() && item.name.toLowerCase().endsWith(".mod"),
         )
-          found.set(id, mod);
-      } catch {
-        warnings.push("无法读取模组描述文件：" + entry.name);
+        .sort((a, b) => a.name.localeCompare(b.name)),
+      MOD_SCAN_CONCURRENCY,
+      async (entry) => {
+        const descriptorPath = path.join(modDirectory, entry.name);
+        try {
+          const content = await fs.readFile(descriptorPath, "utf8");
+          // Fixed project registrations are generated only as launch outputs;
+          // their library identity is the parent project, not another mod.
+          if (content.startsWith("# Managed by IRONCLAD project version.\n"))
+            return null;
+          const document = parseDocument(content.replace(/^\uFEFF/, ""));
+          const rawPath = document.get("path") || document.get("archive");
+          const contentPath =
+            typeof rawPath === "string" && rawPath
+              ? path.resolve(userData, rawPath)
+              : "";
+          const remote = document.get("remote_file_id");
+          const pdxMatch = entry.name.match(/^pdx_(\d+)(?:_(\d+))?\.mod$/i);
+          const pdxId = pdxMatch?.[1] || null;
+          const workshopId =
+            (typeof remote === "string" && /^\d+$/.test(remote)
+              ? remote
+              : null) ||
+            forward(contentPath).match(
+              /\/workshop\/content\/394360\/(\d+)(?:\/|$)/,
+            )?.[1] ||
+            entry.name.match(/(?:^ugc_|^ironclad_ugc_)(\d+)\.mod$/i)?.[1];
+          const id = pdxId
+            ? "pdx:" + pdxId
+            : workshopId
+              ? "workshop:" + workshopId
+              : "local:" + entry.name.toLowerCase();
+          const managedDescriptor =
+            !pdxId &&
+            !!workshopId &&
+            content.replace(/^\uFEFF/, "").startsWith(MANAGED_MARKER);
+          const liveDescriptorPath =
+            managedDescriptor && contentPath
+              ? path.join(contentPath, "descriptor.mod")
+              : "";
+          const liveDescriptorText = liveDescriptorPath
+            ? await readOptional(liveDescriptorPath)
+            : null;
+          const metadata =
+            managedDescriptor && liveDescriptorText !== null
+              ? parseDocument(liveDescriptorText.replace(/^\uFEFF/, ""))
+              : document;
+          const available =
+            !!contentPath &&
+            (await exists(contentPath)) &&
+            (!managedDescriptor || liveDescriptorText !== null);
+          const mod = {
+            id,
+            name:
+              typeof metadata.get("name") === "string"
+                ? metadata.get("name")
+                : entry.name.slice(0, -4),
+            source: pdxId ? "pdx" : workshopId ? "workshop" : "local",
+            managedPdx: Boolean(
+              pdxId &&
+                /^# Managed by IRONCLAD PDX installer: [a-f0-9-]{36}\r?\n/.test(
+                  content,
+                ),
+            ),
+            descriptorPath: managedDescriptor
+              ? liveDescriptorPath
+              : descriptorPath,
+            contentPath,
+            supportedVersion:
+              typeof metadata.get("supported_version") === "string"
+                ? metadata.get("supported_version")
+                : "",
+            tags: Array.isArray(metadata.get("tags"))
+              ? metadata
+                  .get("tags")
+                  .filter((tag) => !["{", "}", "="].includes(tag))
+              : [],
+            dependencies: Array.isArray(metadata.get("dependencies"))
+              ? metadata
+                  .get("dependencies")
+                  .filter((value) => !["{", "}", "="].includes(value))
+              : [],
+            remoteId: pdxId || workshopId || null,
+            installedRevision: pdxMatch?.[2] || null,
+            version:
+              typeof metadata.get("version") === "string"
+                ? metadata.get("version")
+                : "",
+            picture:
+              typeof metadata.get("picture") === "string"
+                ? metadata.get("picture")
+                : "",
+            available,
+            localDescriptor: managedDescriptor ? undefined : descriptorPath,
+            workshopId,
+            managedDescriptorPath: managedDescriptor
+              ? descriptorPath
+              : undefined,
+            descriptorText: managedDescriptor ? liveDescriptorText : undefined,
+          };
+          return { id, mod, pdxId, managedDescriptor, available };
+        } catch {
+          return { warning: "无法读取模组描述文件：" + entry.name };
+        }
+      },
+    );
+    // Merge in descriptor order so duplicate identifiers resolve as before.
+    for (const candidate of scanned) {
+      if (!candidate) continue;
+      if (candidate.warning) {
+        warnings.push(candidate.warning);
+        continue;
       }
+      const { id, mod, pdxId, managedDescriptor, available } = candidate;
+      const previous = found.get(id);
+      const pinned = pinnedVersions.get(id);
+      const pdxPriority = (value) =>
+        pinned
+          ? Number(value.installedRevision === pinned)
+          : value.managedPdx
+            ? 2
+            : Number(!value.installedRevision);
+      if (
+        !previous ||
+        (!previous.available && available) ||
+        (pdxId && available && pdxPriority(mod) > pdxPriority(previous)) ||
+        (previous.managedDescriptorPath && !managedDescriptor && available)
+      )
+        found.set(id, mod);
     }
     const roots = [...(await steamRoots())];
     if (settings.gameDirectory) {
@@ -780,58 +853,75 @@ function createLauncherService(options = {}) {
         if (error.code !== "ENOENT")
           warnings.push("无法读取 Steam 创意工坊目录。");
       }
-      for (const item of items.filter(
-        (entry) => entry.isDirectory() && /^\d+$/.test(entry.name),
-      )) {
-        const id = "workshop:" + item.name;
-        if (found.get(id)?.available && !found.get(id).managedDescriptorPath)
+      const scanned = await mapLimit(
+        items.filter(
+          (entry) => entry.isDirectory() && /^\d+$/.test(entry.name),
+        ),
+        MOD_SCAN_CONCURRENCY,
+        async (item) => {
+          const id = "workshop:" + item.name;
+          const existing = found.get(id);
+          if (existing?.available && !existing.managedDescriptorPath)
+            return null;
+          const contentPath = path.join(workshopDirectory, item.name);
+          const descriptorPath = path.join(contentPath, "descriptor.mod");
+          try {
+            const text = await readOptional(descriptorPath);
+            if (text === null) return null;
+            const document = parseDocument(text.replace(/^\uFEFF/, ""));
+            return {
+              id,
+              mod: {
+                id,
+                name:
+                  typeof document.get("name") === "string"
+                    ? document.get("name")
+                    : "Workshop " + item.name,
+                source: "workshop",
+                descriptorPath,
+                contentPath,
+                supportedVersion:
+                  typeof document.get("supported_version") === "string"
+                    ? document.get("supported_version")
+                    : "",
+                tags: Array.isArray(document.get("tags"))
+                  ? document
+                      .get("tags")
+                      .filter((tag) => !["{", "}", "="].includes(tag))
+                  : [],
+                dependencies: Array.isArray(document.get("dependencies"))
+                  ? document
+                      .get("dependencies")
+                      .filter((value) => !["{", "}", "="].includes(value))
+                  : [],
+                remoteId: item.name,
+                version:
+                  typeof document.get("version") === "string"
+                    ? document.get("version")
+                    : "",
+                picture:
+                  typeof document.get("picture") === "string"
+                    ? document.get("picture")
+                    : "",
+                available: true,
+                workshopId: item.name,
+                descriptorText: text,
+                managedDescriptorPath: existing?.managedDescriptorPath,
+              },
+            };
+          } catch {
+            return { warning: "无法读取创意工坊模组：" + item.name };
+          }
+        },
+      );
+      // Apply in directory order; identifier collisions keep the later descriptor.
+      for (const candidate of scanned) {
+        if (!candidate) continue;
+        if (candidate.warning) {
+          warnings.push(candidate.warning);
           continue;
-        const contentPath = path.join(workshopDirectory, item.name);
-        const descriptorPath = path.join(contentPath, "descriptor.mod");
-        try {
-          const text = await readOptional(descriptorPath);
-          if (text === null) continue;
-          const document = parseDocument(text.replace(/^\uFEFF/, ""));
-          found.set(id, {
-            id,
-            name:
-              typeof document.get("name") === "string"
-                ? document.get("name")
-                : "Workshop " + item.name,
-            source: "workshop",
-            descriptorPath,
-            contentPath,
-            supportedVersion:
-              typeof document.get("supported_version") === "string"
-                ? document.get("supported_version")
-                : "",
-            tags: Array.isArray(document.get("tags"))
-              ? document
-                  .get("tags")
-                  .filter((tag) => !["{", "}", "="].includes(tag))
-              : [],
-            dependencies: Array.isArray(document.get("dependencies"))
-              ? document
-                  .get("dependencies")
-                  .filter((value) => !["{", "}", "="].includes(value))
-              : [],
-            remoteId: item.name,
-            version:
-              typeof document.get("version") === "string"
-                ? document.get("version")
-                : "",
-            picture:
-              typeof document.get("picture") === "string"
-                ? document.get("picture")
-                : "",
-            available: true,
-            workshopId: item.name,
-            descriptorText: text,
-            managedDescriptorPath: found.get(id)?.managedDescriptorPath,
-          });
-        } catch {
-          warnings.push("无法读取创意工坊模组：" + item.name);
         }
+        found.set(candidate.id, candidate.mod);
       }
     }
     if (includeProjects && options.getModProjects) {
@@ -935,13 +1025,40 @@ function createLauncherService(options = {}) {
       launchBlockedReason = error.message;
       warnings.push(error.message);
     }
-    const metadata = found
-      ? await gameSupport.readGameMetadata(settings.gameDirectory)
-      : { version: null, displayVersion: null };
+    // These reads are independent; overlap them instead of adding up their waits.
+    // Each result is wrapped so a failure in one read never surfaces as an
+    // unhandled rejection while another read fails first.
+    const settle = (promise) =>
+      promise.then(
+        (value) => ({ value }),
+        (error) => ({ error }),
+      );
+    const metadataPromise = settle(
+      found
+        ? gameSupport.readGameMetadata(settings.gameDirectory)
+        : Promise.resolve({ version: null, displayVersion: null }),
+    );
+    const dlcPromise = settle(
+      userDirectoryResolved
+        ? gameSupport.readDlc(settings.gameDirectory, userData)
+        : Promise.resolve({ items: [], disabledIds: [], warnings: [] }),
+    );
+    const gameOptionsPromise = settle(
+      userDirectoryResolved
+        ? gameSupport.readGameOptions(settings.gameDirectory, userData)
+        : Promise.resolve({ layout: [], values: {}, warnings: [] }),
+    );
+    const launchStatusPromise = settle(readLaunchStatus());
+    const [metadataResult, rawMods] = await Promise.all([
+      metadataPromise,
+      userDirectoryResolved
+        ? scanMods(warnings, { includeProjects })
+        : Promise.resolve([]),
+    ]);
+    if (metadataResult.error) throw metadataResult.error;
+    const metadata = metadataResult.value;
     const version = metadata.version;
-    const mods = (
-      userDirectoryResolved ? await scanMods(warnings, { includeProjects }) : []
-    ).map(
+    const mods = rawMods.map(
       ({
         localDescriptor,
         workshopId,
@@ -951,10 +1068,9 @@ function createLauncherService(options = {}) {
         ...mod
       }) => mod,
     );
-    if (includeProjects) {
-      const pictures = await thumbnails.replace(mods);
-      for (const mod of mods) mod.picture = pictures.get(mod.id) || mod.picture;
-    }
+    const picturesPromise = includeProjects
+      ? thumbnails.replace(mods)
+      : Promise.resolve(null);
     const activePlayset = settings.playsets.find(
       (item) => item.id === settings.activePlaysetId,
     );
@@ -1036,18 +1152,35 @@ function createLauncherService(options = {}) {
       const display = settings.modDisplayNames[mod.id];
       mod.displayNameKind = display?.kind || null;
       if (display) mod.name = display.name;
-      mod.canDeleteLocal =
-        userDirectoryResolved &&
-        (await modRemoval.canRemoveLocalMod({ userData, mod, mods }));
+    }
+    // Delete capability is a display flag only; validate in bounded parallel work.
+    const deleteFlagsPromise = userDirectoryResolved
+      ? mapLimit(mods, DELETE_CHECK_CONCURRENCY, (mod) =>
+          modRemoval.canRemoveLocalMod({ userData, mod, mods }),
+        )
+      : Promise.resolve(mods.map(() => false));
+    const [pictures, deleteFlags, dlcResult, gameOptionsResult] =
+      await Promise.all([
+        picturesPromise,
+        deleteFlagsPromise,
+        dlcPromise,
+        gameOptionsPromise,
+      ]);
+    if (dlcResult.error) throw dlcResult.error;
+    if (gameOptionsResult.error) throw gameOptionsResult.error;
+    const dlc = dlcResult.value;
+    const gameOptions = gameOptionsResult.value;
+    if (pictures)
+      for (const mod of mods) mod.picture = pictures.get(mod.id) || mod.picture;
+    for (let index = 0; index < mods.length; index++) {
+      const mod = mods[index];
+      mod.canDeleteLocal = Boolean(deleteFlags[index]);
       mod.canDelete =
         !mod.projectId &&
         (mod.source === "workshop" ||
           (mod.source === "pdx" && mod.managedPdx) ||
           mod.canDeleteLocal);
     }
-    const dlc = userDirectoryResolved
-      ? await gameSupport.readDlc(settings.gameDirectory, userData)
-      : { items: [], disabledIds: [], warnings: [] };
     const disabledIds =
       activePlayset.disabledDlcIds ??
       settings.disabledDlcIds ??
@@ -1059,9 +1192,6 @@ function createLauncherService(options = {}) {
     }));
     dlc.disabledIds = disabledIds;
     warnings.push(...dlc.warnings);
-    const gameOptions = userDirectoryResolved
-      ? await gameSupport.readGameOptions(settings.gameDirectory, userData)
-      : { layout: [], values: {}, warnings: [] };
     warnings.push(...gameOptions.warnings);
     gameOptions.persistedValues = { ...gameOptions.values };
     gameOptions.values = { ...gameOptions.values, ...settings.gameOptions };
@@ -1069,6 +1199,8 @@ function createLauncherService(options = {}) {
     const continueGame = userDirectoryResolved
       ? await gameSupport.readContinueGame(userData)
       : { available: false, reason: launchBlockedReason };
+    const launchStatus = await launchStatusPromise;
+    if (launchStatus.error) throw launchStatus.error;
     return {
       settings: clone(settings),
       game: {
@@ -1082,7 +1214,7 @@ function createLauncherService(options = {}) {
       dlc,
       gameOptions,
       continueGame,
-      launchStatus: await readLaunchStatus(),
+      launchStatus: launchStatus.value,
       launchBlockedReason,
       paths: { userData, settings: settingsPath },
       warnings,
@@ -1187,7 +1319,23 @@ function createLauncherService(options = {}) {
         );
     }
     const loadPath = path.join(userData, "dlc_load.json");
-    const previous = await readOptional(loadPath);
+    // Reading the existing load file happens before anything is written, so a
+    // failure here must not claim a restore that never happened. The raw errno
+    // ("EISDIR: illegal operation on a directory, read") also reaches the user
+    // verbatim — the i18n layer only translates strings it knows.
+    let previous;
+    try {
+      previous = await readOptional(loadPath);
+    } catch (error) {
+      // One complete sentence per case, not "sentence + hint": the renderer
+      // translates a whole known string, so a composed message would stay Chinese
+      // in every other language.
+      throw new Error(
+        ["EACCES", "EPERM", "EISDIR", "ENOTDIR"].includes(error.code)
+          ? "无法读取游戏文档目录中的 dlc_load.json，未启动游戏，也未改动任何文件。请先修复或恢复该文件（同名 .ironclad-backup-* 备份可改名还原），再重新启动。"
+          : "无法读取游戏文档目录中的 dlc_load.json，未启动游戏，也未改动任何文件。请确认该文件存在且可读，必要时用同名 .ironclad-backup-* 备份还原。",
+      );
+    }
     let load = { disabled_dlcs: [], enabled_mods: [] };
     if (previous !== null) {
       try {
@@ -1236,6 +1384,30 @@ function createLauncherService(options = {}) {
       // The detail view marks absent context as unknown; the collector can still run.
     }
     const changedFiles = [];
+    // Every launch that changes a file leaves a timestamped backup next to it and
+    // nothing ever removed them: measured in round 33, four launches produced four
+    // extra files in the game's documents directory, and this machine had already
+    // accumulated 13 from normal use. Keep the newest few per target — they exist so
+    // a user can restore a value by hand, which the last handful covers — and drop
+    // the rest so the directory does not grow without bound.
+    const BACKUPS_PER_FILE = 5;
+    async function pruneBackups(target) {
+      try {
+        const directory = path.dirname(target);
+        const prefix = path.basename(target) + ".ironclad-backup-";
+        const entries = (await fs.readdir(directory)).filter((name) =>
+          name.startsWith(prefix),
+        );
+        if (entries.length <= BACKUPS_PER_FILE) return;
+        // The stamp format is sortable (ISO with ':' and '.' replaced by '-'), so a
+        // lexical sort is chronological.
+        entries.sort();
+        for (const name of entries.slice(0, entries.length - BACKUPS_PER_FILE))
+          await fs.unlink(path.join(directory, name)).catch(() => {});
+      } catch {
+        // Pruning is housekeeping: it must never fail a launch.
+      }
+    }
     async function writeWithBackup(target, content) {
       const original = await readOptional(target);
       if (original === content) return;
@@ -1247,6 +1419,7 @@ function createLauncherService(options = {}) {
           "-" +
           randomUUID().slice(0, 8);
         await fs.writeFile(backup, original, { flag: "wx" });
+        await pruneBackups(target);
       }
       await atomicWrite(target, content);
       changedFiles.push({ target, previous: original });
@@ -1414,6 +1587,12 @@ function createLauncherService(options = {}) {
       };
     } catch (error) {
       let restoreFailed = false;
+      // Nothing has been written yet when the previous configuration still reads
+      // back unchanged; "已恢复原有…" would then claim a restore that never happened,
+      // and the raw errno text ("EISDIR: illegal operation on a directory, read")
+      // would reach the user unchanged because the i18n layer only maps known
+      // strings. Both cases get their own sentence naming the file.
+      const restoreNeeded = changedFiles.length > 0;
       for (const entry of changedFiles.reverse()) {
         try {
           if (entry.previous === null) await fs.unlink(entry.target);
@@ -1426,6 +1605,17 @@ function createLauncherService(options = {}) {
         throw new Error(
           "启动失败，且无法完整恢复配置。请检查游戏文档目录中的 dlc_load.json.ironclad-backup-* 备份。",
         );
+      if (!restoreNeeded) {
+        // The very first write failed, so nothing was replaced — but a backup file
+        // may already exist next to the target. Say "write", not "read": the read
+        // path has its own message above. One complete sentence: the renderer only
+        // translates whole known strings.
+        throw new Error(
+          ["EACCES", "EPERM", "EBUSY", "EROFS", "EISDIR"].includes(error.code)
+            ? "无法写入游戏文档目录中的配置（dlc_load.json 等），未启动游戏；原有配置没有被替换。请检查该文件是否只读或被游戏/Steam 占用，处理后重新启动。"
+            : "无法写入游戏文档目录中的配置（dlc_load.json 等），未启动游戏；原有配置没有被替换。请检查游戏文档目录的可用空间与访问权限，处理后重新启动。",
+        );
+      }
       const detail = ["EACCES", "EPERM"].includes(error.code)
         ? "请检查文件访问权限。"
         : "请确认游戏安装完整、Steam 已运行，且游戏文件未被占用。";
@@ -1460,11 +1650,20 @@ function createLauncherService(options = {}) {
     );
     if (selected.length !== wanted.size)
       throw new Error("官方预设已发生变化，请刷新列表后重试。");
-    const imported = selected.map((item) => ({
-      ...item,
-      id: "playset-" + randomUUID(),
-      origin: "paradox:" + item.sourceId,
-    }));
+    // The same duplicate-name rule as the file import: an official preset can carry a
+    // name the profile already uses (re-importing the same official set, or one named
+    // like a playset the user made), so each imported one takes the next free name.
+    const taken = [...settings.playsets];
+    const imported = selected.map((item) => {
+      const playset = {
+        ...item,
+        id: "playset-" + randomUUID(),
+        name: uniquePlaysetName(item.name, taken),
+        origin: "paradox:" + item.sourceId,
+      };
+      taken.push(playset);
+      return playset;
+    });
     const active = imported.find((item) => item.isActive) || imported[0];
     await save({
       playsets: [...settings.playsets, ...imported],
@@ -1484,6 +1683,11 @@ function createLauncherService(options = {}) {
     const parsed = playsetTransfer.parsePlaysetDocument(text, { mods });
     const playset = {
       ...parsed,
+      // Round 44: importing a document whose name already exists (including a
+      // re-import of your own export) used to append "自用" next to "自用" — the same
+      // indistinguishable pair round 42 removed from copy/rename. The import path has
+      // no dialog to ask in, so it takes the free name directly and reports it.
+      name: uniquePlaysetName(parsed.name, settings.playsets),
       id: "playset-" + randomUUID(),
       origin: "file",
     };
@@ -1510,6 +1714,19 @@ function createLauncherService(options = {}) {
     // Main-process source adapter only. Avoid project-store reentrancy while
     // capturing a source or checking the selected game directory.
     getSourceState: () => state({ includeProjects: false }),
+    // Main-process adapters that only need the game/user directory. The full
+    // state scan reads every mod descriptor and shells out to tasklist.exe
+    // (~350 ms on Windows); a background poll calling that once a second kept
+    // the main process at ~50 % CPU while the launcher sat idle.
+    getUserDataPaths: async () => {
+      await loadSettings();
+      const executable = settings.gameDirectory
+        ? path.join(settings.gameDirectory, "hoi4.exe")
+        : "";
+      const found =
+        !!executable && (await exists(executable, "file").catch(() => false));
+      return { found, userData: await resolveUserData() };
+    },
     getModThumbnail: (modId) => thumbnails.get(modId),
     detectGame: () =>
       serialized(async () => {
@@ -1609,7 +1826,34 @@ function createLauncherService(options = {}) {
         return { ...removed, state: await state() };
       }),
     launchGame: (request) => serialized(() => launch(request)),
-    getLaunchStatus: readLaunchStatus,
+    getLaunchStatus: () => readLaunchStatus(),
+    // Round 36: a deleted local mod used to vanish with only "删除操作已完成". The
+    // trash that holds it is now listable, restorable and clearable.
+    listModTrash: () =>
+      serialized(async () => {
+        await loadSettings();
+        await resolveUserData();
+        return modRemoval.listTrash({ userData });
+      }),
+    restoreModTrash: (id) =>
+      serialized(async () => {
+        await loadSettings();
+        ensureWritable();
+        await resolveUserData();
+        if ((await readLaunchStatus()).running)
+          throw new Error("请先退出游戏，再恢复已删除的模组。");
+        const result = await modRemoval.restoreTrash({ userData, id });
+        return { ...result, state: await state() };
+      }),
+    deleteModTrash: (id) =>
+      serialized(async () => {
+        await loadSettings();
+        ensureWritable();
+        await resolveUserData();
+        if ((await readLaunchStatus()).running)
+          throw new Error("请先退出游戏，再清理回收站。");
+        return modRemoval.deleteTrash({ userData, id });
+      }),
     getOfficialPlaysets: () => serialized(officialPlaysets),
     importOfficialPlaysets: (ids) => serialized(() => importOfficial(ids)),
     importPlayset: (text) => serialized(() => importDocument(text)),
@@ -1650,6 +1894,15 @@ function createLauncherService(options = {}) {
         if ((await readLaunchStatus()).running)
           throw new Error("请先退出游戏，再恢复缓存备份。");
         return maintenance.restoreCacheBackup({ userData, id });
+      }),
+    deleteCacheBackup: (id) =>
+      serialized(async () => {
+        await loadSettings();
+        ensureWritable();
+        await resolveUserData();
+        if ((await readLaunchStatus()).running)
+          throw new Error("请先退出游戏，再删除缓存备份。");
+        return maintenance.deleteCacheBackup({ userData, id });
       }),
     createLocalMod: (input) =>
       serialized(async () => {

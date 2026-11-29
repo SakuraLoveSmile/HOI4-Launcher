@@ -1,4 +1,5 @@
 import { chromium } from "playwright";
+import { waitForPreview } from "./preview-server.mjs";
 import { spawn } from "node:child_process";
 import { EventEmitter, once } from "node:events";
 import fs from "node:fs/promises";
@@ -233,9 +234,10 @@ try {
   server.stderr.on("data", (b) => {
     serverLog += b;
   });
-  await until(() => {
-    if (server.exitCode !== null) throw new Error(serverLog);
-    return serverLog.includes("127.0.0.1:4198");
+  await waitForPreview({
+    server,
+    getLog: () => serverLog,
+    origin: "http://127.0.0.1:4198",
   });
   browser = await chromium.launch({
     channel: process.env.TEST_BROWSER_CHANNEL || "msedge",

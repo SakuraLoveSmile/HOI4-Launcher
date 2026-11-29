@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Activity, Clock3, Cpu, MemoryStick, RefreshCw } from "lucide-react";
-import { useI18n } from "./i18n.jsx";
+import { useI18n, T } from "./i18n.jsx";
 import { EnvironmentChanges } from "./Campaigns.jsx";
+import { createDrafts, draftFor, rememberDraft } from "./note-drafts.mjs";
 import "./performance.css";
 
 const statusKeys = {
@@ -243,16 +244,18 @@ function PerformanceChart({ session, comparison, kind }) {
   );
 }
 
-function SessionNotes({ session, busy, onSave }) {
+function SessionNotes({ session, busy, onSave, drafts }) {
   const { t } = useI18n();
-  const [draft, setDraft] = useState(session.notes || "");
-  const previous = useRef({ id: session.id, value: session.notes || "" });
+  // Round 46 measured: typing notes and then switching to another session discarded the
+  // text with no warning, and switching back showed an empty box. Notes are the only
+  // user-authored data on this page, so the draft is kept per session id while the page
+  // stays open — the same behaviour users get from any text editor.
+  const saved = session.notes || "";
+  const [draft, setDraft] = useState(() => draftFor(drafts, session.id, saved));
   useEffect(() => {
-    const value = session.notes || "";
-    if (previous.current.id !== session.id || draft === previous.current.value)
-      setDraft(value);
-    previous.current = { id: session.id, value };
-  }, [session.id, session.notes]);
+    setDraft(draftFor(drafts, session.id, saved));
+  }, [drafts, session.id, saved]);
+  const unsaved = draft !== saved;
   return (
     <section className="panel performance-notes">
       <label>
@@ -262,17 +265,28 @@ function SessionNotes({ session, busy, onSave }) {
           maxLength={4000}
           value={draft}
           disabled={busy}
-          onChange={(event) => setDraft(event.target.value)}
+          onChange={(event) => {
+            setDraft(event.target.value);
+            rememberDraft(drafts, session.id, event.target.value, saved);
+          }}
           rows={3}
         />
       </label>
       <button
         className="button subtle"
-        disabled={busy || draft === (session.notes || "")}
-        onClick={() => onSave(session.id, draft)}
+        disabled={busy || !unsaved}
+        onClick={() => {
+          rememberDraft(drafts, session.id, "", saved);
+          onSave(session.id, draft);
+        }}
       >
         {t("保存游玩备注")}
       </button>
+      {unsaved && (
+        <p className="inline-note" role="status">
+          <T id={"这条备注还没有保存；切换记录不会丢失，保存后才写入本机。"} />
+        </p>
+      )}
     </section>
   );
 }
@@ -395,6 +409,8 @@ export default function GamePerformance({
   const [error, setError] = useState(false);
   const [loading, setLoading] = useState(true);
   const [changing, setChanging] = useState(false);
+  // Unsaved note drafts, keyed by session id (see src/note-drafts.mjs).
+  const [drafts] = useState(createDrafts);
   const selected = useRef("");
   const compared = useRef("");
   const generation = useRef(0);
@@ -741,6 +757,7 @@ export default function GamePerformance({
               session={session}
               busy={busy || changing}
               onSave={saveNotes}
+              drafts={drafts}
             />
           )}
           {comparison && (

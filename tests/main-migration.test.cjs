@@ -83,6 +83,10 @@ async function fixture(t) {
       settings: f.settings,
       dlc: { items: [] },
     })),
+    getUserDataPaths: method("launcher.getUserDataPaths", () => ({
+      found: f.gameFound,
+      userData: f.userData,
+    })),
     getLaunchStatus: method("launcher.getLaunchStatus", () => ({
       running: f.flags.gameRunning,
     })),
@@ -392,6 +396,7 @@ async function fixture(t) {
           check: method("updater.check"),
           download: method("updater.download"),
           cancel: method("updater.cancel"),
+          prune: method("updater.prune"),
           install: async () => {
             await config.beforeInstall();
             return call("updater.install", [], { started: true });
@@ -628,6 +633,17 @@ async function fixture(t) {
       createPublishArchiveService: () => ({
         createArchive: method("archives.createArchive"),
       }),
+    },
+    "./window-state.cjs": {
+      // Window geometry is not part of the migration contract; the fixture
+      // window has no real rectangle, so this only proves it stays inert.
+      createWindowStateStore: (config) => {
+        f.configs.windowState = config;
+        return {
+          read: () => ({ maximized: false, bounds: null }),
+          save: () => true,
+        };
+      },
     },
   };
   const context = vm.createContext({
@@ -973,7 +989,11 @@ test("actual named IPC handlers reject foreign senders and subframes before invo
       /无法识别/,
     );
   }
-  assert.equal(f.calls.length, 0);
+  // The startup cache prune is deliberately best effort and runs before any IPC.
+  assert.equal(
+    f.calls.filter((call) => call.name !== "updater.prune").length,
+    0,
+  );
   assert.equal(f.window.options.show, false);
   assert.equal(f.showRequested, undefined);
 });

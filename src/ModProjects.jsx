@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   FolderOpen,
   GitBranch,
@@ -8,8 +8,11 @@ import {
   Save,
   History,
   ArrowRight,
+  Trash2,
 } from "lucide-react";
 import { useI18n } from "./i18n.jsx";
+import { filterSources } from "./source-filter.mjs";
+import { createPoller } from "./polling.mjs";
 import "./projects.css";
 
 const labels = {
@@ -75,6 +78,7 @@ export default function ModProjects({
   const [source, setSource] = useState("");
   const [name, setName] = useState("");
   const [known, setKnown] = useState(false);
+  const [sourceQuery, setSourceQuery] = useState("");
   const [checkpointName, setCheckpointName] = useState("");
   const [linkSource, setLinkSource] = useState("");
   const [authorization, setAuthorization] = useState("anonymous");
@@ -89,6 +93,12 @@ export default function ModProjects({
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(0);
   const [group, setGroup] = useState("all");
+  // The upstream poll runs on a delay that depends on whether a job is active,
+  // and its effect must not re-subscribe on every job update, so read the job
+  // from a ref.
+  const jobRef = useRef(job);
+  jobRef.current = job;
+  const poller = useRef(null);
   const project = detail?.project;
   const currentJob = job?.projectId === selected ? job : null;
   const locked = busy || activeJob(job);
@@ -96,6 +106,15 @@ export default function ModProjects({
   const upstreamSources = sources.filter((mod) =>
     ["workshop", "pdx"].includes(mod.source),
   );
+  // 396 installed mods in one native <select> is a popup taller than the screen:
+  // finding a specific source meant scrolling a list several thousand pixels
+  // long with only OS type-ahead. filterSources() narrows it down while keeping
+  // the current choice listed — see that module for why that matters.
+  const selectedSource = source
+    ? sources.find((mod) => mod.id === source)
+    : null;
+  const matchedSources = filterSources(sources, sourceQuery, null);
+  const filteredSources = filterSources(sources, sourceQuery, source);
   const time = (value) =>
     value ? new Date(value).toLocaleString(locale) : "—";
 
@@ -169,11 +188,8 @@ export default function ModProjects({
   useEffect(() => {
     if (!api.getModProjectUpstream) return;
     let alive = true,
-      reading = false,
       lastCompleted = "";
     async function poll() {
-      if (reading) return;
-      reading = true;
       try {
         const value = await api.getModProjectUpstream();
         if (!alive) return;
@@ -195,15 +211,22 @@ export default function ModProjects({
         }
       } catch (error) {
         if (alive) setLoadError(error.message);
-      } finally {
-        reading = false;
       }
     }
-    poll();
-    const timer = setInterval(poll, 1500);
+    // Only a running job changes this panel, and the user is looking at it while
+    // that happens. Outside a job the 1.5 s tick was pure overhead.
+    const instance = createPoller({
+      run: poll,
+      activeDelay: 1500,
+      idleDelay: 10000,
+      isActive: () => Boolean(activeJob(jobRef.current)),
+    });
+    poller.current = instance;
+    instance.start();
     return () => {
       alive = false;
-      clearInterval(timer);
+      instance.stop();
+      poller.current = null;
     };
   }, [api, selected]);
 
@@ -925,6 +948,36 @@ export default function ModProjects({
                       "项目备份包含工作区、基线和历史；官方播放集 JSON 仍不包含本地项目。",
                     )}
                   </p>
+                  {/* Round 48: a project's mod carries a projectId, so 删除模组 never
+                      applies to it and the project subsystem had no delete either — a
+                      project could never be removed once created. Say what deleting
+                      does, and require an export first when there is history. */}
+                  <div className="button-row">
+                    <button
+                      className="button subtle danger"
+                      disabled={locked}
+                      onClick={() =>
+                        setConfirm({
+                          title: "删除此本地项目",
+                          body: "会先把工作区与注册文件移到“已删除的本地模组”，可从那里恢复或彻底删除；项目记录与历史版本将一并移除。建议先备份本地项目。",
+                          confirmLabel: "删除项目",
+                          danger: true,
+                          run: async () => {
+                            const result = await api.removeModProject(selected);
+                            if (result?.state) onState(result.state);
+                            setSelected("");
+                            return result;
+                          },
+                        })
+                      }
+                    >
+                      <Trash2 size={15} />
+                      {t("删除此项目")}
+                    </button>
+                    <span className="section-description">
+                      {t("仍在播放集中使用时会拒绝删除，请先移出播放集。")}
+                    </span>
+                  </div>
                 </div>
               )}
             </>
@@ -958,22 +1011,76 @@ export default function ModProjects({
               </select>
             </label>
             {kind === "installed" && (
-              <label>
-                {t("来源模组")}
-                <select
-                  aria-label={t("来源模组")}
-                  value={source}
-                  disabled={busy}
-                  onChange={(e) => setSource(e.target.value)}
-                >
-                  <option value="">{t("选择已安装的来源模组")}</option>
-                  {sources.map((mod) => (
-                    <option key={mod.id} value={mod.id}>
-                      {mod.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              <>
+                {sources.length > 40 && (
+                  <label>
+                    {t("查找模组")}
+                    <input
+                      aria-label={t("查找模组")}
+                      placeholder={t("输入名称或工坊 ID")}
+                      value={sourceQuery}
+                      onChange={(e) => setSourceQuery(e.target.value)}
+                      maxLength={120}
+                      disabled={busy}
+                    />
+                  </label>
+                )}
+                <label>
+                  {t("来源模组")}
+                  <select
+                    aria-label={t("来源模组")}
+                    value={source}
+                    disabled={busy}
+                    onChange={(e) => setSource(e.target.value)}
+                  >
+                    <option value="">{t("选择已安装的来源模组")}</option>
+                    {filteredSources.map((mod) => (
+                      <option key={mod.id} value={mod.id}>
+                        {mod.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                {sources.length > 40 && (
+                  <p className="section-description">
+                    {sourceQuery.trim()
+                      ? t("筛选出 {0} / {1} 个模组", {
+                          0: matchedSources.length,
+                          1: sources.length,
+                        })
+                      : t("共 {0} 个可作来源的模组，可用上方搜索框缩小范围。", {
+                          0: sources.length,
+                        })}
+                    {sourceQuery.trim() &&
+                      selectedSource &&
+                      !matchedSources.some(
+                        (mod) => mod.id === selectedSource.id,
+                      ) &&
+                      t("当前选择不在筛选结果中，仍会作为来源。")}
+                  </p>
+                )}
+              </>
+            )}
+            {kind === "folder" && (
+              <p className="section-description">
+                {t(
+                  "点击“创建独立项目”后选择包含模组内容的文件夹；选中的文件夹会成为项目副本，原文件夹不会被修改。",
+                )}
+              </p>
+            )}
+            {kind === "zip" && (
+              <p className="section-description">
+                {t(
+                  "点击“创建独立项目”后选择 .zip 模组包；压缩包会被解压成项目副本，原文件不会被修改。",
+                )}
+              </p>
+            )}
+            {kind === "backup" && (
+              <p className="section-description">
+                {t(
+                  "点击“创建独立项目”后选择此前导出的项目备份；备份会校验后恢复为新的独立项目，现有项目不受影响。",
+                )}
+              </p>
             )}
             {kind !== "backup" && (
               <>
@@ -997,9 +1104,15 @@ export default function ModProjects({
                   {t("我确认这份来源尚未进行个人修改，可作为原版基线。")}
                 </label>
                 <p className="section-description">
-                  {t(
-                    "已经改过或无法确认时，请保留基线未知。工坊原始版本需连接 Steam 并等待下载完成。",
-                  )}
+                  {/* The Steam hint only means anything when the source is a
+                      workshop mod; a local folder or ZIP never waits on Steam. */}
+                  {kind === "installed"
+                    ? t(
+                        "已经改过或无法确认时，请保留基线未知。工坊原始版本需连接 Steam 并等待下载完成。",
+                      )
+                    : t(
+                        "已经改过或无法确认时，请保留基线未知；本地来源不需要连接 Steam。",
+                      )}
                 </p>
               </>
             )}
@@ -1188,7 +1301,7 @@ export default function ModProjects({
               {t("取消")}
             </button>
             <button
-              className="button primary"
+              className={`button ${confirm.danger ? "danger" : "primary"}`}
               disabled={busy}
               onClick={async () => {
                 const result = await action(confirm.run, {
@@ -1197,7 +1310,7 @@ export default function ModProjects({
                 if (result !== null) setConfirm(null);
               }}
             >
-              {t("确认")}
+              {t(confirm.confirmLabel || "确认")}
             </button>
           </div>
         </Dialog>

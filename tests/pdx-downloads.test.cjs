@@ -218,7 +218,12 @@ async function fixture(t, additions = {}) {
   Object.assign(options, additions);
   const service = createPdxDownloads(options);
   async function finished(target = service) {
-    for (let i = 0; i < 100; i++) {
+    // The whole file runs alongside a dozen other test files, so a 1 s budget
+    // (100 × 10 ms) is not a bound on correctness — it is a bound on how busy the
+    // machine is. Wait for the state instead of a fixed number of ticks, with a
+    // generous ceiling so a genuinely stuck job still fails the test.
+    const deadline = Date.now() + 30000;
+    while (Date.now() < deadline) {
       if (!target.isBusy()) return target.getState();
       await new Promise((resolve) => setTimeout(resolve, 10));
     }

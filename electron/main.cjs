@@ -6,6 +6,7 @@ const {
   clipboard,
   shell,
   safeStorage,
+  screen,
   utilityProcess,
 } = require("electron");
 const fs = require("node:fs/promises");
@@ -40,6 +41,7 @@ const { createPublishArchiveService } = require("./publish-archive.cjs");
 const { createNativeI18n } = require("./native-i18n.cjs");
 const { createDiagnosticsArchive } = require("./diagnostics-archive.cjs");
 const { plainDiagnostic } = require("./diagnostic-message.cjs");
+const { createWindowStateStore } = require("./window-state.cjs");
 const {
   createDiagnosticsLog,
   sanitizeDiagnosticEvent,
@@ -108,6 +110,9 @@ if (!app.requestSingleInstanceLock()) {
     service = createLauncherService({
       settingsPath: path.join(app.getPath("userData"), "settings.json"),
       documentsPath: app.getPath("documents"),
+      // A first-run profile follows the operating system's language. Existing
+      // profiles keep whatever they saved; this only seeds the default.
+      systemLanguage: () => app.getLocale(),
       getModProjects: async () =>
         modProjects ? (await modProjects.list()).projects : [],
       resolveProjectVersion: (id, version) =>
@@ -160,6 +165,15 @@ if (!app.requestSingleInstanceLock()) {
       "catalog:search",
       "system:displays",
     ]);
+    // State/polled channels are not logged on success: they fire many times a minute
+    // and bury real events. Round 34 measured the real profile — 103 of 162 recorded
+    // events were `steam-missing:state` and `steam:state` polling, and not one record
+    // was an error. The list used to be maintained separately from `passiveChannels`
+    // and had drifted by 14 entries, so it is now derived from it; window events stay
+    // logged because they are user actions, not polling.
+    const quietChannels = new Set(
+      [...passiveChannels].filter((name) => !name.startsWith("window:")),
+    );
     function storageIdle({
       skipSteamMissing = false,
       skipProjects = false,
@@ -235,22 +249,7 @@ if (!app.requestSingleInstanceLock()) {
           const result = await callback(...args);
           if (name === "steam:connect" && result?.connected !== true)
             recordEvent(name, "error", "Steam 客户端连接未建立。");
-          else if (
-            ![
-              "launcher:state",
-              "launcher:status",
-              "pdx-storage:state",
-              "mods:thumbnail",
-              "performance:state",
-              "performance:session",
-              "performance:compare",
-              "campaigns:progress",
-              "snapshots:progress",
-              "coverage:progress",
-              "update:state",
-            ].includes(name)
-          )
-            recordEvent(name, "ok");
+          else if (!quietChannels.has(name)) recordEvent(name, "ok");
           return result;
         } catch (error) {
           recordEvent(name, "error", error?.message || "操作失败");
@@ -290,10 +289,22 @@ if (!app.requestSingleInstanceLock()) {
       platform: process.platform,
       beforeInstall: assertUpdateInstallAllowed,
     });
+    // Round 61: reclaim stale installers from earlier runs at startup too, not only
+    // when the user clicks 检查更新. Best effort — a cache problem must never block boot.
+    launcherUpdater.prune().catch(() => {});
     handle("update:state", () => launcherUpdater.getState());
     handle("update:check", () => launcherUpdater.check());
     handle("update:download", () => launcherUpdater.download());
     handle("update:cancel", () => launcherUpdater.cancel());
+    handle("update:log", async () => {
+      // Round 60: install() returns a log path but the launcher exits immediately, so the
+      // user has no way to find out whether the background replacement succeeded.
+      const state = launcherUpdater.getState();
+      if (!state.installerLogPath)
+        throw new Error("当前没有可查看的更新安装日志。");
+      await shell.showItemInFolder(state.installerLogPath);
+      return true;
+    });
     handle("update:releases", async () => {
       await shell.openExternal(
         "https://github.com/SakuraLoveSmile/HOI4-Launcher/releases",
@@ -479,10 +490,9 @@ if (!app.requestSingleInstanceLock()) {
       isGameRunning: async () =>
         launching || (await service.getLaunchStatus()).running,
       getUserDataPath: async () => {
-        const current = await service.getState();
-        if (!current.game.found)
-          throw new Error("请先在设置页选择 HOI4 游戏目录。");
-        return current.paths.userData;
+        const current = await service.getUserDataPaths();
+        if (!current.found) throw new Error("请先在设置页选择 HOI4 游戏目录。");
+        return current.userData;
       },
     });
     handle("pdx:state", () => pdxDownloads.getState());
@@ -600,9 +610,9 @@ if (!app.requestSingleInstanceLock()) {
         changingGameDirectory ||
         maintaining,
       getUserDataPath: async () => {
-        const current = await service.getState();
-        if (!current.game.found) throw new Error("请先选择 HOI4 游戏目录。");
-        return current.paths.userData;
+        const current = await service.getUserDataPaths();
+        if (!current.found) throw new Error("请先选择 HOI4 游戏目录。");
+        return current.userData;
       },
     });
     handle("pdx-storage:state", () => pdxRelocation.getState());
@@ -673,6 +683,9 @@ if (!app.requestSingleInstanceLock()) {
     );
     handle("maintenance:restore", (id) =>
       maintainFiles(() => service.restoreCacheBackup(id)),
+    );
+    handle("maintenance:delete", (id) =>
+      maintainFiles(() => service.deleteCacheBackup(id)),
     );
     handle("mods:create", (input) => service.createLocalMod(input));
     handle("mods:metadata", (id) => service.getLocalModMetadata(id));
@@ -752,6 +765,9 @@ if (!app.requestSingleInstanceLock()) {
         return { state: await service.getState() };
       });
     });
+    handle("mods:trash", () => service.listModTrash());
+    handle("mods:trash-restore", (id) => service.restoreModTrash(id));
+    handle("mods:trash-delete", (id) => service.deleteModTrash(id));
     handle("mods:delete", async (id) => {
       storageIdle();
       if (publisher.isPublishing() || pdxPublisher.isPublishing())
@@ -805,6 +821,7 @@ if (!app.requestSingleInstanceLock()) {
       ["create", "create"],
       ["verify", "verify"],
       ["restore", "restore"],
+      ["discard", "discard"],
     ])
       handle("snapshots:" + channel, (input) =>
         maintainFiles(() => playsetSnapshots[method](input)),
@@ -965,6 +982,18 @@ if (!app.requestSingleInstanceLock()) {
       return { path: result.filePath };
     });
     const displays = createDisplayService();
+    handle("diagnostics:renderer-error", (input) => {
+      // Only a short, plain string is accepted: the point is to know that the
+      // renderer failed and roughly where, not to let it write arbitrary records.
+      if (typeof input !== "string" || !input.trim() || input.length > 800)
+        return false;
+      const detail = input
+        .replace(/[A-Za-z]:\\[^\s"']+/g, "[path]")
+        .replace(/[\r\n]+/g, " ")
+        .slice(0, 500);
+      recordEvent("renderer:error", "error", detail);
+      return true;
+    });
     handle("system:displays", () => displays.getDisplays());
     handle("system:copy-text", (text) => {
       if (typeof text !== "string" || text.length > 4 * 1024 * 1024)
@@ -1105,9 +1134,26 @@ if (!app.requestSingleInstanceLock()) {
     );
     handle("window:close", () => mainWindow.close());
 
+    // Restore the last window rectangle. A window that no longer touches a
+    // current work area (monitor removed, DPI change) falls back to the default
+    // size rather than opening off screen.
+    const windowState = createWindowStateStore({
+      filePath: path.join(app.getPath("userData"), "window-state.json"),
+    });
+    const workAreas = (() => {
+      try {
+        return screen.getAllDisplays().map((display) => display.workArea);
+      } catch {
+        return [];
+      }
+    })();
+    const restored = windowState.read(workAreas);
     mainWindow = new BrowserWindow({
-      width: 1320,
-      height: 900,
+      width: restored.bounds?.width || 1320,
+      height: restored.bounds?.height || 900,
+      ...(restored.bounds
+        ? { x: restored.bounds.x, y: restored.bounds.y }
+        : {}),
       minWidth: 1000,
       minHeight: 740,
       frame: false,
@@ -1123,6 +1169,49 @@ if (!app.requestSingleInstanceLock()) {
         sandbox: true,
         webSecurity: true,
       },
+    });
+    if (restored.maximized) mainWindow.maximize();
+    // Debounce resizes/moves: dragging a window fires dozens of events and each
+    // save is a synchronous write. Only the settled rectangle is persisted.
+    let windowSaveTimer = null;
+    const currentRect = () => {
+      try {
+        if (mainWindow.isMaximized()) return { maximized: true, bounds: null };
+        const bounds =
+          mainWindow.getNormalBounds?.() || mainWindow.getBounds?.() || null;
+        return { maximized: false, bounds };
+      } catch {
+        return null;
+      }
+    };
+    const saveWindowState = () => {
+      windowSaveTimer = null;
+      const rect = currentRect();
+      if (rect?.bounds) windowState.save(rect.bounds, false);
+    };
+    const scheduleWindowSave = () => {
+      if (windowSaveTimer) clearTimeout(windowSaveTimer);
+      windowSaveTimer = setTimeout(saveWindowState, 400);
+    };
+    mainWindow.on("resize", scheduleWindowSave);
+    mainWindow.on("move", scheduleWindowSave);
+    mainWindow.on("close", () => {
+      if (windowSaveTimer) {
+        clearTimeout(windowSaveTimer);
+        windowSaveTimer = null;
+      }
+      const rect = currentRect();
+      if (rect?.maximized) {
+        // Keep the last normal rectangle so un-maximizing still restores it.
+        try {
+          const bounds = mainWindow.getNormalBounds?.();
+          if (bounds) windowState.save(bounds, true);
+        } catch {
+          /* A window without bounds simply keeps the previous record. */
+        }
+      } else if (rect?.bounds) {
+        windowState.save(rect.bounds, false);
+      }
     });
     mainWindow.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
     mainWindow.webContents.on("will-navigate", (event) =>

@@ -1,5 +1,10 @@
 import { useI18n, T } from "./i18n.jsx";
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
+import { useRememberedView } from "./view-state.js";
+import { nextIndex, columnsOf } from "./grid-nav.mjs";
+import { dlcSource } from "./dlc-source.mjs";
+import { bulkAddState } from "./bulk-add.mjs";
+import { explainEmpty } from "./library-empty.mjs";
 import {
   ArrowRight,
   Check,
@@ -44,8 +49,20 @@ const categoryLabels = {
 };
 export function DlcPanel({ state, active, persist, busy }) {
   const { t, message, locale } = useI18n();
-  const [query, setQuery] = useState("");
-  const [filter, setFilter] = useState("all");
+  const [view, setView] = useRememberedView("dlc-panel", {
+    query: "",
+    filter: "all",
+  });
+  const { query, filter } = view;
+  const setQuery = (query) => setView({ query });
+  const setFilter = (filter) => setView({ filter });
+  const [confirmDisable, setConfirmDisable] = useState(false);
+  const [confirmEnable, setConfirmEnable] = useState(false);
+  // 42 switches used to be 42 tab stops: reaching the last DLC took 43 presses.
+  // One card is in the tab order and arrows walk the grid, matching the mod
+  // lists.
+  const gridRef = useRef(null);
+  const [stopId, setStopId] = useState(null);
   const dlc = state.dlc || {
     items: [],
     disabledIds: [],
@@ -53,14 +70,61 @@ export function DlcPanel({ state, active, persist, busy }) {
   const disabled = new Set(
     active.disabledDlcIds ?? state.settings.disabledDlcIds ?? dlc.disabledIds,
   );
+  const inFilter = (item, value) =>
+    value === "all" ||
+    (value === "enabled" ? !disabled.has(item.id) : disabled.has(item.id));
   const visible = dlc.items.filter(
     (item) =>
       item.name.toLowerCase().includes(query.toLowerCase()) &&
-      (filter === "all" ||
-        (filter === "enabled"
-          ? !disabled.has(item.id)
-          : disabled.has(item.id))),
+      inFilter(item, filter),
   );
+  // The DLC page has the same two-dimension filter as the mod library (status tabs +
+  // search), so an empty grid has to name the dimension that actually emptied it:
+  // "配置游戏目录并完成 Steam 下载后，刷新本地资料" cannot help when 已停用 is simply
+  // empty because every DLC is enabled (measured in round 45).
+  const empty = explainEmpty({
+    query,
+    source: filter,
+    status: "all",
+    countWith: (patch) =>
+      dlc.items.filter(
+        (item) =>
+          item.name
+            .toLowerCase()
+            .includes((patch.query ?? query).toLowerCase()) &&
+          inFilter(item, patch.source ?? filter),
+      ).length,
+  });
+  // The mirror image of 停用筛选结果: how many *currently visible* DLCs a press of
+  // 启用筛选结果 would turn on. Same rule as the mods page (src/bulk-add.mjs).
+  const enableCount = visible.filter(
+    (item) => disabled.has(item.id) && item.installed,
+  ).length;
+  const enableBulk = bulkAddState(enableCount);
+  // Keep the remembered stop inside the current results, so filtering cannot
+  // leave the grid with no reachable card.
+  const stop = visible.some((item) => item.id === stopId)
+    ? stopId
+    : visible[0]?.id;
+  function moveFocus(event, id) {
+    const index = visible.findIndex((item) => item.id === id);
+    const cards = gridRef.current
+      ? [...gridRef.current.querySelectorAll(".dlc-card")]
+      : [];
+    const target = nextIndex(
+      event.key,
+      index,
+      visible.length,
+      columnsOf(cards),
+    );
+    if (target < 0) return;
+    event.preventDefault();
+    const node = cards[target];
+    if (!node) return;
+    setStopId(visible[target].id);
+    node.querySelector('[role="switch"]')?.focus();
+    node.scrollIntoView({ block: "nearest" });
+  }
   function save(ids, clearUnmapped = false) {
     return persist(
       {
@@ -81,6 +145,15 @@ export function DlcPanel({ state, active, persist, busy }) {
       "此播放集的 DLC 选择已保存",
     );
   }
+  // A playset starts out following the game's own dlc_load.json
+  // (`disabledDlcIds: null`). The first toggle pins an explicit list, and pinning is
+  // one-way: toggling back writes `[]`, an explicit *empty* list, which permanently
+  // drops whatever the game file had disabled. Say which mode the switches show.
+  const source = dlcSource({
+    playsetDisabledDlcIds: active.disabledDlcIds,
+    globalDisabledDlcIds: state.settings.disabledDlcIds,
+    fileDisabledIds: dlc.disabledIds,
+  });
   return (
     <>
       <div className="feature-intro">
@@ -89,6 +162,23 @@ export function DlcPanel({ state, active, persist, busy }) {
           <strong>{active.name}</strong>
           <p>
             <T id={"DLC 选择随播放集独立保存，在下一次启动时应用。"} />
+          </p>
+          {/* Which set the switches are showing right now, and what the first
+              toggle does to it. Without this the page silently switches from
+              "follow the game" to "this playset decides". */}
+          <p className="feature-intro-source">
+            {source.inherited ? (
+              <T
+                id={
+                  "当前跟随游戏自身的 DLC 开关（已停用 {0} 个）；在这里改动后，此播放集将改为自行保存。"
+                }
+                values={[source.disabledCount]}
+              />
+            ) : (
+              <T
+                id={"此播放集正在使用自己的 DLC 选择，不再跟随游戏自身的开关。"}
+              />
+            )}
           </p>
         </div>
         <span>
@@ -145,6 +235,11 @@ export function DlcPanel({ state, active, persist, busy }) {
               aria-label={t("搜索 DLC")}
               placeholder={t("搜索扩展包、内容或音乐…")}
             />
+            {query && (
+              <button aria-label={t("清空搜索")} onClick={() => setQuery("")}>
+                <X size={14} />
+              </button>
+            )}
           </div>
         </div>
         <div className="list-labels">
@@ -155,28 +250,116 @@ export function DlcPanel({ state, active, persist, busy }) {
             <button
               disabled={busy || !visible.some((item) => disabled.has(item.id))}
               onClick={() =>
-                save(
-                  [...disabled].filter(
-                    (id) =>
-                      !visible.some((item) => item.id === id && item.installed),
-                  ),
-                )
+                enableBulk.confirm
+                  ? setConfirmEnable(true)
+                  : save(
+                      [...disabled].filter(
+                        (id) =>
+                          !visible.some(
+                            (item) => item.id === id && item.installed,
+                          ),
+                      ),
+                    )
               }
             >
-              <T id={"启用筛选结果"} />
+              {/* Mirror of 停用筛选结果: both directions state the affected count
+                  before the press, and both ask first for a large change. Round 32
+                  found the disable direction confirming while the enable direction
+                  acted immediately with no count. Both ids stay literal so the i18n
+                  coverage check can see every string used in JSX. */}
+              {enableBulk.showCount ? (
+                <T id={"启用 {0} 个 DLC"} values={[enableBulk.count]} />
+              ) : (
+                <T id={"启用筛选结果"} />
+              )}
             </button>
             <span>·</span>
             <button
               disabled={busy || !visible.length}
-              onClick={() =>
-                save([...disabled, ...visible.map((item) => item.id)])
-              }
+              onClick={() => setConfirmDisable(true)}
             >
               <T id={"停用筛选结果"} />
             </button>
           </div>
         </div>
-        <div className="dlc-grid">
+        {confirmDisable && (
+          <div
+            className="playset-confirm dlc-confirm"
+            role="alertdialog"
+            aria-label={t("停用筛选结果")}
+          >
+            <span>
+              <T
+                id="将停用筛选出的 {0} 个 DLC；DLC 选择随播放集保存，可随时重新启用。"
+                values={[
+                  visible.filter(
+                    (item) => !disabled.has(item.id) && item.installed,
+                  ).length,
+                ]}
+              />
+            </span>
+            <div>
+              <button
+                className="button subtle"
+                disabled={busy}
+                onClick={() => setConfirmDisable(false)}
+              >
+                <T id="取消" />
+              </button>
+              <button
+                className="button primary"
+                disabled={busy}
+                onClick={() => {
+                  setConfirmDisable(false);
+                  save([...disabled, ...visible.map((item) => item.id)]);
+                }}
+              >
+                <T id="停用这些 DLC" />
+              </button>
+            </div>
+          </div>
+        )}
+        {confirmEnable && (
+          <div
+            className="playset-confirm dlc-confirm"
+            role="alertdialog"
+            aria-label={t("启用筛选结果")}
+          >
+            <span>
+              <T
+                id="将启用筛选出的 {0} 个 DLC；DLC 选择随播放集保存，可随时重新停用。"
+                values={[enableCount]}
+              />
+            </span>
+            <div>
+              <button
+                className="button subtle"
+                disabled={busy}
+                onClick={() => setConfirmEnable(false)}
+              >
+                <T id="取消" />
+              </button>
+              <button
+                className="button primary"
+                disabled={busy}
+                onClick={() => {
+                  setConfirmEnable(false);
+                  save(
+                    [...disabled].filter(
+                      (id) =>
+                        !visible.some(
+                          (item) => item.id === id && item.installed,
+                        ),
+                    ),
+                  );
+                }}
+              >
+                <T id="启用这些 DLC" />
+              </button>
+            </div>
+          </div>
+        )}
+        <div className="dlc-grid" ref={gridRef}>
           {visible.map((item) => (
             <article className="dlc-card" key={item.id}>
               <div className={`dlc-symbol category-${item.category}`}>
@@ -194,7 +377,10 @@ export function DlcPanel({ state, active, persist, busy }) {
                 aria-label={`${disabled.has(item.id) ? t("启用") : t("停用")} DLC ${item.name}`}
                 aria-checked={!disabled.has(item.id) && item.installed}
                 className="toggle"
+                tabIndex={item.id === stop ? 0 : -1}
                 disabled={busy || !item.installed}
+                onFocus={() => setStopId(item.id)}
+                onKeyDown={(event) => moveFocus(event, item.id)}
                 onClick={() =>
                   save(
                     disabled.has(item.id)
@@ -214,9 +400,36 @@ export function DlcPanel({ state, active, persist, busy }) {
             <h3>
               {dlc.items.length ? t("没有匹配的 DLC") : t("尚未发现 DLC 内容")}
             </h3>
+            {/* Name the filter that emptied the grid instead of telling the user to
+                configure a game directory that is already configured. */}
             <p>
-              <T id={"配置游戏目录并完成 Steam 下载后，刷新本地资料。"} />
+              {!dlc.items.length ? (
+                <T id={"配置游戏目录并完成 Steam 下载后，刷新本地资料。"} />
+              ) : empty.unfiltered ? (
+                <T id={"没有 DLC 内容。"} />
+              ) : (
+                <T
+                  id={"当前筛选没有匹配项：{0}"}
+                  values={[
+                    empty.causes
+                      .map((cause) =>
+                        cause === "query" ? t("搜索关键词") : t("DLC 筛选"),
+                      )
+                      .join("、"),
+                  ]}
+                />
+              )}
             </p>
+            {empty.canReset && (
+              <button
+                className="button subtle"
+                disabled={busy}
+                onClick={() => setView({ query: "", filter: "all" })}
+              >
+                <X size={14} />
+                <T id="清除筛选" />
+              </button>
+            )}
           </div>
         )}
         <div className="panel-footnote">
@@ -432,7 +645,7 @@ export function ContinueCard({ state, canLaunch, onLaunch }) {
         <span>
           <T id={"继续上次战役"} />
         </span>
-        <h3>{save?.title || t("你的下一场战役，从这里开始")}</h3>
+        <h3>{save?.available ? save.title : t("尚无可继续的存档")}</h3>
         <p>
           {save?.available
             ? `${save.remote ? t("Steam 云存档") : t("本地存档")} · ${save.filename}`
@@ -471,6 +684,38 @@ export function PlaysetTransfer({
   const [selection, setSelection] = useState([]);
   const [json, setJson] = useState("");
   const [exportData, setExportData] = useState(null);
+  // A rejected document used to surface only in the corner toast: the dialog
+  // stayed open with the text intact, but the reason sat ~215 px below it with no
+  // marker on the field and focus fell back to <body>. Keep the reason in the
+  // dialog, next to the textarea that has to be fixed.
+  const [importError, setImportError] = useState("");
+  const jsonRef = useRef(null);
+  async function runImport(task, success) {
+    setImportError("");
+    return perform(
+      "import",
+      async () => {
+        try {
+          return await task();
+        } catch (error) {
+          // Same cleanup App.perform applies to the toast: the raw IPC wrapper
+          // ("Error invoking remote method '…'") is noise in a dialog.
+          setImportError(
+            (error?.message || String(error)).replace(
+              /^Error invoking remote method '[^']+': (Error: )?/,
+              "",
+            ),
+          );
+          // Give the keyboard a place to continue: the field that needs fixing.
+          setTimeout(() => jsonRef.current?.focus(), 0);
+          return null;
+        }
+      },
+      // A function lets the caller derive the message from what actually happened
+      // (an import may land under a different name), a string stays a fixed toast.
+      success,
+    );
+  }
   async function openOfficial() {
     await perform("official", async () => {
       const result = await api.getOfficialPlaysets();
@@ -498,15 +743,35 @@ export function PlaysetTransfer({
   }
   async function importText(event) {
     event.preventDefault();
-    await perform(
-      "import",
+    // Round 44: the backend now takes the next free name when the document's name is
+    // already used (a re-import of your own export used to add a second identical
+    // "自用"). The toast has to say where the import landed, or the rename looks like a
+    // bug — so it is derived from the resulting state, not hard-coded.
+    let requested = "";
+    try {
+      const parsedDocument = JSON.parse(json);
+      if (typeof parsedDocument?.name === "string")
+        requested = parsedDocument.name;
+    } catch {
+      requested = "";
+    }
+    await runImport(
       async () => {
         const result = await api.importPlayset(json);
         onState(result);
+        setImportError("");
         setMode(null);
         return result;
       },
-      "播放集已导入",
+      (result) => {
+        const imported = result?.settings?.playsets?.find(
+          (item) => item.id === result.settings.activePlaysetId,
+        );
+        if (!imported?.name) return "播放集已导入";
+        return requested.trim() && requested.trim() !== imported.name
+          ? t("已导入为「{0}」，因为已有同名播放集。", { 0: imported.name })
+          : t("播放集已导入为「{0}」", { 0: imported.name });
+      },
     );
   }
   async function exportCurrent() {
@@ -514,6 +779,7 @@ export function PlaysetTransfer({
       const result = await api.exportPlayset(active.id);
       setExportData(result);
       setJson(JSON.stringify(result.document, null, 2));
+      setImportError("");
       setMode("export");
       return result;
     });
@@ -534,6 +800,7 @@ export function PlaysetTransfer({
           disabled={busy}
           onClick={() => {
             setJson("");
+            setImportError("");
             setMode("import");
           }}
         >
@@ -665,14 +932,27 @@ export function PlaysetTransfer({
                 </p>
               )}
               <textarea
+                ref={jsonRef}
                 className="json-textarea"
                 aria-label={t("播放集 JSON")}
                 value={json}
                 readOnly={mode === "export"}
-                onChange={(e) => setJson(e.target.value)}
+                onChange={(e) => {
+                  setJson(e.target.value);
+                  setImportError("");
+                }}
                 maxLength={4 * 1024 * 1024}
                 spellCheck="false"
+                aria-invalid={importError ? true : undefined}
+                aria-describedby={
+                  importError ? "playset-json-error" : undefined
+                }
               />
+              {importError && (
+                <p className="inline-note" id="playset-json-error" role="alert">
+                  {message(importError)}
+                </p>
+              )}
               <div className="modal-actions">
                 {mode === "import" ? (
                   <>
@@ -681,18 +961,15 @@ export function PlaysetTransfer({
                       className="button subtle"
                       disabled={busy}
                       onClick={() =>
-                        perform(
-                          "import",
-                          async () => {
-                            const result = await api.importPlaysetFile();
-                            if (result) {
-                              onState(result);
-                              setMode(null);
-                            }
-                            return result;
-                          },
-                          "播放集已导入",
-                        )
+                        runImport(async () => {
+                          const result = await api.importPlaysetFile();
+                          if (result) {
+                            onState(result);
+                            setImportError("");
+                            setMode(null);
+                          }
+                          return result;
+                        }, "播放集已导入")
                       }
                     >
                       <FileJson size={15} />

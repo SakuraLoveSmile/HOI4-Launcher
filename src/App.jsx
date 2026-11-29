@@ -8,7 +8,6 @@ import {
   ChevronDown,
   ChevronRight,
   Copy,
-  Crosshair,
   FileText,
   Folder,
   FolderOpen,
@@ -58,53 +57,36 @@ import LocalModEditor from "./LocalModEditor.jsx";
 import ModCatalog from "./ModCatalog.jsx";
 import AccountPanel from "./AccountPanel.jsx";
 import SteamWorkshop from "./SteamWorkshop.jsx";
-import ModThumbnail from "./ModThumbnail.jsx";
+import ModThumbnail, { invalidateThumbnails } from "./ModThumbnail.jsx";
 import PublishDialog from "./PublishDialog.jsx";
 import PdxStorage, { usePdxStorage } from "./PdxStorage.jsx";
+import { launchFailure } from "./launch-exit.mjs";
+import { builtInLabel } from "./default-names.mjs";
+import { captureFocus, restoreFocusWhenReady } from "./focus-keep.mjs";
+import { duplicatePlaysetName, uniquePlaysetName } from "./playset-name.mjs";
+import { deleteOutcome } from "./playset-delete.mjs";
+import {
+  createOrderQueue,
+  moveBy,
+  moveTo,
+  sameOrder,
+} from "./member-order.mjs";
 import { version as launcherVersion } from "../package.json";
 const isPreview = !window.launcher;
 const api = window.launcher || createPreviewApi();
+// Each page uses one name in both the sidebar and the page header.
 const nav = [
-  {
-    id: "home",
-    title: "作战准备室",
-    label: "总览",
-    icon: Grid2X2,
-  },
-  {
-    id: "mods",
-    title: "模组库",
-    label: "模组管理",
-    icon: Layers3,
-  },
-  {
-    id: "discover",
-    title: "发现模组",
-    label: "发现模组",
-    icon: Search,
-  },
-  { id: "projects", title: "本地项目", label: "本地项目", icon: FolderOpen },
-  { id: "campaigns", title: "战役档案", label: "战役档案", icon: FileText },
-  {
-    id: "dlc",
-    title: "扩展内容",
-    label: "DLC 管理",
-    icon: Package,
-  },
-  {
-    id: "performance",
-    title: "游戏统计",
-    label: "游戏统计",
-    icon: Activity,
-  },
-  {
-    id: "settings",
-    title: "启动器设置",
-    label: "设置",
-    icon: Settings2,
-  },
+  { id: "home", label: "总览", icon: Grid2X2 },
+  { id: "mods", label: "模组管理", icon: Layers3 },
+  { id: "discover", label: "发现模组", icon: Search },
+  { id: "projects", label: "本地项目", icon: FolderOpen },
+  { id: "campaigns", label: "战役档案", icon: FileText },
+  { id: "dlc", label: "DLC 管理", icon: Package },
+  { id: "performance", label: "游戏统计", icon: Activity },
+  { id: "settings", label: "设置", icon: Settings2 },
 ];
-function MapArtwork() {
+// The artwork is static; memo keeps large SVG work out of ordinary state updates.
+const MapArtwork = React.memo(function MapArtwork() {
   const { t, message, locale } = useI18n();
   return (
     <svg className="map-art" viewBox="0 0 680 440" aria-hidden="true">
@@ -163,29 +145,6 @@ function MapArtwork() {
         <circle cx="242" cy="280" r="3" />
         <circle cx="527" cy="164" r="3" />
       </g>
-      <g fontFamily="monospace" fontSize="9" fill="var(--muted)" opacity=".65">
-        <text x="408" y="209">
-          BERLIN
-        </text>
-        <text x="538" y="157">
-          EASTERN FRONT
-        </text>
-        <text x="175" y="306">
-          48°51′ N
-        </text>
-        <text x="510" y="375">
-          EUROPEAN THEATRE
-        </text>
-        <text x="510" y="390">
-          01 / STRATEGIC OVERVIEW
-        </text>
-      </g>
-      <path
-        d="M540 58h50v50m-330 260v32h40"
-        stroke="var(--gold)"
-        opacity=".25"
-        fill="none"
-      />
       <g transform="translate(589 63)" stroke="var(--muted)" opacity=".6">
         <path d="M0 0v33M-7 15L0 0l7 15" fill="none" />
         <text x="-3" y="-9" fill="var(--muted)" stroke="none" fontSize="9">
@@ -194,7 +153,7 @@ function MapArtwork() {
       </g>
     </svg>
   );
-}
+});
 function Dialog({ title, children, onClose }) {
   const { t, message, locale } = useI18n();
   const ref = useRef(null);
@@ -259,7 +218,7 @@ function Dialog({ title, children, onClose }) {
     </div>
   );
 }
-function ModEmblem({ mod, index = 0 }) {
+const ModEmblem = React.memo(function ModEmblem({ mod, index = 0 }) {
   const { t, message, locale } = useI18n();
   const Icon = /music|radio|音乐/i.test(mod.name + mod.tags.join(" "))
     ? Radio
@@ -271,10 +230,15 @@ function ModEmblem({ mod, index = 0 }) {
       api={api}
       mod={mod}
       className={`mod-emblem emblem-${index % 4}`}
+      // The emblem renders at 46 px (92 px at 2x DPI). Asking for a 512 px copy
+      // and keeping it for every row cost roughly 1 MB of decoded bitmap per
+      // mod; 128 px is still crisp at this size and an order of magnitude
+      // smaller.
+      maxEdge={128}
       fallback={<Icon size={23} strokeWidth={1.3} aria-hidden="true" />}
     />
   );
-}
+});
 export default function App() {
   const { t, message, locale, setLanguage } = useI18n();
   const [state, setState] = useState(null);
@@ -283,11 +247,42 @@ export default function App() {
       setLanguage(state.settings.launcherPreferences?.language || "zh-hans");
   }, [state?.settings.launcherPreferences?.language, setLanguage]);
   const [page, setPage] = useState("home");
+  // Page switches start at the top: a shared scroll offset otherwise lands the
+  // user mid-page on a shorter page (settings opened 2,000 px down, for example).
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [page]);
   const [busy, setBusy] = useState("loading");
   const lock = useRef(false);
+  // Tickets for read-only re-scans started after a mutation. A newer mutation or
+  // refresh invalidates an older scan so a slower reply never restores old data.
+  const scanTicket = useRef(0);
+  // The focus handler is registered once, so it reaches the current rescan/busy
+  // through refs instead of capturing the first render's closure.
+  const rescanRef = useRef(() => {});
+  const busyRef = useRef(true);
   const [loadError, setLoadError] = useState("");
   const [toast, setToast] = useState(null);
+  // Round 65: a coverage scan can take a long time on a large library. Keep its report
+  // in the shell so navigating away and back does not silently throw it away.
+  const [coverageReport, setCoverageReport] = useState(null);
 
+  // Optimistic load order. Reordering is the one editing gesture people repeat, and
+  // a 398-member playset makes the repeat long: hundreds of presses to walk a mod to
+  // the top. Measured in round 30, 20 rapid ↑ presses applied only 5 (gap 120 ms) or
+  // 14 (gap 400 ms) of them, silently: a press during an in-flight save was dropped
+  // by perform()'s lock, and the handler's captured `position` made two presses in
+  // one tick compute the same target.
+  //
+  // The order now lives here optimistically while a write is in flight, so every press
+  // sees the newest order, and consecutive presses coalesce into a single save.
+  const [pendingOrder, setPendingOrder] = useState(null);
+  const pendingOrderRef = useRef(null);
+  const orderQueueRef = useRef(null);
+  // The coalescing writer runs outside React's render cycle, so it reads the newest
+  // settings through a ref instead of a captured value.
+  const stateRef = useRef(null);
+  stateRef.current = state;
   const [modal, setModal] = useState(null);
   const [name, setName] = useState("");
   const [copyMods, setCopyMods] = useState(false);
@@ -300,7 +295,11 @@ export default function App() {
   const [authoring, setAuthoring] = useState(null);
   const [publishing, setPublishing] = useState(null);
   const [onlineSource, setOnlineSource] = useState("pdx");
-  const { data: storageState, setData: setStorageState } = usePdxStorage(
+  const {
+    data: storageState,
+    setData: setStorageState,
+    kick: kickStoragePoll,
+  } = usePdxStorage(
     api,
     state?.paths.userData,
     Boolean(state?.game.found),
@@ -367,6 +366,34 @@ export default function App() {
     const timeout = setTimeout(() => setLaunchPending(false), 10000);
     return () => clearTimeout(timeout);
   }, [launchPending]);
+  // Steam and Paradox's own launcher write into the same user-data directory this
+  // window reads. Subscribing in Steam and coming back left the overview showing
+  // 398 mods while the directory already had 400 — the number only changed after
+  // pressing 刷新资料. Re-read once when the window regains focus, which is exactly
+  // the moment the user returns from Steam. It re-uses the existing guarded rescan
+  // (debounced by a ticket, no busy lock), so a slow reply cannot overwrite newer
+  // data and the UI never blocks.
+  useEffect(() => {
+    // Only a *return* matters. Tracking blur avoids guessing whether the first
+    // focus event belongs to startup, and it means a window that never lost focus
+    // never rescans.
+    let left = false;
+    function onBlur() {
+      left = true;
+    }
+    function onFocus() {
+      if (!left) return;
+      left = false;
+      if (document.hidden || busyRef.current) return;
+      rescanRef.current();
+    }
+    window.addEventListener("blur", onBlur);
+    window.addEventListener("focus", onFocus);
+    return () => {
+      window.removeEventListener("blur", onBlur);
+      window.removeEventListener("focus", onFocus);
+    };
+  }, []);
   function cleanError(error) {
     return (error?.message || "操作失败，请重试。").replace(
       /^Error invoking remote method '[^']+': (Error: )?/,
@@ -376,13 +403,22 @@ export default function App() {
   async function perform(action, task, success) {
     if (lock.current) return;
     lock.current = true;
+    scanTicket.current++;
+    // Every control that saves is rendered with `disabled={busy}`; disabling the
+    // focused element drops focus to <body> and nothing puts it back, so a keyboard
+    // user has to re-tab after each change. Remember the control and restore it when
+    // the interaction settles (restoreFocus refuses if the user has moved on).
+    const focusBefore = captureFocus();
     setBusy(action);
     try {
       const result = await task();
-      if (success && result !== null)
+      // `success` may be a function when the message depends on the result (an import
+      // can land under a different name); a string stays a fixed toast.
+      const text = typeof success === "function" ? success(result) : success;
+      if (text && result !== null)
         setToast({
           type: "success",
-          text: success,
+          text,
         });
       return result;
     } catch (error) {
@@ -395,18 +431,46 @@ export default function App() {
     } finally {
       setBusy("");
       lock.current = false;
+      // React re-enables the control on its own schedule, so retry for a few frames
+      // instead of guessing a single delay.
+      restoreFocusWhenReady(focusBefore);
     }
   }
+  // A settings mutation already returns the authoritative settings. Derived
+  // diagnostics (missing files, DLC mismatches, delete checks) come from a full
+  // directory scan — around 300 ms on a large library — so run it after the
+  // interaction settles instead of holding the whole page busy for it.
+  function rescan() {
+    const ticket = ++scanTicket.current;
+    api
+      .getState()
+      .then((result) => {
+        if (ticket === scanTicket.current) setState(result);
+      })
+      .catch(() => {});
+  }
+  rescanRef.current = rescan;
   async function refresh(detect = false) {
+    // Round 53: 自动检测 used to show "本地资料已刷新" even when Steam had no game —
+    // a success toast for a failed detection. Derive the message from the result instead.
+    let outcome = "本地资料已刷新";
     return perform(
       "refresh",
       async () => {
         const result = await (detect ? api.detectGame() : api.getState());
         setState(result);
         setLoadError("");
+        // An explicit refresh is the only action that re-reads covers: a cover
+        // file can be replaced without its descriptor path changing.
+        invalidateThumbnails();
+        if (detect && !result.game.found)
+          outcome =
+            result.warnings.find((warning) =>
+              /未在 Steam 库中找到游戏/.test(warning),
+            ) || "未自动找到游戏，请手动选择安装目录。";
         return result;
       },
-      "本地资料已刷新",
+      () => outcome,
     );
   }
   async function chooseDirectory() {
@@ -420,6 +484,31 @@ export default function App() {
       "游戏目录已更新",
     );
   }
+  // One coalescing writer for load-order changes (see queueOrder). Created once; the
+  // writer reads the newest order it was handed, so a burst of presses costs one save.
+  useEffect(() => {
+    const queue = createOrderQueue(async ({ order, playsetId }) => {
+      const settings = await api.saveSettings({
+        playsets: (stateRef.current?.settings.playsets || []).map((item) =>
+          item.id === playsetId
+            ? {
+                ...item,
+                modOrder: order,
+                modIds: order.filter((key) =>
+                  (item.modIds || []).includes(key),
+                ),
+              }
+            : item,
+        ),
+      });
+      setState((previous) => ({ ...previous, settings }));
+    });
+    orderQueueRef.current = queue;
+    return () => {
+      queue.cancel();
+      orderQueueRef.current = null;
+    };
+  }, [api]);
   async function persist(patch, message) {
     return perform(
       "save",
@@ -429,9 +518,9 @@ export default function App() {
           ...previous,
           settings,
         }));
-        // Diagnostics reflect the scanned playset; refresh them after a repair or switch.
-        if (patch.activePlaysetId || state.warnings.length)
-          setState(await api.getState());
+        // Diagnostics reflect the scanned playset; re-derive them in the
+        // background after a repair or switch instead of blocking the click.
+        if (patch.activePlaysetId || state.warnings.length) rescan();
         return settings;
       },
       message,
@@ -443,7 +532,13 @@ export default function App() {
     settings?.playsets[0];
   const selected = new Set(active?.modIds || []);
   const mods = state?.mods || [];
-  const modOrder = active?.modOrder || active?.modIds || [];
+  // While a reordering write is in flight the optimistic order wins, so consecutive
+  // presses build on each other instead of on a stale render.
+  const savedOrder = active?.modOrder || active?.modIds || [];
+  const modOrder =
+    pendingOrder && active?.id === pendingOrder.playsetId
+      ? pendingOrder.order
+      : savedOrder;
   const members = modOrder.map(
     (id) =>
       mods.find((mod) => mod.id === id) || {
@@ -472,6 +567,7 @@ export default function App() {
     (id) => !mods.some((mod) => mod.id === id && mod.available),
   );
   const isBusy = Boolean(busy);
+  busyRef.current = isBusy;
   const canLaunch =
     state?.game.found &&
     !missing.length &&
@@ -481,7 +577,34 @@ export default function App() {
     !storageState.recoveryRequired &&
     !state?.launchStatus?.running &&
     !state?.launchBlockedReason;
-  const pageTitle = nav.find((item) => item.id === page)?.title;
+  const pageTitle = nav.find((item) => item.id === page)?.label;
+  // A disabled 启动游戏 cannot say why on its own: a button with `disabled` gets
+  // no tooltip and no focus in most browsers. Most blockers already own a banner
+  // at the top of this page (and that banner carries the fix), so only the
+  // remaining ones need a line next to the button — otherwise the same sentence
+  // would appear twice on one screen.
+  const bannerExplainsLaunch =
+    missing.length > 0 || Boolean(state?.warnings?.length);
+  const launchBlocker = (() => {
+    if (!state || bannerExplainsLaunch) return "";
+    if (state.launchBlockedReason) return message(state.launchBlockedReason);
+    if (!state.game?.found) return t("请先选择包含 hoi4.exe 的游戏目录");
+    if (missing.length)
+      return t("当前播放集有 {0} 个模组文件缺失，请清理后再启动。", {
+        0: missing.length,
+      });
+    if (storageState.recoveryRequired) return t("请先处理 Paradox 模组位置。");
+    if (storageState.busy) return t("正在整理 Paradox 模组位置…");
+    if (state.launchStatus?.running) return t("游戏正在运行中");
+    if (isBusy || launchPending) return t("请等待当前操作完成");
+    return "";
+  })();
+  // The exit code of the last launch, once it is no longer running. Shown next to
+  // the launch button: before this, a game that died right after starting left the
+  // window looking exactly like it did before the click.
+  const exitFailure = state?.launchStatus?.running
+    ? null
+    : launchFailure(state?.launchStatus?.lastExitCode);
   function updateMods(modIds) {
     return persist({
       playsets: settings.playsets.map((item) =>
@@ -516,20 +639,49 @@ export default function App() {
         : [...active.modIds, id],
     );
   }
-  function moveMember(id, targetIndex) {
-    const order = modOrder.filter((item) => item !== id);
-    order.splice(Math.max(0, Math.min(targetIndex, order.length)), 0, id);
-    return persist({
-      playsets: settings.playsets.map((item) =>
-        item.id === active.id
-          ? {
-              ...item,
-              modOrder: order,
-              modIds: order.filter((key) => selected.has(key)),
-            }
-          : item,
-      ),
-    });
+  // Reordering is the one editing gesture people repeat, and a 398-member playset
+  // makes the repeat long: hundreds of presses to walk a mod to the top. Measured in
+  // round 30, 20 rapid ↑ presses applied only 5 (gap 120 ms) or 14 (gap 400 ms) of
+  // them, silently: a press during an in-flight save was dropped by perform()'s lock,
+  // and the handler's captured `position` made two presses in one tick compute the
+  // same target.
+  //
+  // The order now moves optimistically while a write is in flight, so every press sees
+  // the newest order, and consecutive presses coalesce into one save.
+  function queueOrder(order) {
+    const queue = orderQueueRef.current;
+    if (!queue) {
+      // No queue yet (first render before the effect runs): fall back to a plain save
+      // so the gesture still works.
+      return persist({
+        playsets: settings.playsets.map((item) =>
+          item.id === active.id
+            ? {
+                ...item,
+                modOrder: order,
+                modIds: order.filter((key) => selected.has(key)),
+              }
+            : item,
+        ),
+      });
+    }
+    const next = { playsetId: active.id, order };
+    pendingOrderRef.current = next;
+    setPendingOrder(next);
+    queue.enqueue({ order, playsetId: active.id });
+    return undefined;
+  }
+  function moveMemberBy(id, delta) {
+    const base = pendingOrderRef.current?.order ?? modOrder;
+    const next = moveBy(base, id, delta);
+    if (sameOrder(next, base)) return undefined;
+    return queueOrder(next);
+  }
+  function moveMemberTo(id, index) {
+    const base = pendingOrderRef.current?.order ?? modOrder;
+    const next = moveTo(base, id, index);
+    if (sameOrder(next, base)) return undefined;
+    return queueOrder(next);
   }
   function removeMember(id) {
     return persist({
@@ -564,14 +716,51 @@ export default function App() {
     });
   }
   function openModal(type) {
-    setName(type === "rename" || type === "copy" ? active.name : "");
+    // 复制当前播放集 used to prefill the dialog with the same name, so pressing
+    // 创建播放集 straight away produced two identically named playsets (measured in
+    // round 42). Propose a free name instead; the user can still type anything.
+    setName(
+      type === "copy"
+        ? uniquePlaysetName(active.name, settings.playsets)
+        : type === "rename"
+          ? active.name
+          : "",
+    );
     setCopyMods(type === "copy");
     setModal(type);
   }
+  // A playset is identified by its name in the dropdown, the overview card and the
+  // launch summary, so two identical names make them indistinguishable. Renaming to an
+  // existing name is refused in the dialog rather than silently saved.
+  const nameTaken =
+    (modal === "rename" || modal === "create" || modal === "copy") &&
+    duplicatePlaysetName(
+      name,
+      settings.playsets,
+      modal === "rename" ? active.id : null,
+    );
+  // The delete dialog has to name the playset that becomes active. It is always the
+  // first remaining one, computed here so the dialog and the write cannot disagree.
+  const deletingActive =
+    modal === "delete" &&
+    settings.playsets.some((item) => item.id === active.id);
+  const deleteNext = deletingActive
+    ? deleteOutcome({ playsets: settings.playsets, activeId: active.id }).next
+    : null;
   async function submitPlayset(event) {
     event.preventDefault();
     const trimmed = name.trim();
     if (!trimmed) return;
+    if (
+      duplicatePlaysetName(
+        trimmed,
+        settings.playsets,
+        modal === "rename" ? active.id : null,
+      )
+    ) {
+      setName(trimmed);
+      return;
+    }
     let result;
     if (modal === "rename") {
       result = await persist(
@@ -613,14 +802,21 @@ export default function App() {
     if (result) setModal(null);
   }
   async function deletePlayset() {
-    const playsets = settings.playsets.filter((item) => item.id !== active.id);
-    if (!playsets.length) return;
+    // Deleting the playset in use silently changed what the next launch would load
+    // (measured in round 43: 自用 with 3 mods became 原版 with 0), so the successor is
+    // named in the dialog and in the toast instead of being switched in behind the
+    // user's back.
+    const outcome = deleteOutcome({
+      playsets: settings.playsets,
+      activeId: active.id,
+    });
+    if (!outcome.canDelete) return;
     const result = await persist(
       {
-        playsets,
-        activePlaysetId: playsets[0].id,
+        playsets: settings.playsets.filter((item) => item.id !== active.id),
+        activePlaysetId: outcome.next.id,
       },
-      "播放集已删除",
+      `${t("播放集已删除，当前使用「{0}」", { 0: builtInLabel(outcome.next.name, outcome.next.id, t) })}`,
     );
     if (result) setModal(null);
   }
@@ -715,8 +911,6 @@ export default function App() {
       <div className="titlebar">
         <span className="titlebar-mark">IC</span>
         <span>IRONCLAD</span>
-        <span className="title-divider">/</span>
-        <span className="titlebar-subtitle">HEARTS OF IRON IV LAUNCHER</span>
         <div className="window-controls">
           {isPreview ? (
             <span className="preview-badge">
@@ -753,16 +947,7 @@ export default function App() {
           </div>
           <div>
             <strong>IRONCLAD</strong>
-            <p>
-              <T id={"为下一场战役而生"} />
-            </p>
           </div>
-        </div>
-        <div className="nav-caption">
-          <span className="nav-caption-label">
-            <T id={"指挥中心 "} />
-          </span>
-          <span className="nav-caption-context">COMMAND</span>
         </div>
         <nav aria-label={t("主导航")}>
           {nav.map((item) => (
@@ -785,17 +970,6 @@ export default function App() {
             </button>
           ))}
         </nav>
-        <div className="sidebar-note">
-          <div className="sidebar-note-content">
-            <Crosshair size={23} strokeWidth={1.2} />
-            <p>
-              <T id={"好的战略"} />
-              <br />
-              <T id={"从准备开始。"} />
-            </p>
-            <span>PLAN. PREPARE. PREVAIL.</span>
-          </div>
-        </div>
         <div className="sidebar-bottom">
           <div>
             <span className="status-dot" />
@@ -810,18 +984,7 @@ export default function App() {
       <main className="main-content">
         <header className="page-header">
           <div>
-            <div className="eyebrow">YOUR NEXT CAMPAIGN</div>
-            <h1>
-              {t(pageTitle)}
-              <span className="heading-dot">.</span>
-            </h1>
-            <p>
-              {page === "home"
-                ? t("整备你的模组，开启属于你的历史。")
-                : page === "mods"
-                  ? t("让每一场战役，都有新的可能。")
-                  : t("准备就绪，然后专注于你的战役。")}
-            </p>
+            <h1>{t(pageTitle)}</h1>
           </div>
           <button
             className="button quiet refresh-button"
@@ -946,34 +1109,17 @@ export default function App() {
                     <section className="hero">
                       <MapArtwork />
                       <div className="hero-content">
-                        <div className="hero-overline">
-                          <span className="hero-dash" />
-                          HEARTS OF IRON IV
-                          <span className="edition">
-                            <T id={"钢铁雄心 IV"} />
-                          </span>
-                        </div>
-                        <div className="hero-kicker">
-                          THE WORLD IS YOURS TO RESHAPE
-                        </div>
                         <h2>
-                          <T id={"历史的下一页，"} />
-                          <br />
-                          <span>
-                            <T id={"由你执笔。"} />
-                          </span>
+                          <T id={"钢铁雄心 IV"} />
                         </h2>
-                        <p className="hero-description">
-                          <T id={"从一张地图开始，改变世界的走向。"} />
-                          <br />
-                          {state.game.found
-                            ? t("你的战役，已准备就绪。")
-                            : t("选好游戏目录，就可以开始你的战役。")}
-                        </p>
                         <div className="hero-actions">
                           <button
                             className="button launch-button"
                             disabled={!canLaunch}
+                            title={launchBlocker || undefined}
+                            aria-describedby={
+                              launchBlocker ? "launch-blocker" : undefined
+                            }
                             onClick={() => launch()}
                           >
                             {busy === "launch" || launchPending ? (
@@ -988,6 +1134,36 @@ export default function App() {
                                 : t("启动游戏")}
                             <ArrowRight size={19} />
                           </button>
+                          {/* Visible, not just a title: a disabled button has no
+                              tooltip in Chromium and cannot be focused, so the
+                              reason has to sit on the page. */}
+                          {launchBlocker && (
+                            <p className="launch-blocker" id="launch-blocker">
+                              <TriangleAlert size={13} />
+                              {launchBlocker}
+                            </p>
+                          )}
+                          {/* A game that dies seconds after launch used to be
+                              completely silent: the exit code was recorded in the
+                              main process and read by nobody, so the window looked
+                              exactly like it did before the click. */}
+                          {exitFailure && (
+                            <p
+                              className="launch-blocker launch-crashed"
+                              id="launch-exited"
+                              role="alert"
+                            >
+                              <TriangleAlert size={13} />
+                              {exitFailure.crashed
+                                ? t(
+                                    "游戏启动后异常退出（{0}）。可先尝试以调试模式启动，或检查模组与运行库。",
+                                    { 0: exitFailure.hex },
+                                  )
+                                : t("游戏已退出（退出码 {0}）。", {
+                                    0: exitFailure.hex,
+                                  })}
+                            </p>
+                          )}
                           {!state.game.found ? (
                             <button
                               className="button hero-secondary"
@@ -1036,9 +1212,6 @@ export default function App() {
                             ? `v${state.game.version}`
                             : t("本地安装")}
                         </span>
-                        <span className="hero-bottom-right">
-                          1936 <span>—</span> ∞
-                        </span>
                       </div>
                     </section>
                     <ContinueCard
@@ -1062,9 +1235,6 @@ export default function App() {
                             </small>
                           </strong>
                         </div>
-                        <span className="stat-caption">
-                          <T id={"你的战役扩展"} />
-                        </span>
                       </div>
                       <div className="stat-card">
                         <div className="stat-icon green">
@@ -1081,9 +1251,6 @@ export default function App() {
                             </small>
                           </strong>
                         </div>
-                        <span className="stat-caption">
-                          <T id={"随游戏一同加载"} />
-                        </span>
                       </div>
                       <div className="stat-card playset-stat">
                         <div className="stat-icon">
@@ -1093,7 +1260,9 @@ export default function App() {
                           <span className="stat-label">
                             <T id={"当前模组播放集"} />
                           </span>
-                          <strong title={active.name}>{active.name}</strong>
+                          <strong title={active.name}>
+                            {builtInLabel(active.name, active.id, t)}
+                          </strong>
                         </div>
                         <ChevronDown size={15} />
                         <select
@@ -1111,7 +1280,7 @@ export default function App() {
                         >
                           {settings.playsets.map((item) => (
                             <option key={item.id} value={item.id}>
-                              {item.name}
+                              {builtInLabel(item.name, item.id, t)}
                             </option>
                           ))}
                         </select>
@@ -1122,7 +1291,7 @@ export default function App() {
                         <div className="section-heading">
                           <h2>
                             <span className="small-marker" />
-                            <T id={"随行模组 "} />
+                            <T id={"当前播放集模组"} />
                             <span className="count-pill">{enabled.length}</span>
                           </h2>
                           <button
@@ -1154,9 +1323,6 @@ export default function App() {
                         ) : (
                           <div className="empty-state compact">
                             <Layers3 size={28} />
-                            <h3>
-                              <T id={"轻装出发，或带上更多可能"} />
-                            </h3>
                             <p>
                               <T
                                 id={
@@ -1186,9 +1352,6 @@ export default function App() {
                               .padStart(2, "0")}
                           </span>
                         </div>
-                        <p className="section-description">
-                          <T id={"不同的战役，一键切换。"} />
-                        </p>
                         <div className="playset-list">
                           {settings.playsets.slice(0, 3).map((item) => (
                             <button
@@ -1247,7 +1410,8 @@ export default function App() {
                 addMembers={addMembers}
                 updateMods={updateMods}
                 toggleMod={toggleMod}
-                moveMember={moveMember}
+                moveMemberBy={moveMemberBy}
+                moveMemberTo={moveMemberTo}
                 removeMember={removeMember}
                 onCreate={() => openModal("create")}
                 onCopy={() => openModal("copy")}
@@ -1295,6 +1459,8 @@ export default function App() {
                     busy={isBusy || launchPending}
                     perform={perform}
                     Dialog={Dialog}
+                    report={coverageReport}
+                    setReport={setCoverageReport}
                   />
                 </PlaysetTransfer>
               </PlaysetWorkspace>
@@ -1461,6 +1627,7 @@ export default function App() {
                   state={state}
                   data={storageState}
                   setData={setStorageState}
+                  onChanged={kickStoragePoll}
                   perform={perform}
                   busy={isBusy}
                   Dialog={Dialog}
@@ -1598,11 +1765,8 @@ export default function App() {
                   <div className="about-monogram">IC</div>
                   <div>
                     <strong>
-                      IRONCLAD <span>{launcherVersion} / Roadmap 1</span>
+                      IRONCLAD <span>{launcherVersion}</span>
                     </strong>
-                    <p>
-                      <T id={"一个轻量、专注的钢铁雄心 IV 第三方启动器。"} />
-                    </p>
                     <small>
                       <T
                         id={
@@ -1618,10 +1782,6 @@ export default function App() {
               <span>
                 <ShieldCheck size={13} />
                 <T id={"本地配置 · 无需账号"} />
-              </span>
-              <span>
-                PREPARE FOR WHAT COMES NEXT{" "}
-                <span className="footer-cross">+</span>
               </span>
             </footer>
           </>
@@ -1664,6 +1824,31 @@ export default function App() {
                   values={[active.name]}
                 />
               </p>
+              {/* What actually disappears is the arrangement: which mods were
+                  enabled and in what order. Saying so is the difference between
+                  "delete a name" and "throw away the order you built". */}
+              {modOrder.length > 0 && (
+                <p className="inline-note">
+                  <T
+                    id="本播放集的 {0} 个模组及其顺序会一并删除，其中 {1} 个处于启用状态；删除后需要重新搭配。"
+                    values={[modOrder.length, active.modIds.length]}
+                  />
+                </p>
+              )}
+              {/* Deleting the playset in use changes what the next launch loads. That
+                  switch used to happen silently (round 43: 自用 with 3 mods became 原版
+                  with 0), so the successor is named here, before the press. */}
+              {deletingActive && deleteNext && (
+                <p className="inline-note playset-delete-next">
+                  <T
+                    id="删除后会自动切换到「{0}」（{1} 个启用模组）。"
+                    values={[
+                      builtInLabel(deleteNext.name, deleteNext.id, t),
+                      (deleteNext.modIds || []).length,
+                    ]}
+                  />
+                </p>
+              )}
               <div className="modal-actions">
                 <button
                   className="button subtle"
@@ -1683,9 +1868,6 @@ export default function App() {
             </>
           ) : (
             <form onSubmit={submitPlayset}>
-              <p className="modal-description">
-                <T id={"给这套模组搭配起个名字，随时切换你的下一场战役。"} />
-              </p>
               <label className="field-label" htmlFor="playset-name">
                 <T id={"播放集名称"} />
               </label>
@@ -1715,6 +1897,14 @@ export default function App() {
                   />
                 </label>
               )}
+              {nameTaken && (
+                <p className="inline-note" role="alert">
+                  <T
+                    id={"已有同名播放集「{0}」，请换一个名称。"}
+                    values={[name.trim()]}
+                  />
+                </p>
+              )}
               <div className="modal-actions">
                 <button
                   type="button"
@@ -1727,7 +1917,7 @@ export default function App() {
                 <button
                   type="submit"
                   className="button primary"
-                  disabled={isBusy || !name.trim()}
+                  disabled={isBusy || !name.trim() || nameTaken}
                 >
                   {modal === "rename" ? t("保存名称") : t("创建播放集")}
                   <ArrowRight size={16} />
@@ -1764,6 +1954,7 @@ export default function App() {
               className="mod-detail-artwork"
               eager
               hideWhenEmpty
+              maxEdge={512}
             />
             <p>
               {detailMod.source === "workshop"

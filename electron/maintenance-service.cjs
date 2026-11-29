@@ -66,6 +66,11 @@ function protectedPath(relative) {
       /^(save games|savegames|saves|saved games|accounts?|auth|tokens?|credentials|sessions?|secrets|ironclad-cache-backups|ironclad-backups)$/.test(
         part,
       ) ||
+      // The local-mod trash holds the only copy of a deleted mod until the user
+      // cleans it up. Listing it as "cache to clear" would move a second copy of the
+      // user's content into the cache backup store, and then the trash row would look
+      // like a cache item in the UI (round 36 measured exactly that).
+      part === "ironclad-mod-trash" ||
       /^launcher.*\.(?:sqlite|db)(?:[-.]|$)/.test(part) ||
       /^(?:(?:pdx_)?settings|usersettings)(?:[._-].*)?$/.test(part) ||
       /^(dlc_load|content_load|game_data|mods_registry|launcher-settings|launcher_settings|playset_config|playset_config_lock|playset_sync|mod_directory|userdir)\.(json|txt)$/.test(
@@ -617,6 +622,61 @@ async function readManifest(root, id) {
   return { directory: folder.path, manifest: validateManifest(value, id) };
 }
 
+// Round 35: a cache backup could never be removed. "备份并清理缓存" moves the payload
+// into `ironclad-cache-backups` *inside the same user directory*, so total disk usage
+// does not change (measured: 11 MB before, 11 MB after) and the store only grows —
+// five clears produced six backups and 66 MB, with no delete operation anywhere in the
+// service or the UI. Clearing cache to free space therefore never freed anything.
+//
+// Deleting is allowed only where it cannot destroy the only copy:
+//   - `restored`: the payload was moved back to its original location; the directory
+//     holds just a manifest and a journal (measured: 926 bytes), so it is always safe;
+//   - `completed` with *only* regenerable cache targets: the payload is the cache the
+//     game rebuilds, which is exactly what the user asked to get rid of.
+// A `completed` backup that holds user content (local mods, rules, playlists) is kept:
+// deleting it would destroy the only remaining copy.
+function deletableBackup(manifest) {
+  if (manifest.status === "restored") return { deletable: true, reason: null };
+  if (manifest.status === "completed") {
+    const userContent = (manifest.targets || []).filter(
+      (target) => target.containsUserContent,
+    );
+    return userContent.length
+      ? {
+          deletable: false,
+          reason:
+            "此备份含本地模组、规则或播放列表等用户内容，删除后会失去唯一副本。请先恢复。",
+        }
+      : { deletable: true, reason: null };
+  }
+  return {
+    deletable: false,
+    reason:
+      "此备份未完成或需要手动检查，不能删除。请先按备份目录中的清单处理。",
+  };
+}
+
+async function deleteCacheBackup({ userData, id } = {}) {
+  safeBackupId(id);
+  const root = await rootInfo(userData, true);
+  return serial(root.path, async () => {
+    const { directory, manifest } = await readManifest(root.path, id);
+    const { deletable, reason } = deletableBackup(manifest);
+    if (!deletable) throw new Error(reason);
+    // Re-verify the store itself before removing anything: a link or a replaced
+    // folder under the backup root must never be followed.
+    const store = await ensureStore(root.path, fs);
+    const folder = await assertSafePath(store.path, id, {
+      allowMissing: false,
+      checkProtected: false,
+    });
+    if (folder.kind !== "directory")
+      throw new Error("缓存备份不是文件夹，未删除任何内容。");
+    await fs.rm(folder.path, { recursive: true, force: true });
+    return { id, deleted: true };
+  });
+}
+
 async function listCacheBackups({ userData } = {}) {
   const root = await rootInfo(userData);
   if (!root.exists) return [];
@@ -633,11 +693,15 @@ async function listCacheBackups({ userData } = {}) {
       continue;
     try {
       const { manifest } = await readManifest(root.path, directory.name);
+      // Tell the UI whether this one can be removed, so it never has to guess.
+      const { deletable, reason } = deletableBackup(manifest);
       backups.push({
         id: manifest.id,
         createdAt: manifest.createdAt,
         targets: publicTargets(root.path, manifest.targets),
         status: manifest.status,
+        deletable,
+        deleteBlockedReason: reason,
       });
     } catch {
       // Do not trust corrupted manifests enough to offer a restore operation.
@@ -646,6 +710,8 @@ async function listCacheBackups({ userData } = {}) {
         createdAt: "",
         targets: [],
         status: "invalid",
+        deletable: false,
+        deleteBlockedReason: "备份信息无效，不能自动删除。",
       });
     }
   }
@@ -775,4 +841,5 @@ module.exports = {
   backupAndClearCache,
   listCacheBackups,
   restoreCacheBackup,
+  deleteCacheBackup,
 };

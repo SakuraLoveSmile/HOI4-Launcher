@@ -290,6 +290,25 @@ async function readZip(source, pictures) {
   }
 }
 
+// Cover candidates are small independent file probes. Overlap them in bounded
+// batches so a large library does not pay one disk round trip per mod.
+async function mapLimit(items, limit, worker) {
+  const results = new Array(items.length);
+  let next = 0;
+  const runners = Array.from(
+    { length: Math.min(limit, items.length) },
+    async () => {
+      while (true) {
+        const index = next++;
+        if (index >= items.length) return;
+        results[index] = await worker(items[index], index);
+      }
+    },
+  );
+  await Promise.all(runners);
+  return results;
+}
+
 function createModThumbnails() {
   let records = new Map(),
     active = 0;
@@ -307,9 +326,8 @@ function createModThumbnails() {
   }
   return {
     async replace(mods) {
-      const next = new Map(),
-        directoryCache = new Map();
-      for (const mod of mods) {
+      const directoryCache = new Map();
+      const scans = await mapLimit(mods, 12, async (mod) => {
         const pictures = pictureCandidates(mod.picture);
         if (
           !mod.available ||
@@ -317,13 +335,13 @@ function createModThumbnails() {
           !pictures.length ||
           !localPath(mod.contentPath)
         )
-          continue;
+          return null;
         try {
           const contentPath = path.resolve(mod.contentPath),
             stat = await fs.lstat(contentPath, { bigint: true });
-          if (stat.isSymbolicLink()) continue;
+          if (stat.isSymbolicLink()) return null;
           const archive = stat.isFile();
-          if (!archive && !stat.isDirectory()) continue;
+          if (!archive && !stat.isDirectory()) return null;
           let source, picture;
           if (archive) {
             source = await snapshot(contentPath, MAX_ZIP_BYTES, directoryCache);
@@ -342,7 +360,7 @@ function createModThumbnails() {
                 // Try only the bounded conventional candidates inside this mod.
               }
             }
-            if (!source) continue;
+            if (!source) return null;
           }
           const candidatesKey = JSON.stringify(pictures);
           const previous = records.get(mod.id);
@@ -362,7 +380,7 @@ function createModThumbnails() {
             );
           // Background storage/status reads also scan the library. Preserve a
           // running read when that scan found the exact same source snapshot.
-          next.set(
+          return [
             mod.id,
             unchanged
               ? previous
@@ -374,11 +392,14 @@ function createModThumbnails() {
                   archive,
                   pending: null,
                 },
-          );
+          ];
         } catch {
           /* A broken or missing thumbnail must not affect the mod list. */
+          return null;
         }
-      }
+      });
+      const next = new Map();
+      for (const entry of scans) if (entry) next.set(entry[0], entry[1]);
       records = next;
       return new Map([...records].map(([id, record]) => [id, record.picture]));
     },

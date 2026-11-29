@@ -87,6 +87,26 @@ async function safeDirectory(directory) {
     throw new Error("更新缓存目录不可用。");
 }
 
+// Round 51: every check/download/install writes files into the update cache and nothing
+// ever removed them. Measured over three separate runs sharing one cache: 9 files and
+// 3,160,365 bytes. The verified download is only known in memory, so a relaunch can never
+// reuse an `.exe` it finds there — yet a real installer is ~111 MB, so keeping three of
+// them would pin ~333 MB forever. Keep only the small bookkeeping files from the newest
+// attempts (a failed install's config/helper/log is worth inspecting), and drop every
+// `.exe` and `.download` that no live operation owns.
+const UUID_SOURCE =
+  "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
+const CACHE_ENTRY = new RegExp(
+  `^(${UUID_SOURCE})\\.(exe|json|ps1|log|download)$`,
+  "i",
+);
+const KEPT_CACHE_GROUPS = 3;
+const KEPT_INSTALLERS = 0;
+// A downloaded installer can never be reused across runs — its digest lives only in this
+// process — so none are worth keeping. The receipts let us reclaim them safely without
+// touching a file somebody else modified.
+const INSTALLER_RECEIPT = "downloaded-installer";
+
 function createLauncherUpdater({
   currentVersion,
   storageDirectory,
@@ -97,6 +117,7 @@ function createLauncherUpdater({
   spawnProcess = spawn,
   processId = process.pid,
   beforeInstall = async () => {},
+  now = Date.now,
   requestTimeoutMs = 30000,
   downloadTimeoutMs = 15 * 60 * 1000,
 } = {}) {
@@ -134,9 +155,145 @@ function createLauncherUpdater({
       if (
         (await ordinaryFile(previous.file)).size === previous.size &&
         (await hashFile(previous.file)) === previous.digest
-      )
+      ) {
         await fs.rm(previous.file);
+        await fs.rm(receiptFor(previous.file), { force: true }).catch(() => {});
+      }
     } catch {}
+  }
+  const receiptFor = (file) => file.replace(/\.exe$/i, ".json");
+  // Remove cache entries from previous runs. The verified download is only known in
+  // memory, so a relaunch cannot identify it from state — but every file this module
+  // writes is named `<uuid>.<ext>`, and grouping by the uuid keeps an attempt's exe,
+  // config, helper script and log together. Partial `.download` files are never kept.
+  async function pruneCache() {
+    // The staged `.ironclad-update-<id>.exe` cleanup must run even when the cache
+    // directory does not exist yet (a fresh profile), so the two halves are independent.
+    let removed = 0;
+    let names = [];
+    try {
+      names = await fs.readdir(storageDirectory);
+    } catch {
+      names = [];
+    }
+    const groups = new Map();
+    const installers = [];
+    for (const name of names) {
+      const match = CACHE_ENTRY.exec(name);
+      if (!match) continue;
+      const kind = match[2].toLowerCase();
+      if (kind === "download") {
+        // A partial download can only be a leftover: the live one is renamed on success
+        // and deleted in the download path's own finally.
+        await fs
+          .rm(path.join(storageDirectory, name), { force: true })
+          .catch(() => {});
+        continue;
+      }
+      const key = match[1].toLowerCase();
+      if (kind === "exe") {
+        // Reclaim only installers we can still prove are ours: a receipt written by
+        // download() with a matching size and digest. An externally changed file — even
+        // one that originally carried our name — is left untouched.
+        let receipt = null;
+        try {
+          const parsed = JSON.parse(
+            await fs.readFile(
+              path.join(storageDirectory, `${key}.json`),
+              "utf8",
+            ),
+          );
+          if (
+            parsed?.role === INSTALLER_RECEIPT &&
+            parsed.file?.toLowerCase() === name.toLowerCase()
+          )
+            receipt = parsed;
+        } catch {}
+        if (receipt) {
+          try {
+            const stat = await fs.lstat(path.join(storageDirectory, name));
+            if (
+              stat.isFile() &&
+              !stat.isSymbolicLink() &&
+              stat.size === receipt.size &&
+              (await hashFile(path.join(storageDirectory, name))) ===
+                receipt.sha256
+            )
+              installers.push({
+                key,
+                name,
+                receipt: `${key}.json`,
+                mtime: stat.mtimeMs,
+              });
+          } catch {}
+        }
+        continue;
+      }
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(name);
+    }
+    // Keep the newest installer; drop older ones that were provably ours and unchanged.
+    installers.sort((a, b) => b.mtime - a.mtime);
+    for (const stale of installers.slice(KEPT_INSTALLERS)) {
+      for (const name of [stale.name, stale.receipt]) {
+        try {
+          await fs.rm(path.join(storageDirectory, name), { force: true });
+          removed += 1;
+        } catch {}
+      }
+    }
+    // Keep the most recently written attempts; ordering is by mtime because the uuid
+    // says nothing about age.
+    const ordered = [];
+    for (const [key, files] of groups) {
+      let mtime = 0;
+      for (const name of files) {
+        try {
+          const stat = await fs.lstat(path.join(storageDirectory, name));
+          if (!stat.isFile() || stat.isSymbolicLink()) mtime = Infinity;
+          mtime = Math.max(mtime, stat.mtimeMs);
+        } catch {}
+      }
+      ordered.push({ key, files, mtime });
+    }
+    ordered.sort((a, b) => b.mtime - a.mtime);
+    for (const group of ordered.slice(KEPT_CACHE_GROUPS)) {
+      for (const name of group.files) {
+        try {
+          const stat = await fs.lstat(path.join(storageDirectory, name));
+          if (!stat.isFile() || stat.isSymbolicLink()) continue;
+          await fs.rm(path.join(storageDirectory, name), { force: true });
+          removed += 1;
+        } catch {}
+      }
+    }
+    // Staged `.ironclad-update-<id>.exe` files beside the portable executable: the helper
+    // deletes none of them, so a failed install leaves a 111 MB copy next to the program.
+    if (portable) {
+      const folder = path.dirname(portableExecutable);
+      const staged = new RegExp(
+        `^\\.ironclad-update-${UUID_SOURCE}\\.exe$`,
+        "i",
+      );
+      let beside = [];
+      try {
+        beside = await fs.readdir(folder);
+      } catch {}
+      for (const name of beside) {
+        if (!staged.test(name)) continue;
+        const target = path.join(folder, name);
+        try {
+          const stat = await fs.lstat(target);
+          if (!stat.isFile() || stat.isSymbolicLink()) continue;
+          // Older than an hour: no live install can still be waiting on it (the helper
+          // moves it within two minutes of the launcher quitting).
+          if (now() - stat.mtimeMs < 60 * 60 * 1000) continue;
+          await fs.rm(target, { force: true });
+          removed += 1;
+        } catch {}
+      }
+    }
+    return { removed, kept: Math.min(ordered.length, KEPT_CACHE_GROUPS) };
   }
   function idle() {
     if (active || state.status === "installing")
@@ -230,6 +387,10 @@ function createLauncherUpdater({
     return run("checking", requestTimeoutMs, async (signal) => {
       selected = null;
       await discardVerified();
+      // Round 51: reclaim what previous runs left behind. Doing it here (rather than at
+      // startup) keeps it inside an operation the user started, and the cache is exactly
+      // the directory this function just cleaned.
+      await pruneCache();
       state.release = null;
       state.progress = { received: 0, total: 0 };
       const release = await json(API_URL, signal, 2 * 1024 * 1024);
@@ -362,6 +523,21 @@ function createLauncherUpdater({
           size: received,
           version: release.version,
         };
+        // Leave a receipt so a later run (with no in-memory `verified`) can still tell
+        // whether this installer is our unchanged file before reclaiming its space.
+        await fs.writeFile(
+          receiptFor(final),
+          JSON.stringify({
+            schemaVersion: 1,
+            role: INSTALLER_RECEIPT,
+            file: path.basename(final),
+            size: received,
+            sha256: digest,
+            version: release.version,
+            createdAt: new Date().toISOString(),
+          }),
+          { flag: "wx" },
+        );
         state.status = "ready";
       } finally {
         await handle?.close();
@@ -486,6 +662,12 @@ function createLauncherUpdater({
     download,
     cancel,
     install,
+    // Round 61: check() prunes, but a user who never opens the update page would keep an
+    // old 111 MB installer forever. Expose the same safe cleanup for startup.
+    prune: () =>
+      active || state.status === "installing"
+        ? Promise.resolve(null)
+        : pruneCache(),
     dispose: cancel,
     isBusy: () => active || state.status === "installing",
   };

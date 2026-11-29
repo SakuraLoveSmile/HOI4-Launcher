@@ -398,5 +398,9 @@
   "新闻响应超过大小限制，已停止读取。": "The news response exceeded the size limit. Reading has stopped.",
   "新闻服务配置无效。": "The news service configuration is invalid.",
   "新闻缓存必须位于启动器的绝对文件路径。": "The launcher's news cache must use an absolute file path.",
-  "无法为审核内容生成 ZIP，请检查磁盘空间或文件变化后重新准备。": "A ZIP archive could not be created from the reviewed content. Check disk space and any file changes, then prepare it again."
+  "无法为审核内容生成 ZIP，请检查磁盘空间或文件变化后重新准备。": "A ZIP archive could not be created from the reviewed content. Check disk space and any file changes, then prepare it again.",
+  "无法读取游戏文档目录中的 dlc_load.json，未启动游戏，也未改动任何文件。请先修复或恢复该文件（同名 .ironclad-backup-* 备份可改名还原），再重新启动。": "Cannot read dlc_load.json in the game's documents directory. The game was not launched and no files were changed. Repair or restore that file first (a matching .ironclad-backup-* backup can be renamed back), then launch again.",
+  "无法读取游戏文档目录中的 dlc_load.json，未启动游戏，也未改动任何文件。请确认该文件存在且可读，必要时用同名 .ironclad-backup-* 备份还原。": "Cannot read dlc_load.json in the game's documents directory. The game was not launched and no files were changed. Make sure the file exists and is readable; restore it from a matching .ironclad-backup-* backup if needed.",
+  "无法写入游戏文档目录中的配置（dlc_load.json 等），未启动游戏；原有配置没有被替换。请检查该文件是否只读或被游戏/Steam 占用，处理后重新启动。": "Cannot write the configuration in the game's documents directory (dlc_load.json and similar). The game was not launched and the existing configuration was not replaced. Check whether the file is read-only or locked by the game/Steam, then launch again.",
+  "无法写入游戏文档目录中的配置（dlc_load.json 等），未启动游戏；原有配置没有被替换。请检查游戏文档目录的可用空间与访问权限，处理后重新启动。": "Cannot write the configuration in the game's documents directory (dlc_load.json and similar). The game was not launched and the existing configuration was not replaced. Check free space and permissions in that directory, then launch again."
 }

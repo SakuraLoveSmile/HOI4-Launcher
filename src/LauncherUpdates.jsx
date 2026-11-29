@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Download, ExternalLink, RefreshCw } from "lucide-react";
 import { useI18n } from "./i18n.jsx";
+import { createPoller } from "./polling.mjs";
 import { version } from "../package.json";
 import "./launcher-updates.css";
 
@@ -24,55 +25,71 @@ export default function LauncherUpdates({ api, busy, running, Dialog }) {
   const [working, setWorking] = useState(false);
   const [error, setError] = useState("");
   const [confirm, setConfirm] = useState(false);
-  const mounted = useRef(false);
+  const [logPath, setLogPath] = useState("");
+  const latest = useRef(update);
+  latest.current = update;
+  const workingRef = useRef(false);
   const acting = useRef(false);
+  const poller = useRef(null);
   const supported = Boolean(api.getLauncherUpdate);
 
   useEffect(() => {
-    mounted.current = true;
-    if (!supported)
-      return () => {
-        mounted.current = false;
-      };
-    let reading = false;
+    if (!supported) return;
     async function poll() {
-      if (reading) return;
-      reading = true;
       try {
         const next = await api.getLauncherUpdate();
-        if (mounted.current) setUpdate(next);
+        setUpdate(next);
       } catch (failure) {
-        if (mounted.current) setError(failure.message);
-      } finally {
-        reading = false;
+        setError(failure.message);
       }
     }
-    poll();
-    const timer = setInterval(poll, 700);
+    // Progress only moves while a check or download is running. The 700 ms tick
+    // used to run forever, waking the main process on a page nobody was
+    // watching; idle now costs one read every 10 s and nothing else. `working`
+    // counts as active too: the action's own promise stays pending for the whole
+    // check, so the status alone would look idle until it resolves.
+    const instance = createPoller({
+      run: poll,
+      activeDelay: 700,
+      idleDelay: 10000,
+      isActive: () => workingRef.current || active(latest.current?.status),
+    });
+    poller.current = instance;
+    instance.start();
     return () => {
-      mounted.current = false;
-      clearInterval(timer);
+      instance.stop();
+      poller.current = null;
     };
   }, [api, supported]);
 
   async function action(method) {
     if (acting.current) return;
     acting.current = true;
+    workingRef.current = true;
     setWorking(true);
     setError("");
+    // Start the fast tick before the request, not after: the waiting period is
+    // exactly when the user wants to see progress.
+    poller.current?.kick();
     try {
-      await api[method]();
+      const result = await api[method]();
+      // Round 60: the launcher quits right after install, so surface the log location
+      // while we are still alive — otherwise a failed replacement is invisible.
+      if (method === "installLauncherUpdate" && result?.logPath)
+        setLogPath(result.logPath);
     } catch (failure) {
-      if (mounted.current) setError(failure.message);
+      setError(failure.message);
     } finally {
       try {
         const next = await api.getLauncherUpdate();
-        if (mounted.current) setUpdate(next);
+        setUpdate(next);
       } catch (failure) {
-        if (mounted.current) setError(failure.message);
+        setError(failure.message);
       }
       acting.current = false;
-      if (mounted.current) setWorking(false);
+      workingRef.current = false;
+      setWorking(false);
+      poller.current?.kick();
     }
   }
 
@@ -136,6 +153,29 @@ export default function LauncherUpdates({ api, busy, running, Dialog }) {
           {message(problem)}
         </p>
       )}
+      {update.status === "installing" && (
+        <p className="inline-note">
+          {t("安装日志已保存。新版若没有自动启动，可查看日志了解原因。")}
+          {logPath && api.openLauncherUpdateLog && (
+            <>
+              {" "}
+              <button
+                className="text-button"
+                onClick={async () => {
+                  try {
+                    await api.openLauncherUpdateLog();
+                  } catch (failure) {
+                    setError(failure.message);
+                  }
+                }}
+              >
+                <ExternalLink size={13} />
+                {t("查看安装日志")}
+              </button>
+            </>
+          )}
+        </p>
+      )}
       {supported && !update.canInstall && (
         <p className="section-description">
           {t("当前运行方式不支持原位更新，可下载新版后手动替换。")}
@@ -173,7 +213,7 @@ export default function LauncherUpdates({ api, busy, running, Dialog }) {
               try {
                 await api.cancelLauncherUpdate();
               } catch (failure) {
-                if (mounted.current) setError(failure.message);
+                setError(failure.message);
               }
             }}
           >
@@ -197,7 +237,7 @@ export default function LauncherUpdates({ api, busy, running, Dialog }) {
             try {
               await api.openLauncherReleases();
             } catch (failure) {
-              if (mounted.current) setError(failure.message);
+              setError(failure.message);
             }
           }}
         >

@@ -2,6 +2,7 @@ import { useI18n, T } from "./i18n.jsx";
 import React, { useEffect, useRef, useState } from "react";
 import { FolderOpen, HardDrive, RefreshCw, X } from "lucide-react";
 import { formatBytes } from "./PdxDownloads.jsx";
+import { createPoller } from "./polling.mjs";
 const empty = {
   storage: null,
   job: null,
@@ -23,14 +24,14 @@ const labels = {
 export function usePdxStorage(api, userDataPath, enabled, onState) {
   const [data, setData] = useState(empty);
   const completed = useRef("");
+  const latest = useRef(empty);
+  latest.current = data;
+  const poller = useRef(null);
   useEffect(() => {
-    let alive = true,
-      reading = false;
+    let alive = true;
     setData(empty);
     if (!enabled || !api.getPdxStorageState) return;
     async function refresh() {
-      if (reading) return;
-      reading = true;
       try {
         const next = await api.getPdxStorageState();
         if (!alive) return;
@@ -56,20 +57,35 @@ export function usePdxStorage(api, userDataPath, enabled, onState) {
               "",
             ),
           }));
-      } finally {
-        reading = false;
       }
     }
-    refresh();
-    const timer = setInterval(refresh, 1200);
+    // Reading the storage state re-checks the mod directory on every call, which
+    // cost ~1.2% of the main process just to confirm nothing had changed. The
+    // fast tick is only needed while a relocation is running or recovery is
+    // pending; otherwise the panel cannot change behind the user's back.
+    const instance = createPoller({
+      run: refresh,
+      activeDelay: 1200,
+      idleDelay: 12000,
+      isActive: () => {
+        const current = latest.current;
+        return Boolean(current.busy || current.recoveryRequired || current.job);
+      },
+    });
+    poller.current = instance;
+    instance.start();
     return () => {
       alive = false;
-      clearInterval(timer);
+      instance.stop();
+      poller.current = null;
     };
   }, [api, userDataPath, enabled, onState]);
   return {
     data,
     setData,
+    // Operations in this panel change the very state being polled, so wake the
+    // poller instead of waiting for the next idle tick.
+    kick: () => poller.current?.kick(),
   };
 }
 function Paths({ paths }) {
@@ -94,6 +110,7 @@ export default function PdxStorage({
   state,
   data,
   setData,
+  onChanged,
   perform,
   busy,
   Dialog,
@@ -102,12 +119,18 @@ export default function PdxStorage({
   const [review, setReview] = useState(null);
   const disabled =
     busy || data.busy || state.launchStatus?.running || !state.game.found;
+  // Every action here changes the state the hook polls, so wake it rather than
+  // waiting for the next slow idle tick.
+  function changed() {
+    onChanged?.();
+  }
   async function prepare(reset) {
     await perform("pdx-storage-prepare", async () => {
       const next = await api.preparePdxRelocation({
         reset,
       });
       if (next) setReview(next);
+      changed();
       return next;
     });
   }
@@ -116,6 +139,7 @@ export default function PdxStorage({
     await perform("pdx-storage-discard", async () => {
       await api.discardPdxRelocation();
       setReview(null);
+      changed();
     });
   }
   return (
@@ -177,6 +201,7 @@ export default function PdxStorage({
                 async () => {
                   await api.recoverPdxStorage();
                   setData(await api.getPdxStorageState());
+                  changed();
                 },
                 "模组目录已恢复",
               )
@@ -230,6 +255,7 @@ export default function PdxStorage({
                       ...previous,
                       job,
                     }));
+                    changed();
                   })
                 }
               >
@@ -343,6 +369,7 @@ export default function PdxStorage({
                     busy: true,
                   }));
                   setReview(null);
+                  changed();
                 })
               }
             >

@@ -1,6 +1,7 @@
 import { useI18n, T } from "./i18n.jsx";
 import React, { useEffect, useRef, useState } from "react";
 import { Download, Pause, Play, RefreshCw, Trash2, X } from "lucide-react";
+import { createPoller } from "./polling.mjs";
 export const activePdxJob = (job) =>
   [
     "queued",
@@ -39,12 +40,12 @@ export function usePdxDownloads(api, onState) {
   });
   const [error, setError] = useState("");
   const lastCompleted = useRef("");
+  const latest = useRef(downloads);
+  latest.current = downloads;
+  const poller = useRef(null);
   useEffect(() => {
-    let alive = true,
-      reading = false;
+    let alive = true;
     async function refresh() {
-      if (reading) return;
-      reading = true;
       try {
         const next = await api.getPdxDownloads();
         if (!alive) return;
@@ -62,21 +63,31 @@ export function usePdxDownloads(api, onState) {
         }
       } catch {
         if (alive) setError("下载状态暂时不可用，请重新进入此页面重试。");
-      } finally {
-        reading = false;
       }
     }
-    refresh();
-    const timer = setInterval(refresh, 1000);
+    // Downloads report progress continuously, but only while a job is running.
+    // Polling once a second forever cost main-process time on an idle page.
+    // `activePdxJob` covers paused jobs too (they can be resumed), so keep the
+    // fast tick while a job exists at all and back off only when there is none.
+    const instance = createPoller({
+      run: refresh,
+      activeDelay: 1000,
+      idleDelay: 8000,
+      isActive: () => Boolean(latest.current?.job),
+    });
+    poller.current = instance;
+    instance.start();
     return () => {
       alive = false;
-      clearInterval(timer);
+      instance.stop();
+      poller.current = null;
     };
   }, [api, onState]);
   return {
     downloads,
     setDownloads,
     error,
+    kick: () => poller.current?.kick(),
   };
 }
 export default function PdxDownloads({

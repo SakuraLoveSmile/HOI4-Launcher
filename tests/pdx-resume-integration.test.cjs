@@ -12,7 +12,7 @@ const { createPdxDownloads } = require("../electron/pdx-downloads.cjs");
 const { createPdxInstallService } = require("../electron/pdx-install.cjs");
 
 async function until(predicate) {
-  const deadline = Date.now() + 5000;
+  const deadline = Date.now() + 60000;
   while (!(await predicate())) {
     if (Date.now() > deadline)
       throw new Error("Local resume integration did not settle");

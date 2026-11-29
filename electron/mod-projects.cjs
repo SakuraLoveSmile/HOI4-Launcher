@@ -677,6 +677,9 @@ function createModProjectService({
   getUserDataPath,
   isGameRunning = async () => false,
   transactionObserver,
+  // Optional: lets `remove` refuse while a playset still pins the project. The desktop
+  // entry point passes the launcher service; tests can omit it to skip that check.
+  launcher = null,
 } = {}) {
   const storage = absolute(storageDirectory),
     projectsRoot = path.join(storage, "projects");
@@ -705,6 +708,11 @@ function createModProjectService({
   async function readRecord(projectId) {
     let bytes;
     try {
+      // A missing project directory made `chain` inside readSmall report a link/junction
+      // problem ("项目路径包含链接、目录联接或重定向"), which is misleading for a project
+      // that simply is not there. Check for the record first so the message matches.
+      if (!(await optional(recordPath(projectId))))
+        throw problem("二改项目不存在。", "PROJECT_NOT_FOUND");
       bytes = await readSmall(recordPath(projectId));
     } catch (e) {
       if (e.code === "ENOENT")
@@ -1843,6 +1851,95 @@ function createModProjectService({
           type: "imported",
           originalProjectId: original.id,
         });
+      }),
+    // Round 48: a project publishes a mod into `<userData>/mod/ironclad_project_<id>/`,
+    // and `canDelete` is false for any mod carrying a projectId, so there was no way to
+    // remove a project once created — the mod stayed in the library forever and the work
+    // tree plus snapshots stayed on disk. Deleting is deliberately conservative: the
+    // published content and registration move into the same recoverable trash the mod
+    // menus use (so the existing 已删除的本地模组 panel can restore or purge them), and
+    // the call is refused while a playset still pins the project, because removing it
+    // would silently change what the next launch loads.
+    remove: (projectId) =>
+      serial(true, async () => {
+        const projectIdValue = id(projectId);
+        const { value: record } = await readRecord(projectIdValue),
+          p = paths(record);
+        if (await isGameRunning())
+          throw problem(
+            "请先关闭游戏，再删除二改项目。",
+            "PROJECT_GAME_RUNNING",
+          );
+        // Refuse while any playset in this user directory still references the mod.
+        const state = await launcher?.getState?.();
+        if (state?.settings?.playsets) {
+          const pinned = state.settings.playsets.filter(
+            (playset) =>
+              (playset.modOrder || playset.modIds || []).includes(p.modId) ||
+              (playset.modReferences || []).some((ref) => ref.id === p.modId),
+          );
+          if (pinned.length)
+            throw problem(
+              "此项目仍在播放集中使用，请先从播放集移出后再删除。",
+              "PROJECT_IN_USE",
+            );
+        }
+        let trashId = null;
+        const content = await optional(p.workPath),
+          registrationFile = await optional(p.descriptorPath);
+        if (content || registrationFile) {
+          const trashRoot = path.join(
+            absolute(record.userData),
+            "ironclad-mod-trash",
+          );
+          await chain(trashRoot, true);
+          trashId = randomUUID();
+          const directory = path.join(trashRoot, trashId);
+          await fs.mkdir(directory);
+          const entries = [];
+          if (content) {
+            await fs.rename(p.workPath, path.join(directory, "content"));
+            entries.push({ originalPath: p.workPath, backupName: "content" });
+          }
+          if (registrationFile) {
+            await fs.rename(
+              p.descriptorPath,
+              path.join(directory, "registration.mod"),
+            );
+            entries.push({
+              originalPath: p.descriptorPath,
+              backupName: "registration.mod",
+            });
+          }
+          await exclusive(
+            path.join(directory, "manifest.json"),
+            Buffer.from(
+              JSON.stringify(
+                {
+                  schemaVersion: 1,
+                  operation: "remove-local-mod",
+                  createdAt: now(),
+                  modId: p.modId,
+                  modName: record.name,
+                  userData: absolute(record.userData),
+                  entries,
+                },
+                null,
+                2,
+              ),
+            ),
+          );
+        }
+        // Only the project's own record directory is removed; snapshots live inside it,
+        // and an exported ZIP remains the durable backup (the UI asks for one first when
+        // the project has history).
+        await chain(storage);
+        await fs.rm(projectRoot(projectIdValue), {
+          recursive: true,
+          force: true,
+        });
+        plans.delete(projectIdValue);
+        return { id: projectIdValue, trashId, name: record.name };
       }),
   };
 }

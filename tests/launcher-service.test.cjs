@@ -657,6 +657,60 @@ test("corrupted dlc_load.json is left intact and prevents spawn", async (t) => {
   assert.equal(f.calls.length, 0);
 });
 
+test("an unreadable dlc_load.json names the file instead of leaking an errno", async (t) => {
+  const f = await fixture(t);
+  await f.installGame();
+  const loadPath = path.join(f.userData, "dlc_load.json");
+  // A directory where the file belongs: readOptional throws EISDIR, which used to
+  // reach the user as "EISDIR: illegal operation on a directory, read". It also
+  // happens before anything is written, so the message must not claim a restore.
+  await fs.mkdir(path.dirname(loadPath), { recursive: true });
+  await fs.rm(loadPath, { force: true, recursive: true });
+  await fs.mkdir(loadPath);
+  await assert.rejects(f.service.launchGame(), (error) => {
+    assert.doesNotMatch(
+      error.message,
+      /EISDIR|illegal operation|EACCES|ENOENT/,
+    );
+    assert.match(error.message, /dlc_load\.json/);
+    assert.match(error.message, /未启动游戏，也未改动任何文件/);
+    assert.doesNotMatch(error.message, /已恢复原有/);
+    return true;
+  });
+  assert.equal(f.calls.length, 0);
+});
+
+test("a failed first write reports a write problem, not a restore", async (t) => {
+  const f = await fixture(t, { spawnError: true });
+  await f.installGame();
+  await f.workshop("5555");
+  const loadPath = path.join(f.userData, "dlc_load.json");
+  const original = '{"enabled_mods":[],"disabled_dlcs":["old"]}';
+  await f.write(loadPath, original);
+  await f.service.saveSettings({
+    playsets: [{ id: "default", name: "Default", modIds: ["workshop:5555"] }],
+  });
+  // A directory where the generated descriptor belongs: the write step cannot
+  // replace it, and this happens before any file was changed, so the message must
+  // talk about writing rather than about a restore that never happened.
+  const blocker = path.join(f.userData, "mod", "ironclad_ugc_5555.mod");
+  await fs.mkdir(blocker, { recursive: true });
+  await assert.rejects(f.service.launchGame(), (error) => {
+    assert.match(error.message, /无法写入/);
+    assert.match(error.message, /原有配置没有被替换/);
+    assert.doesNotMatch(error.message, /已恢复原有/);
+    assert.doesNotMatch(
+      error.message,
+      /EACCES|EPERM|EISDIR|EPERM|ENOENT|EISDIR/,
+    );
+    return true;
+  });
+  // Nothing was written and the game was never started.
+  assert.equal(await fs.readFile(loadPath, "utf8"), original);
+  assert.equal(f.calls.length, 0);
+  assert.deepEqual(await fs.readdir(blocker), []);
+});
+
 test("spawn failure restores the original config and removes newly created workshop descriptors", async (t) => {
   const f = await fixture(t, { spawnError: true });
   await f.installGame();
@@ -1564,6 +1618,29 @@ test("a detected external game prevents changing game configuration", async (t) 
   await assert.rejects(fs.stat(path.join(f.userData, "dlc_load.json")), {
     code: "ENOENT",
   });
+});
+
+test("the directory adapter used by background polls never scans mods or probes processes", async (t) => {
+  const f = await fixture(t);
+  await f.installGame();
+  // A probe that would fail the test if a directory read ever ran it.
+  let probes = 0;
+  const service = createLauncherService({
+    ...f.serviceOptions,
+    processProbe: async () => {
+      probes += 1;
+      return { pid: 6789 };
+    },
+  });
+  const paths = await service.getUserDataPaths();
+  assert.equal(paths.found, true);
+  assert.equal(paths.userData, f.userData);
+  assert.equal(
+    paths.mods,
+    undefined,
+    "a path read must not scan the mod library",
+  );
+  assert.equal(probes, 0, "a path read must not shell out to a process probe");
 });
 
 test("local authoring integrates discovery, ID-based metadata editing and launch", async (t) => {

@@ -1,5 +1,6 @@
 import { useI18n, T } from "./i18n.jsx";
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { useRememberedView } from "./view-state.js";
 import SteamMissingMods from "./SteamMissingMods.jsx";
 import ModThumbnail from "./ModThumbnail.jsx";
 import workshopFilters from "./workshop-filters.json";
@@ -87,24 +88,42 @@ export default function SteamWorkshop({
 }) {
   const { t, message, locale } = useI18n();
   const [steam, setSteam] = useState(offline);
-  const [tab, setTab] = useState("browse");
-  const [query, setQuery] = useState("");
-  const [request, setRequest] = useState({
+  // Which tab, which filters and which page the user was on is their setup, not
+  // page-local state: leaving 发现模组 to glance at the overview used to reset
+  // the search box, the sort order, the filters and even the selected tab.
+  const [view, setView] = useRememberedView("steam-workshop", {
+    tab: "browse",
     query: "",
-    sort: "best",
-    language: "all",
-    ...emptyFilters,
-    trendDays: 7,
-    page: 1,
+    request: {
+      query: "",
+      sort: "best",
+      language: "all",
+      ...emptyFilters,
+      trendDays: 7,
+      page: 1,
+    },
+    subscriptionSort: "subscriptions",
+    libraryQuery: "",
+    libraryFilter: "all",
   });
+  const { tab, query, request, subscriptionSort, libraryQuery, libraryFilter } =
+    view;
+  const setTab = (tab) => setView({ tab });
+  const setQuery = (query) => setView({ query });
+  const setRequest = (request) =>
+    setView((previous) => ({
+      request:
+        typeof request === "function" ? request(previous.request) : request,
+    }));
+  const setSubscriptionSort = (subscriptionSort) =>
+    setView({ subscriptionSort });
+  const setLibraryQuery = (libraryQuery) => setView({ libraryQuery });
+  const setLibraryFilter = (libraryFilter) => setView({ libraryFilter });
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [filterDraft, setFilterDraft] = useState(emptyFilters);
-  const [subscriptionSort, setSubscriptionSort] = useState("subscriptions");
   const [feed, setFeed] = useState(null);
   const [loading, setLoading] = useState(false);
   const [notice, setNotice] = useState("");
-  const [libraryQuery, setLibraryQuery] = useState("");
-  const [libraryFilter, setLibraryFilter] = useState("all");
   const [selected, setSelected] = useState(null);
   const [remove, setRemove] = useState(null);
   const [coverRevision, setCoverRevision] = useState(0);
@@ -122,6 +141,12 @@ export default function SteamWorkshop({
     [steam.items],
   );
 
+  // Reading every subscription from Steam costs ~2 s on a 363-item library and
+  // shares the native queue with clicks, so a user pressing 下一页 waited ~4.8 s
+  // behind the poll. Poll only while a download can actually change the shown
+  // progress; otherwise read once per mount (recovering the connection after
+  // navigation), on window focus, and through the explicit 刷新 button.
+  const watching = steam.items.some((item) => item.downloading || item.pending);
   useEffect(() => {
     let alive = true;
     async function refresh() {
@@ -139,12 +164,14 @@ export default function SteamWorkshop({
       }
     }
     refresh();
-    const timer = setInterval(refresh, 5000);
+    const timer = watching ? setInterval(refresh, 5000) : null;
+    window.addEventListener("focus", refresh);
     return () => {
       alive = false;
-      clearInterval(timer);
+      if (timer) clearInterval(timer);
+      window.removeEventListener("focus", refresh);
     };
-  }, [api]);
+  }, [api, watching]);
 
   useEffect(() => {
     if (!steam.connected || tab !== "browse") {
@@ -184,6 +211,19 @@ export default function SteamWorkshop({
     };
   }, [api, request, steam.connected, tab]);
 
+  // A new page, filter, sort, search or tab replaces the whole result list, so
+  // the viewport has to return to the top of it. Without this the user keeps
+  // the previous scroll offset and lands on the pager of the new page while the
+  // results above are out of view (the Paradox catalog already resets).
+  // Subscribing or downloading keeps the same request and must not move the page.
+  const viewKey = `${tab}\u0000${JSON.stringify(request)}`;
+  const previousView = useRef(viewKey);
+  useEffect(() => {
+    if (previousView.current === viewKey) return;
+    previousView.current = viewKey;
+    window.scrollTo(0, 0);
+  }, [viewKey]);
+
   async function connect() {
     epoch.current++;
     await perform("steam-connect", async () => {
@@ -199,6 +239,9 @@ export default function SteamWorkshop({
   }
   async function act(method, id) {
     epoch.current++;
+    // The refresh below must not land after the user has moved to another page or
+    // started another Workshop action, so it is keyed on the epoch it began in.
+    const actionEpoch = epoch.current;
     await perform("steam-action", async () => {
       const result = await api[method](id);
       setSteam(result);
@@ -206,6 +249,19 @@ export default function SteamWorkshop({
       setSelected(null);
       setNotice("");
       setRequest((previous) => ({ ...previous }));
+      // Subscribing, downloading and unsubscribing all change whether the files
+      // exist on disk, and the launch blocker / "文件缺失" badge come from the
+      // launcher state, not from Steam's. Without this the unsubscribe
+      // confirmation ("已有预设会保留此项并提示缺失") was true only after the user
+      // pressed 刷新 somewhere else — measured in round 37. A full scan is ~300 ms,
+      // it is user-initiated, and it must not delay the action's own feedback.
+      if (!result?.error)
+        api
+          .getState?.()
+          .then((next) => {
+            if (next && epoch.current === actionEpoch) onState(next);
+          })
+          .catch(() => {});
       return result;
     });
   }
@@ -319,20 +375,24 @@ export default function SteamWorkshop({
   ].filter(
     (id) => id.startsWith("workshop:") && !localMods.get(id)?.available,
   ).length;
-  const resultLabel = t(
-    tab === "browse" && feed?.languageFiltered
-      ? "本页 {0} 个匹配项 · 第 {1} 页"
-      : "{0} 个结果 · 第 {1} 页",
-    {
-      0:
-        tab === "browse"
-          ? feed?.languageFiltered
-            ? items.length
-            : feed?.totalCount || 0
-          : items.length,
-      1: tab === "browse" ? request.page : 1,
-    },
-  );
+  const resultLabel = loading
+    ? // A pending page has no counts yet; showing "0 个结果" would read as an
+      // empty Workshop, the same trap the Paradox catalog avoids.
+      t("正在读取工坊…")
+    : t(
+        tab === "browse" && feed?.languageFiltered
+          ? "本页 {0} 个匹配项 · 第 {1} 页"
+          : "{0} 个结果 · 第 {1} 页",
+        {
+          0:
+            tab === "browse"
+              ? feed?.languageFiltered
+                ? items.length
+                : feed?.totalCount || 0
+              : items.length,
+          1: tab === "browse" ? request.page : 1,
+        },
+      );
 
   function actionButton(item) {
     return (
@@ -379,7 +439,6 @@ export default function SteamWorkshop({
               <LayoutGrid size={23} />
             </span>
             <div>
-              <p className="eyebrow">STEAM WORKSHOP</p>
               <h2>{t("创意工坊")}</h2>
             </div>
           </div>

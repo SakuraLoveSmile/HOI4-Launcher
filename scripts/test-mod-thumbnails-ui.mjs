@@ -8,6 +8,7 @@ import { deflateSync, crc32 } from "node:zlib";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
+import { waitForPreview } from "./preview-server.mjs";
 const { createLauncherService } = require("../electron/launcher-service.cjs");
 const yazl = require("yazl");
 
@@ -195,12 +196,11 @@ try {
   server.stderr.on("data", (data) => {
     serverLog += data;
   });
-  const deadline = Date.now() + 15000;
-  while (!serverLog.includes("127.0.0.1:4176")) {
-    if (server.exitCode !== null || Date.now() > deadline)
-      throw new Error(serverLog);
-    await new Promise((resolve) => setTimeout(resolve, 50));
-  }
+  await waitForPreview({
+    server,
+    getLog: () => serverLog,
+    origin: "http://127.0.0.1:4176",
+  });
   browser = await chromium.launch({
     channel: process.env.TEST_BROWSER_CHANNEL || "msedge",
     headless: true,
@@ -268,9 +268,30 @@ try {
     await img.evaluate((element) => element.decode());
     assert.equal(
       await img.evaluate((element) => element.naturalWidth),
-      name === "Steam cover" ? 512 : name === "JPEG named PNG" ? 2 : 96,
+      // List emblems render at 46 px, so their cached copies are capped at
+      // 128 px rather than 512 px. Images smaller than the cap keep their size.
+      name === "Steam cover" ? 128 : name === "JPEG named PNG" ? 2 : 96,
     );
   }
+  // The detail artwork is much wider than a row emblem, so it keeps a larger
+  // copy of the same cover instead of upscaling the list copy.
+  await page.getByRole("button", { name: "Steam cover", exact: true }).click();
+  const coverDialog = page.getByRole("dialog", {
+    name: "Steam cover",
+    exact: true,
+  });
+  const largeCover = coverDialog.getByAltText("Steam cover 封面", {
+    exact: true,
+  });
+  await largeCover.waitFor();
+  await largeCover.evaluate((element) => element.decode());
+  assert.equal(
+    await largeCover.evaluate((element) => element.naturalWidth),
+    512,
+    "detail artwork keeps a 512 px copy of the same cover",
+  );
+  await page.keyboard.press("Escape");
+  await coverDialog.waitFor({ state: "hidden" });
   async function matchingColumnCovers() {
     for (const [name, width] of [
       ["Implicit thumbnail", 96],
@@ -311,10 +332,24 @@ try {
   await page.getByRole("button", { name: "Local cover", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Local cover", exact: true });
   await dialog.getByAltText("Local cover 封面", { exact: true }).waitFor();
+  // The list emblem keeps a 128 px copy; the detail artwork keeps a 512 px copy,
+  // so opening details re-reads that one cover at the larger size. That is one
+  // extra read for one image, against ~1 MB of decoded bitmap per row saved
+  // across the whole library.
   assert.equal(
     reads.filter((id) => id === "local:local.mod").length,
-    1,
-    "library and details share a read for the current scan",
+    2,
+    "details read the cover again at the larger artwork size",
+  );
+  await dialog
+    .getByAltText("Local cover 封面", { exact: true })
+    .evaluate((element) => element.decode());
+  assert.equal(
+    await dialog
+      .getByAltText("Local cover 封面", { exact: true })
+      .evaluate((element) => element.naturalWidth),
+    96,
+    "artwork smaller than the cap keeps its own size",
   );
   await page.screenshot({
     path: path.join(output, "mod-thumbnail-details.png"),
@@ -347,6 +382,34 @@ try {
     (await launcher.getState()).settings.playsets,
     expectedPlaysets,
   );
+  // A playset switch re-scans and produces fresh mod objects, but nothing on disk
+  // changed: the covers must not be read or re-encoded again. Re-reading all 372
+  // of them per switch was the renderer growth this cache exists to prevent.
+  const readsBeforeSwitch = reads.length;
+  await launcher.saveSettings({
+    activePlaysetId: expectedPlaysets[0].id,
+  });
+  await page.getByRole("button", { name: /^总览/ }).click();
+  await page.getByRole("button", { name: /^模组管理/ }).click();
+  await library.waitFor();
+  for (const name of ["Local cover", "Implicit thumbnail", "Steam cover"]) {
+    await library
+      .getByAltText(`${name} 封面`, { exact: true })
+      .evaluate((element) => element.decode());
+  }
+  assert.equal(
+    reads.length - readsBeforeSwitch,
+    0,
+    "switching playsets reuses cached covers instead of re-reading them",
+  );
+  assert.deepEqual(
+    (await launcher.getState()).settings.playsets,
+    expectedPlaysets.map((playset) =>
+      playset.id === expectedPlaysets[0].id
+        ? playset
+        : { ...playset, modIds: playset.modIds },
+    ),
+  );
   assert.deepEqual(
     await fs.readFile(path.join(workshop, "cover.png")),
     covers[2],
@@ -373,7 +436,7 @@ try {
     sharedLibraryAndPlaysetCoverReads: true,
     onlyExplicitFixtureMembershipChanges: true,
     fixturePlaysetMemberIds: thumbnailMembers,
-    displayCopiesBoundedTo512Pixels: true,
+    displayCopiesBoundedToEachRenderSize: true,
     refreshedCoverUpdated: true,
     playsetsPreserved: true,
     externalAppRequests: externalRequests.length,

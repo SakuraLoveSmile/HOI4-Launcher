@@ -7,6 +7,7 @@ import os from "node:os";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
+import { waitForPreview } from "./preview-server.mjs";
 const { createLauncherService } = require("../electron/launcher-service.cjs");
 const { createPdxContentService } = require("../electron/pdx-content.cjs");
 const { fixtureIntegrity } = require("./pdx-fixture-integrity.cjs");
@@ -158,12 +159,11 @@ try {
   server.stderr.on("data", (data) => {
     serverLog += data;
   });
-  const deadline = Date.now() + 15000;
-  while (!serverLog.includes("127.0.0.1:4175")) {
-    if (server.exitCode !== null || Date.now() > deadline)
-      throw new Error(serverLog);
-    await new Promise((resolve) => setTimeout(resolve, 50));
-  }
+  await waitForPreview({
+    server,
+    getLog: () => serverLog,
+    origin: "http://127.0.0.1:4175",
+  });
   browser = await chromium.launch({
     channel: process.env.TEST_BROWSER_CHANNEL || "msedge",
     headless: true,

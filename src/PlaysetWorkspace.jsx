@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   ArrowDown,
   ArrowUp,
@@ -16,7 +16,55 @@ import {
   X,
 } from "lucide-react";
 import { useI18n, T } from "./i18n.jsx";
+import { useRememberedView } from "./view-state.js";
+import { bulkAddState } from "./bulk-add.mjs";
+import { explainEmpty } from "./library-empty.mjs";
 import "./playsets.css";
+
+const playsetViewDefaults = {
+  query: "",
+  memberQuery: "",
+  source: "all",
+  status: "all",
+  sort: "name",
+  compact: false,
+};
+
+// A full library can hold hundreds of mods. Render a first screenful, then
+// append the rest as the list is scrolled so paging in does not block the
+// first paint, a click or a later page switch. Filtering resets the visible
+// window: otherwise a shortened result keeps the old scroll offset and shows a
+// half-empty list.
+function useIncrementalList(resetKey, total, initial = 60, step = 60) {
+  const [limit, setLimit] = useState(initial);
+  const sentinel = useRef(null);
+  const list = useRef(null);
+  useEffect(() => {
+    setLimit(initial);
+    // The sentinel is unmounted once every match fits, so reset through the
+    // list element rather than the sentinel.
+    if (list.current) list.current.scrollTop = 0;
+  }, [resetKey, initial]);
+  useEffect(() => {
+    const node = sentinel.current;
+    if (!node) return undefined;
+    const root = list.current || node.closest(".full-list");
+    if (typeof IntersectionObserver === "undefined") {
+      setLimit((value) => Math.min(total, value + step));
+      return undefined;
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting))
+          setLimit((value) => Math.min(total, value + step));
+      },
+      { root, rootMargin: "480px" },
+    );
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [limit, step, resetKey, total]);
+  return [limit, sentinel, list];
+}
 
 export default function PlaysetWorkspace({
   settings,
@@ -28,7 +76,8 @@ export default function PlaysetWorkspace({
   addMembers,
   updateMods,
   toggleMod,
-  moveMember,
+  moveMemberBy,
+  moveMemberTo,
   removeMember,
   onCreate,
   onCopy,
@@ -40,12 +89,29 @@ export default function PlaysetWorkspace({
   children,
 }) {
   const { t, locale } = useI18n();
-  const [query, setQuery] = useState("");
-  const [memberQuery, setMemberQuery] = useState("");
-  const [source, setSource] = useState("all");
-  const [status, setStatus] = useState("all");
-  const [sort, setSort] = useState("name");
-  const [compact, setCompact] = useState(false);
+  const [view, setView] = useRememberedView(
+    "playset-workspace",
+    playsetViewDefaults,
+  );
+  const { query, memberQuery, source, status, sort, compact } = view;
+  const setQuery = (query) => setView({ query });
+  const setMemberQuery = (memberQuery) => setView({ memberQuery });
+  const setSource = (source) => setView({ source });
+  const setStatus = (status) => setView({ status });
+  const setSort = (sort) => setView({ sort });
+  const setCompact = (compact) => setView({ compact });
+  const [libraryStop, setLibraryStop] = useState("");
+  const [memberStop, setMemberStop] = useState("");
+  const [disableAll, setDisableAll] = useState(false);
+  const [addAll, setAddAll] = useState(false);
+  const [enableAll, setEnableAll] = useState(false);
+  // A pending confirmation describes one playset's count; switching playsets
+  // would leave that number attached to the wrong collection.
+  useEffect(() => {
+    setDisableAll(false);
+    setAddAll(false);
+    setEnableAll(false);
+  }, [active.id]);
   const order = active.modOrder || active.modIds;
   const positions = new Map(order.map((id, index) => [id, index]));
   const enabled = new Set(active.modIds);
@@ -53,16 +119,17 @@ export default function PlaysetWorkspace({
     `${mod.name} ${mod.originalName || ""} ${mod.remoteId || ""} ${(mod.tags || []).join(" ")}`
       .toLocaleLowerCase(locale)
       .includes(text.trim().toLocaleLowerCase(locale));
+  const inStatus = (mod, value) =>
+    value === "all" ||
+    (value === "unadded" && !positions.has(mod.id)) ||
+    (value === "enabled" && enabled.has(mod.id)) ||
+    (value === "unavailable" && !mod.available) ||
+    (value === "incompatible" && mod.compatibility === "different");
+  const inSource = (mod, value) => value === "all" || value === mod.source;
   const library = mods
     .filter(
       (mod) =>
-        (source === "all" || source === mod.source) &&
-        matches(mod, query) &&
-        (status === "all" ||
-          (status === "unadded" && !positions.has(mod.id)) ||
-          (status === "enabled" && enabled.has(mod.id)) ||
-          (status === "unavailable" && !mod.available) ||
-          (status === "incompatible" && mod.compatibility === "different")),
+        inSource(mod, source) && matches(mod, query) && inStatus(mod, status),
     )
     .sort((a, b) =>
       sort === "source"
@@ -71,12 +138,55 @@ export default function PlaysetWorkspace({
         : (sort === "name-desc" ? -1 : 1) *
           a.name.localeCompare(b.name, locale),
     );
+  // An empty library has three possible causes, and the advice has to name the right
+  // one: retyping the name cannot undo a status filter, and switching the source tab
+  // cannot undo a name search (measured in round 41).
+  const empty = explainEmpty({
+    query,
+    source,
+    status,
+    countWith: (patch) =>
+      mods.filter(
+        (mod) =>
+          inSource(mod, patch.source ?? source) &&
+          matches(mod, patch.query ?? query) &&
+          inStatus(mod, patch.status ?? status),
+      ).length,
+  });
   const visibleMembers = members.filter((mod) => matches(mod, memberQuery));
+  // The remembered row may have been filtered away; fall back to the first row so
+  // each column always offers exactly one entry point from the keyboard.
+  const libraryStopId = library.some((mod) => mod.id === libraryStop)
+    ? libraryStop
+    : library[0]?.id;
+  const memberStopId = visibleMembers.some((mod) => mod.id === memberStop)
+    ? memberStop
+    : visibleMembers[0]?.id;
   const additions = library.filter(
     (mod) => mod.available && !positions.has(mod.id),
   );
+  // "加入筛选结果" turns the whole filtered set into enabled members in one click.
+  // With the default filter that is 349 of 395 mods in a single press: the button
+  // named no count and asked nothing, so one stray click decided what the next
+  // launch would load. The count is in the label (decidable before the press) and
+  // anything above a handful asks for confirmation, matching bulk disable.
+  const bulk = bulkAddState(additions.length);
   const enableIds = new Set(
     visibleMembers.filter((mod) => mod.available).map((mod) => mod.id),
+  );
+  // The mirror image of 加入筛选结果: how many *currently visible* members a single
+  // press of 启用筛选结果 would enable. Same threshold, same wording rule.
+  const enableCount = visibleMembers.filter(
+    (mod) => mod.available && !enabled.has(mod.id),
+  ).length;
+  const enableBulk = bulkAddState(enableCount);
+  const [libraryLimit, librarySentinel, libraryList] = useIncrementalList(
+    `${query}\n${source}\n${status}\n${sort}`,
+    library.length,
+  );
+  const [memberLimit, memberSentinel, memberList] = useIncrementalList(
+    memberQuery,
+    visibleMembers.length,
   );
 
   function search(value, onChange, label, clearLabel) {
@@ -98,22 +208,58 @@ export default function PlaysetWorkspace({
     );
   }
 
+  // Roving tab index: a list of hundreds of mods cannot put every row and every
+  // row action in the tab order — 398 mods made the tab order 459 stops long,
+  // so the playset column on the right was unreachable without hundreds of
+  // presses. One row per column is a tab stop; arrow keys walk the rows and
+  // then Tab reaches that row's actions.
+  function moveRowFocus(event, mod, member) {
+    const ids = (member ? visibleMembers : library).map((item) => item.id);
+    const current = ids.indexOf(mod.id);
+    const target =
+      event.key === "ArrowDown" || event.key === "PageDown"
+        ? Math.min(
+            ids.length - 1,
+            current + (event.key === "PageDown" ? 10 : 1),
+          )
+        : event.key === "ArrowUp" || event.key === "PageUp"
+          ? Math.max(0, current - (event.key === "PageUp" ? 10 : 1))
+          : event.key === "Home"
+            ? 0
+            : event.key === "End"
+              ? ids.length - 1
+              : -1;
+    if (target < 0) return false;
+    event.preventDefault();
+    const list = member ? memberList : libraryList;
+    const node = list.current?.querySelectorAll(".mod-row")[target];
+    if (!node) return true;
+    (member ? setMemberStop : setLibraryStop)(ids[target]);
+    node.focus();
+    node.scrollIntoView({ block: "nearest" });
+    return true;
+  }
+
   function row(mod, index, member) {
     const position = positions.get(mod.id);
     const added = positions.has(mod.id);
+    const stop = member ? memberStopId : libraryStopId;
+    const inTabOrder = stop === mod.id;
     return (
       <div
         key={mod.id}
         data-mod-id={mod.id}
         className={`mod-row ${member && enabled.has(mod.id) ? "is-enabled" : ""}`}
-        tabIndex={onContextMenu ? 0 : undefined}
+        tabIndex={inTabOrder ? 0 : -1}
         aria-haspopup={onContextMenu ? "menu" : undefined}
+        onFocus={() => (member ? setMemberStop : setLibraryStop)(mod.id)}
         onContextMenu={(event) => {
           if (!onContextMenu) return;
           event.preventDefault();
           onContextMenu(event, mod);
         }}
         onKeyDown={(event) => {
+          if (moveRowFocus(event, mod, member)) return;
           if (
             onContextMenu &&
             (event.key === "ContextMenu" ||
@@ -152,7 +298,7 @@ export default function PlaysetWorkspace({
               positions.has(value.id) &&
               value.id !== mod.id
             )
-              moveMember(value.id, position);
+              moveMemberTo(value.id, position);
           } catch {
             /* Ignore unrelated drag payloads. */
           }
@@ -165,15 +311,17 @@ export default function PlaysetWorkspace({
             <div>
               <button
                 aria-label={t("上移 {0}", { 0: mod.name })}
+                tabIndex={inTabOrder ? 0 : -1}
                 disabled={busy || position === 0}
-                onClick={() => moveMember(mod.id, position - 1)}
+                onClick={() => moveMemberBy(mod.id, -1)}
               >
                 <ArrowUp size={12} />
               </button>
               <button
                 aria-label={t("下移 {0}", { 0: mod.name })}
+                tabIndex={inTabOrder ? 0 : -1}
                 disabled={busy || position === order.length - 1}
-                onClick={() => moveMember(mod.id, position + 1)}
+                onClick={() => moveMemberBy(mod.id, 1)}
               >
                 <ArrowDown size={12} />
               </button>
@@ -183,7 +331,11 @@ export default function PlaysetWorkspace({
         <Emblem mod={mod} index={index} />
         <div className="mod-info">
           <h3 title={mod.name}>
-            <button className="mod-name-button" onClick={() => onDetail(mod)}>
+            <button
+              className="mod-name-button"
+              tabIndex={inTabOrder ? 0 : -1}
+              onClick={() => onDetail(mod)}
+            >
               {mod.name}
             </button>
           </h3>
@@ -220,6 +372,7 @@ export default function PlaysetWorkspace({
               className="toggle"
               aria-checked={enabled.has(mod.id)}
               aria-label={`${enabled.has(mod.id) ? t("停用") : t("启用")} ${mod.name}`}
+              tabIndex={inTabOrder ? 0 : -1}
               disabled={busy || (!mod.available && !enabled.has(mod.id))}
               onClick={() => toggleMod(mod.id)}
             >
@@ -229,6 +382,7 @@ export default function PlaysetWorkspace({
               className="playset-row-action"
               aria-label={t("从播放集移除 {0}", { 0: mod.name })}
               title={t("从播放集移除 {0}", { 0: mod.name })}
+              tabIndex={inTabOrder ? 0 : -1}
               disabled={busy}
               onClick={() => removeMember(mod.id)}
             >
@@ -244,6 +398,7 @@ export default function PlaysetWorkspace({
             title={t(added ? "已在播放集 {0}" : "加入播放集 {0}", {
               0: mod.name,
             })}
+            tabIndex={inTabOrder ? 0 : -1}
             disabled={busy || added || !mod.available}
             onClick={() => addMembers([mod.id])}
           >
@@ -392,29 +547,101 @@ export default function PlaysetWorkspace({
             </span>
             <button
               disabled={busy || !additions.length}
-              onClick={() => addMembers(additions.map((mod) => mod.id))}
+              onClick={() =>
+                bulk.confirm
+                  ? setAddAll(true)
+                  : addMembers(additions.map((mod) => mod.id))
+              }
             >
               <Plus size={13} />
-              <T id="加入筛选结果" />
+              {/* The count has to be visible before the press: this button can add
+                  hundreds of mods at once. Both ids stay literal so the i18n
+                  coverage check can see every string used in JSX. */}
+              {bulk.showCount ? (
+                <T id="加入 {0} 个模组" values={[bulk.count]} />
+              ) : (
+                <T id="加入筛选结果" />
+              )}
             </button>
           </div>
-          <div className="mod-list full-list">
-            {library.map((mod, index) => row(mod, index, false))}
+          {addAll && (
+            <div
+              className="playset-confirm"
+              role="alertdialog"
+              aria-label={t("加入模组")}
+            >
+              <span>
+                <T
+                  id="将把筛选出的 {0} 个模组加入当前播放集并启用；之后仍可逐项停用。"
+                  values={[additions.length]}
+                />
+              </span>
+              <div>
+                <button
+                  className="button subtle"
+                  disabled={busy}
+                  onClick={() => setAddAll(false)}
+                >
+                  <T id="取消" />
+                </button>
+                <button
+                  className="button primary"
+                  disabled={busy}
+                  onClick={() => {
+                    setAddAll(false);
+                    addMembers(additions.map((mod) => mod.id));
+                  }}
+                >
+                  <T id="加入这些模组" />
+                </button>
+              </div>
+            </div>
+          )}
+          <div className="mod-list full-list" ref={libraryList}>
+            {library
+              .slice(0, libraryLimit)
+              .map((mod, index) => row(mod, index, false))}
+            {library.length > libraryLimit && (
+              <div ref={librarySentinel} className="list-sentinel" />
+            )}
             {!library.length && (
               <div className="empty-state">
                 <Layers3 size={30} />
-                <h3>
-                  {mods.length
-                    ? t("没有找到匹配的模组")
-                    : t("你的模组库，等待集结")}
-                </h3>
+                <h3>{mods.length ? t("没有找到匹配的模组") : t("模组库")}</h3>
+                {/* Name the filter that actually emptied the list, so the advice can be
+                    followed: "试试其他名称，或切换模组来源" is useless when the status
+                    select is what hides every row. */}
                 <p>
-                  {mods.length
-                    ? t("试试其他名称，或切换模组来源。")
-                    : t(
+                  {!mods.length
+                    ? t(
                         "在 Steam 订阅模组或添加本地 .mod 文件后，点击刷新资料。",
-                      )}
+                      )
+                    : empty.unfiltered
+                      ? t("模组库为空。")
+                      : t("当前筛选没有匹配项：{0}", {
+                          0: empty.causes
+                            .map((cause) =>
+                              cause === "query"
+                                ? t("名称搜索")
+                                : cause === "source"
+                                  ? t("模组来源")
+                                  : t("模组状态"),
+                            )
+                            .join("、"),
+                        })}
                 </p>
+                {empty.canReset && (
+                  <button
+                    className="button subtle"
+                    disabled={busy}
+                    onClick={() =>
+                      setView({ query: "", source: "all", status: "all" })
+                    }
+                  >
+                    <X size={14} />
+                    <T id="清除筛选" />
+                  </button>
+                )}
               </div>
             )}
           </div>
@@ -462,23 +689,111 @@ export default function PlaysetWorkspace({
                   )
                 }
                 onClick={() =>
-                  updateMods(
-                    order.filter((id) => enabled.has(id) || enableIds.has(id)),
-                  )
+                  enableBulk.confirm
+                    ? setEnableAll(true)
+                    : updateMods(
+                        order.filter(
+                          (id) => enabled.has(id) || enableIds.has(id),
+                        ),
+                      )
                 }
               >
-                <T id="启用筛选结果" />
+                {/* Mirror of 加入筛选结果: enabling hundreds of rows is the same
+                    magnitude of change, so the count belongs in the label and a
+                    large change asks first. Measured in round 31: a single press
+                    enabled 395 rows with no count and no confirmation, while the
+                    mirror-image button states 349 and confirms. */}
+                {enableBulk.showCount ? (
+                  <T id="启用 {0} 个模组" values={[enableBulk.count]} />
+                ) : (
+                  <T id="启用筛选结果" />
+                )}
               </button>
               <button
                 disabled={busy || !enabled.size}
-                onClick={() => updateMods([])}
+                onClick={() => setDisableAll(true)}
               >
                 <T id="全部停用" />
               </button>
             </div>
           </div>
-          <div className="mod-list full-list">
-            {visibleMembers.map((mod, index) => row(mod, index, true))}
+          {disableAll && (
+            <div
+              className="playset-confirm"
+              role="alertdialog"
+              aria-label={t("停用全部模组")}
+            >
+              <span>
+                <T
+                  id="将停用当前播放集的 {0} 个模组；顺序保留，可重新逐项启用。"
+                  values={[enabled.size]}
+                />
+              </span>
+              <div>
+                <button
+                  className="button subtle"
+                  disabled={busy}
+                  onClick={() => setDisableAll(false)}
+                >
+                  <T id="取消" />
+                </button>
+                <button
+                  className="button primary"
+                  disabled={busy}
+                  onClick={() => {
+                    setDisableAll(false);
+                    updateMods([]);
+                  }}
+                >
+                  <T id="停用全部" />
+                </button>
+              </div>
+            </div>
+          )}
+          {enableAll && (
+            <div
+              className="playset-confirm"
+              role="alertdialog"
+              aria-label={t("启用筛选结果")}
+            >
+              <span>
+                <T
+                  id="将启用筛选出的 {0} 个模组；顺序不变，可随时重新停用。"
+                  values={[enableCount]}
+                />
+              </span>
+              <div>
+                <button
+                  className="button subtle"
+                  disabled={busy}
+                  onClick={() => setEnableAll(false)}
+                >
+                  <T id="取消" />
+                </button>
+                <button
+                  className="button primary"
+                  disabled={busy}
+                  onClick={() => {
+                    setEnableAll(false);
+                    updateMods(
+                      order.filter(
+                        (id) => enabled.has(id) || enableIds.has(id),
+                      ),
+                    );
+                  }}
+                >
+                  <T id="启用筛选结果" />
+                </button>
+              </div>
+            </div>
+          )}
+          <div className="mod-list full-list" ref={memberList}>
+            {visibleMembers
+              .slice(0, memberLimit)
+              .map((mod, index) => row(mod, index, true))}
+            {visibleMembers.length > memberLimit && (
+              <div ref={memberSentinel} className="list-sentinel" />
+            )}
             {!visibleMembers.length && (
               <div className="empty-state">
                 <ListMusic size={30} />

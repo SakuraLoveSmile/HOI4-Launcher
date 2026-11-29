@@ -12,6 +12,7 @@ const { createLauncherService } = require("../electron/launcher-service.cjs");
 const {
   createSteamWorkshopService,
 } = require("../electron/steam-workshop.cjs");
+import { waitForPreview } from "./preview-server.mjs";
 const root = await fs.mkdtemp(path.join(os.tmpdir(), "ironclad-workshop-ui-"));
 const output = path.resolve("test-results/workshop-filters");
 const origin = "http://127.0.0.1:4188";
@@ -19,6 +20,10 @@ const errors = [],
   checks = [],
   queries = [],
   writes = [],
+  stateReads = [],
+  // Launcher-state reads (not Steam-state): the unsubscribe action must trigger one so
+  // the "文件缺失" warning it promises becomes visible without a manual refresh.
+  launcherReads = [],
   opened = [];
 const externalRequests = [],
   environmentRequests = [],
@@ -192,10 +197,17 @@ try {
     });
   let steam = makeSteam();
   const api = {
-    getState: () => launcher.getState(),
+    getState: () => {
+      launcherReads.push(Date.now());
+      return launcher.getState();
+    },
     getLaunchStatus: () => launcher.getLaunchStatus(),
     getNews: async () => ({ items: [], source: "fixture" }),
-    getSteamState: () => steam.getState(),
+    getSteamState: async () => {
+      const state = await steam.getState();
+      stateReads.push(Boolean(state?.connected));
+      return state;
+    },
     connectSteam: () => steam.connect(),
     disconnectSteam: () => {
       steam = makeSteam();
@@ -250,9 +262,10 @@ try {
   server.stderr.on("data", (data) => {
     serverLog += data;
   });
-  await until(() => {
-    if (server.exitCode !== null) throw new Error(serverLog);
-    return serverLog.includes(origin);
+  await waitForPreview({
+    server,
+    getLog: () => serverLog,
+    origin,
   });
   browser = await chromium.launch({
     channel: process.env.TEST_BROWSER_CHANNEL || "msedge",
@@ -393,6 +406,31 @@ try {
       .getAttribute("aria-pressed")) === "true",
     "connected Workshop defaults to browsing",
   );
+  // Reading every subscription from Steam costs ~2 s on a 363-item real library
+  // and shares the native queue with browse, so the Workshop polls only while a
+  // download can change the shown progress; otherwise it reads on mount, on
+  // window focus and on demand. The fixture starts with a queued download
+  // (9003 downloading, 9004 pending), so polling must be active now.
+  const pollingStart = stateReads.length;
+  await until(async () => stateReads.length > pollingStart);
+  check(true, "an in-flight download makes the Workshop poll its progress");
+  // Finish the downloads, then let a focus refresh observe that.
+  flags.set("9003", 1 | 4);
+  flags.set("9004", 1 | 4);
+  await page.evaluate(() => window.dispatchEvent(new FocusEvent("focus")));
+  await until(async () => stateReads.at(-1) === true);
+  await page.waitForTimeout(500);
+  const settledStart = stateReads.length;
+  await page.waitForTimeout(7000);
+  check(
+    stateReads.length === settledStart,
+    "an idle Workshop with no download in flight stops re-reading every subscription",
+  );
+  // Restore the queued downloads the later filters assert on.
+  flags.set("9003", 1 | 16);
+  flags.set("9004", 1 | 32);
+  await page.evaluate(() => window.dispatchEvent(new FocusEvent("focus")));
+  await until(async () => stateReads.at(-1) === true);
   check(
     (await libraryItems().count()) === 5,
     "subscribed items remain visible beside the catalog",
@@ -482,6 +520,10 @@ try {
   );
   await page.getByLabel("工坊分类", { exact: true }).selectOption("");
   await ready();
+  // A new page replaces the whole result list; staying at the old offset would
+  // leave the user looking at the pager with the results scrolled out of view.
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+  await until(() => page.evaluate(() => window.scrollY > 200));
   await page.getByRole("button", { name: "下一页", exact: true }).click();
   await ready(8);
   check(
@@ -489,6 +531,10 @@ try {
       queries.at(-1).config.searchText === "China" &&
       queries.at(-1).queryType === 19,
     "pagination preserves the submitted search and sort",
+  );
+  check(
+    (await page.evaluate(() => window.scrollY)) === 0,
+    "pagination returns the viewport to the top of the new results",
   );
   await page.getByRole("button", { name: "上一页", exact: true }).click();
   await ready();
@@ -691,6 +737,10 @@ try {
       ),
     "category changes keep the language and submitted search while resetting pagination",
   );
+  check(
+    (await page.evaluate(() => window.scrollY)) === 0,
+    "changing a filter returns the viewport to the top of the results",
+  );
   await layout(1440, 900, "workshop-language-zh-1440");
   await layout(1000, 740, "workshop-language-zh-1000");
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -809,6 +859,7 @@ try {
     name: "取消工坊订阅",
     exact: true,
   });
+  const readsBeforeUnsubscribe = launcherReads.length;
   await confirmation
     .getByRole("button", { name: "确认取消订阅", exact: true })
     .click();
@@ -819,6 +870,15 @@ try {
       writes[0][0] === "unsubscribe" &&
       writes[0][1] === "9001",
     "only confirmed unsubscribe updates the subscription rail",
+  );
+  // The unsubscribe confirmation promises the existing preset "会保留此项并提示缺失".
+  // That warning comes from the launcher state, not from Steam's, so the action has to
+  // re-read it: round 37 measured the promise being true only after the user pressed
+  // 刷新 somewhere else.
+  await until(async () => launcherReads.length > readsBeforeUnsubscribe);
+  check(
+    true,
+    "unsubscribing re-reads the launcher so the missing-mod warning appears",
   );
   check(
     await card("China Kaiserreich")

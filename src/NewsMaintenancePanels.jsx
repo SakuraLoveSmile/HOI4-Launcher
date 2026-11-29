@@ -7,6 +7,7 @@ import {
   FileDown,
   Newspaper,
   RefreshCw,
+  RotateCcw,
   ShieldCheck,
   Trash2,
 } from "lucide-react";
@@ -36,10 +37,7 @@ export function NewsPanel({ api, perform, busy }) {
       <div className="section-heading">
         <h2>
           <Newspaper size={17} />
-          <T id={"前线简报 "} />
-          <span className="news-source">
-            <T id={"HOI4 官方公告"} />
-          </span>
+          <T id={"HOI4 官方公告"} />
         </h2>
         <button
           className="text-button"
@@ -79,9 +77,6 @@ export function NewsPanel({ api, perform, busy }) {
         <div className="news-empty">
           {message(feed?.errorDiagnostic ?? feed?.error, feed?.error) ||
             (feed ? t("暂时没有可显示的官方公告。") : t("正在读取官方公告…"))}
-          <span>
-            <T id={"新闻不可用时仍可正常管理并启动游戏。"} />
-          </span>
         </div>
       )}
       {feed?.source === "cache" && (
@@ -131,7 +126,42 @@ export function MaintenancePanel({
   const [plan, setPlan] = useState(null);
   const [selection, setSelection] = useState([]);
   const [backups, setBackups] = useState([]);
+  const [trash, setTrash] = useState([]);
   const running = state.launchStatus?.running;
+  // Round 36: deleting a local mod moved it into `ironclad-mod-trash` and said only
+  // "模组删除操作已完成" — no path, no listing, no way back, and the content stayed on
+  // disk. The trash is now visible here.
+  async function showTrash() {
+    await perform("mod-trash", async () => {
+      const result = await api.listModTrash();
+      setTrash(Array.isArray(result) ? result : []);
+      setMode("trash");
+      return result;
+    });
+  }
+  async function restoreTrashEntry(id) {
+    await perform(
+      "mod-trash-restore",
+      async () => {
+        const result = await api.restoreModTrash(id);
+        setTrash(await api.listModTrash());
+        if (result?.state) onState(result.state);
+        return result;
+      },
+      "模组已恢复到原位置",
+    );
+  }
+  async function deleteTrashEntry(id) {
+    await perform(
+      "mod-trash-delete",
+      async () => {
+        const result = await api.deleteModTrash(id);
+        setTrash(await api.listModTrash());
+        return result;
+      },
+      "回收站内容已彻底删除",
+    );
+  }
   async function showPlan() {
     await perform("cache-plan", async () => {
       const result = await api.getCachePlan();
@@ -177,6 +207,20 @@ export function MaintenancePanel({
       "备份已恢复，当前同名内容也已另存备份",
     );
   }
+  // Round 35: a backup could never be removed, so "清理缓存" only ever moved the
+  // payload inside the same folder and the store grew without bound. Only backups the
+  // service marks deletable get a button — it refuses any that hold the only copy.
+  async function remove(id) {
+    await perform(
+      "delete-cache-backup",
+      async () => {
+        const result = await api.deleteCacheBackup(id);
+        setBackups(await api.listCacheBackups());
+        return result;
+      },
+      "缓存备份已删除",
+    );
+  }
   return (
     <section className="panel settings-panel">
       <div className="section-heading">
@@ -201,6 +245,10 @@ export function MaintenancePanel({
           <Archive size={15} />
           <T id={"缓存备份"} />
         </button>
+        <button className="button subtle" disabled={busy} onClick={showTrash}>
+          <RotateCcw size={15} />
+          <T id={"已删除的本地模组"} />
+        </button>
         <button
           className="button subtle"
           disabled={busy}
@@ -219,11 +267,68 @@ export function MaintenancePanel({
       {mode && (
         <Dialog
           title={
-            mode === "clear" ? t("备份并清理游戏缓存") : t("缓存备份与恢复")
+            mode === "clear"
+              ? t("备份并清理游戏缓存")
+              : mode === "trash"
+                ? t("已删除的本地模组")
+                : t("缓存备份与恢复")
           }
           onClose={() => !busy && setMode(null)}
         >
-          {mode === "clear" ? (
+          {mode === "trash" ? (
+            <>
+              <p className="modal-description">
+                <T
+                  id={"删除本地模组时会把文件移到这里，可以恢复或彻底删除。"}
+                />
+              </p>
+              <div className="backup-list">
+                {trash.map((item) => (
+                  <div className="backup-item" key={item.id}>
+                    <div>
+                      <strong>
+                        {item.modName || item.modId || item.id.slice(0, 8)}
+                      </strong>
+                      <p>
+                        {item.locations.length
+                          ? item.locations.join("、")
+                          : t("回收项信息无效")}
+                      </p>
+                      <small>
+                        {Number.isFinite(Date.parse(item.createdAt))
+                          ? new Date(item.createdAt).toLocaleString(locale)
+                          : t("日期未知")}
+                      </small>
+                    </div>
+                    <button
+                      className="button subtle"
+                      disabled={busy || running || !item.restorable}
+                      onClick={() => restoreTrashEntry(item.id)}
+                      title={
+                        item.restorable
+                          ? undefined
+                          : t("原位置已有同名文件，请先移走它再恢复。")
+                      }
+                    >
+                      <T id={"恢复此模组"} />
+                    </button>
+                    <button
+                      className="button subtle"
+                      disabled={busy || running}
+                      onClick={() => deleteTrashEntry(item.id)}
+                    >
+                      <T id={"彻底删除"} />
+                    </button>
+                  </div>
+                ))}
+              </div>
+              {!trash.length && (
+                <p className="inline-note">
+                  <T id={"回收站暂无内容。"} />
+                </p>
+              )}
+            </>
+          ) : mode === "clear" ? (
             <>
               <p className="modal-description">
                 <T
@@ -324,6 +429,11 @@ export function MaintenancePanel({
                           "recovery-required": t("需要手动检查备份目录"),
                         }[backup.status] || t("状态未知，请检查备份目录")}
                       </small>
+                      {backup.deleteBlockedReason && (
+                        <small className="backup-keep-reason">
+                          {message(backup.deleteBlockedReason)}
+                        </small>
+                      )}
                     </div>
                     <button
                       className="button subtle"
@@ -333,6 +443,18 @@ export function MaintenancePanel({
                       onClick={() => restore(backup.id)}
                     >
                       <T id={"恢复此备份"} />
+                    </button>
+                    <button
+                      className="button subtle"
+                      disabled={busy || running || !backup.deletable}
+                      onClick={() => remove(backup.id)}
+                      title={
+                        backup.deleteBlockedReason
+                          ? message(backup.deleteBlockedReason)
+                          : undefined
+                      }
+                    >
+                      <T id={"删除此备份"} />
                     </button>
                   </div>
                 ))}

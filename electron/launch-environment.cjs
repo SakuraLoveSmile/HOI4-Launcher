@@ -496,16 +496,14 @@ async function tree(root, signal, budget = null) {
   return entries;
 }
 
-async function fileDigest(filename, expected, chain, signal, buffer) {
+async function fileDigest(filename, expected, parent, signal, buffer) {
   abort(signal);
-  await checkChain(chain, signal);
-  const fileChain = await pathChain(path.dirname(filename), signal);
-  if (
-    chain.some(
-      (entry, i) =>
-        !fileChain[i] || !sameIdentity(entry.stat, fileChain[i].stat),
-    )
-  )
+  // The directory chain is verified once per fingerprint (pathChain before and
+  // checkChain after) and every directory inside the tree is checked by tree().
+  // Re-walking the whole ancestor chain from the drive root for each file made
+  // a 1,000-file mod cost ~30,000 extra stats; one parent identity check keeps
+  // the same guarantee without that cost.
+  if (!sameIdentity(parent, await safeStat(path.dirname(filename), signal)))
     throw problem("模组路径在校验期间发生变化，请稍后重试。");
   const handle = await fs.open(
     filename,
@@ -532,7 +530,6 @@ async function fileDigest(filename, expected, chain, signal, buffer) {
       !unchanged(expected, await safeStat(filename, signal))
     )
       throw problem("模组文件在校验期间发生变化，请稍后重试。");
-    await checkChain(fileChain, signal);
     return hash.digest("hex");
   } finally {
     await handle.close();
@@ -550,10 +547,15 @@ async function fingerprintMod(mod, signal, budget, buffer) {
     throw problem("模组内容缺失或没有可读取的本地路径。");
   const target = path.resolve(mod.contentPath);
   const parents = await pathChain(path.dirname(target), signal);
+  const parent = parents.at(-1).stat;
   const stat = await safeStat(target, signal);
   if (stat.isFile()) {
     reserve(stat, { entries: 0, bytes: 0 }, budget);
-    return fileDigest(target, stat, parents, signal, buffer);
+    const digest = await fileDigest(target, stat, parent, signal, buffer);
+    // The file-level check above covers its own directory; re-verify the whole
+    // ancestor chain once, exactly as the tree case does below.
+    await checkChain(parents, signal);
+    return digest;
   }
   const before = await tree(target, signal, budget);
   const hash = createHash("sha256").update("IRONCLAD-mod-tree-v1\0");
@@ -565,7 +567,8 @@ async function fingerprintMod(mod, signal, budget, buffer) {
       const digest = await fileDigest(
         path.join(target, ...name.split("/")),
         entry.stat,
-        parents,
+        // The nearest scanned directory; the tree scan already verified it.
+        before.get(name.split("/").slice(0, -1).join("/")).stat,
         signal,
         buffer,
       );

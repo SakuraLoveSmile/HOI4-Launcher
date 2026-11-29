@@ -139,6 +139,32 @@
 .playset-list-summary button:disabled {
   color: var(--muted);
 }
+/* An inline confirmation instead of a browser confirm(): clearing every enabled
+   mod in one click is easy to hit by accident, and the count belongs where the
+   button that caused it sits. */
+.playset-confirm {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  margin: 0 14px 10px;
+  padding: 9px 11px;
+  border: 1px solid var(--gold-line);
+  border-radius: 6px;
+  background: var(--gold-soft);
+  font-size: 11px;
+  color: var(--text);
+}
+.playset-confirm > div {
+  display: flex;
+  gap: 6px;
+}
+.playset-confirm .button {
+  min-height: 26px;
+  padding: 3px 10px;
+  font-size: 11px;
+}
 .playset-columns .full-list {
   padding: 8px;
   height: clamp(310px, 49vh, 650px);
@@ -153,6 +179,11 @@
   border: 1px solid var(--line);
   background: var(--panel-inset);
   border-radius: 6px;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 82px;
+}
+.list-sentinel {
+  height: 1px;
 }
 .playset-columns .mod-row:hover {
   border-color: var(--line-strong);
@@ -206,11 +237,18 @@
 .playset-order {
   flex-shrink: 0;
   display: grid;
-  grid-template-columns: 10px 16px;
+  /* Wide enough for the 15px arrow pair plus gap; 26px clipped the buttons. */
+  grid-template-columns: 12px 16px;
+  column-gap: 2px;
+  width: 34px;
   align-items: center;
   color: var(--muted);
   font-size: 10px;
-  text-align: center;
+  text-align: left;
+}
+.playset-order > svg {
+  width: 12px;
+  height: 12px;
 }
 .playset-order > div {
   grid-column: 1 / -1;
@@ -221,7 +259,7 @@
 .playset-order button {
   display: grid;
   place-items: center;
-  min-width: 15px;
+  width: 15px;
   min-height: 19px;
   border-radius: 3px;
 }

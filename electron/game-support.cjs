@@ -16,6 +16,24 @@ const cleanString = (value, max = 4096) =>
   typeof value === "string" && value.length <= max && !/[\0-\x1f]/.test(value);
 const own = (value, key) => Object.prototype.hasOwnProperty.call(value, key);
 
+// DLC folders are independent small reads; overlap them in bounded batches.
+async function mapLimit(items, limit, worker) {
+  const results = new Array(items.length);
+  let next = 0;
+  const runners = Array.from(
+    { length: Math.min(limit, items.length) },
+    async () => {
+      while (true) {
+        const index = next++;
+        if (index >= items.length) return;
+        results[index] = await worker(items[index], index);
+      }
+    },
+  );
+  await Promise.all(runners);
+  return results;
+}
+
 // These defaults match the installed HOI4 layout, and remain usable before discovery.
 const FALLBACK_LAYOUT = [
   {
@@ -665,26 +683,38 @@ async function readDlc(gameDirectory, userData) {
   const items = [];
   if (!gameDirectory) return { items, disabledIds, warnings };
   const descriptors = [];
-  async function scan(directory, depth) {
-    let entries;
-    try {
-      entries = await fs.readdir(directory, { withFileTypes: true });
-    } catch (error) {
-      if (!["ENOENT", "ENOTDIR"].includes(error.code))
-        warnings.push("无法读取 DLC 目录：" + directory);
-      return;
-    }
-    for (const entry of entries) {
-      const target = path.join(directory, entry.name);
-      if (entry.isFile() && entry.name.toLowerCase().endsWith(".dlc"))
-        descriptors.push(target);
-      if (depth > 0 && entry.isDirectory()) await scan(target, depth - 1);
+  let pending = [
+    { directory: gameDirectory, depth: 0 },
+    { directory: path.join(gameDirectory, "dlc"), depth: 4 },
+  ];
+  while (pending.length) {
+    const levels = await mapLimit(pending, 16, async ({ directory, depth }) => {
+      try {
+        return {
+          directory,
+          depth,
+          entries: await fs.readdir(directory, { withFileTypes: true }),
+        };
+      } catch (error) {
+        if (!["ENOENT", "ENOTDIR"].includes(error.code))
+          warnings.push("无法读取 DLC 目录：" + directory);
+        return null;
+      }
+    });
+    pending = [];
+    for (const level of levels) {
+      if (!level) continue;
+      for (const entry of level.entries) {
+        const target = path.join(level.directory, entry.name);
+        if (entry.isFile() && entry.name.toLowerCase().endsWith(".dlc"))
+          descriptors.push(target);
+        if (level.depth > 0 && entry.isDirectory())
+          pending.push({ directory: target, depth: level.depth - 1 });
+      }
     }
   }
-  await scan(gameDirectory, 0);
-  await scan(path.join(gameDirectory, "dlc"), 4);
   const disabled = new Set(disabledIds.map((id) => forward(id).toLowerCase()));
-  for (const filename of descriptors.sort()) {
+  const parsed = await mapLimit(descriptors.sort(), 12, async (filename) => {
     try {
       const document = parsePds(await readOptional(filename));
       const get = (name) => scalarAt(document, [name]);
@@ -703,23 +733,29 @@ async function readDlc(gameDirectory, userData) {
         else throw error;
       }
       const steamId = String(get("steam_id") || "");
-      items.push({
-        id,
-        name:
-          typeof get("name") === "string"
-            ? get("name")
-            : path.basename(filename, ".dlc"),
-        path: filename,
-        installed,
-        enabled: installed && !disabled.has(id.toLowerCase()),
-        steamId: /^\d+$/.test(steamId) ? steamId : null,
-        popsId: cleanString(get("pops_id"), 300) ? get("pops_id") : null,
-        category:
-          typeof get("category") === "string" ? get("category") : "content",
-      });
+      return {
+        item: {
+          id,
+          name:
+            typeof get("name") === "string"
+              ? get("name")
+              : path.basename(filename, ".dlc"),
+          path: filename,
+          installed,
+          enabled: installed && !disabled.has(id.toLowerCase()),
+          steamId: /^\d+$/.test(steamId) ? steamId : null,
+          popsId: cleanString(get("pops_id"), 300) ? get("pops_id") : null,
+          category:
+            typeof get("category") === "string" ? get("category") : "content",
+        },
+      };
     } catch {
-      warnings.push("无法读取 DLC 描述文件：" + path.basename(filename));
+      return { warning: "无法读取 DLC 描述文件：" + path.basename(filename) };
     }
+  });
+  for (const result of parsed) {
+    if (result.warning) warnings.push(result.warning);
+    else items.push(result.item);
   }
   items.sort((a, b) => a.name.localeCompare(b.name, "zh-CN"));
   return { items, disabledIds, warnings };
