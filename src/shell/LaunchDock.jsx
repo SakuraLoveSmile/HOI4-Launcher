@@ -122,8 +122,11 @@ export default function LaunchDock({ app }) {
   const mode = settings.launchMode === "debug" ? "debug" : "normal";
   const modeLabel = mode === "debug" ? t("调试") : t("标准");
 
+  // shell.md 3: the dock calls `api.launchGame()` with no arguments; the launch mode
+  // is the saved `launchMode` setting (the mode menu writes it), and the main process
+  // rejects unknown request keys, so a `{ mode }` argument used to block every launch.
   function startGame(extra) {
-    return launch({ mode, ...extra });
+    return launch(extra);
   }
 
   const fixTarget = () => {
@@ -364,9 +367,9 @@ export default function LaunchDock({ app }) {
           <button
             type="button"
             className="dock__link"
-            onClick={() => {
-              persist({ launchMode: "debug" });
-              launch({ mode: "debug" });
+            onClick={async () => {
+              await persist({ launchMode: "debug" });
+              launch();
             }}
           >
             {t("以调试模式重试")}
