@@ -5,7 +5,7 @@ const path = require("node:path");
 const os = require("node:os");
 const assert = require("node:assert/strict");
 const { createHash } = require("node:crypto");
-const { createPdxFixture } = require("./pdx-fixture.cjs");
+const { createZipFixture } = require("./zip-fixture.cjs");
 const { createPdxInstallService } = require("../electron/pdx-install.cjs");
 
 async function check() {
@@ -20,7 +20,7 @@ async function check() {
     await fs.mkdir(userDataPath);
     const storageDirectory = path.join(source, "control");
     const service = createPdxInstallService({ storageDirectory });
-    const { bytes } = createPdxFixture();
+    const { bytes } = createZipFixture();
     const archivePath = path.join(source, "mod.zip");
     await fs.writeFile(archivePath, bytes, { flag: "wx" });
     const original = await service.install({

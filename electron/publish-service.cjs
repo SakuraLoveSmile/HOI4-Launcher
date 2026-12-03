@@ -25,45 +25,40 @@ const remoteId = (value) =>
 const ignored = (name) =>
   [".git", ".svn", ".hg", ".DS_Store", "Thumbs.db"].includes(name) ||
   /\.ironclad-(?:backup|tmp|restore|edit\.lock)/.test(name);
-function fields(input, provider = "steam") {
+function fields(input) {
+  if (typeof input !== "object" || input === null || Array.isArray(input))
+    throw new Error("发布内容格式无效。");
   if (
-    !input ||
-    typeof input !== "object" ||
-    Array.isArray(input) ||
     Object.keys(input).some(
       (key) =>
         ![
           "modId",
-          "title",
-          "description",
           "tags",
           "visibility",
           "changeNote",
           "existingItemId",
           "thumbnail",
-          ...(provider === "pdx"
-            ? ["shortDescription", "recommendedVersion"]
-            : []),
+          "title",
+          "description",
         ].includes(key),
     )
   )
     throw new Error("发布内容格式无效。");
   const result = {};
   for (const [key, max] of [
-    ["title", provider === "pdx" ? 60 : 128],
-    ["description", provider === "pdx" ? 1000000 : 8000],
-    ["changeNote", provider === "pdx" ? 5000 : 8000],
+    ["title", 128],
+    ["description", 8000],
+    ["changeNote", 8000],
   ]) {
     const value = input[key] ?? "";
     if (
       typeof value !== "string" ||
-      (provider === "pdx" ? value.trim().length : Buffer.byteLength(value)) >
-        max ||
+      Buffer.byteLength(value) > max ||
       /[\0-\x08\x0b\x0c\x0e-\x1f]/.test(value) ||
       (key === "title" && !value.trim())
     )
       throw new Error(
-        `${key === "title" ? (provider === "pdx" ? "标题（3–60字符）" : "标题（最多128字节）") : "发布说明"}格式无效。`,
+        `${key === "title" ? "标题（最多128字节）" : "发布说明"}格式无效。`,
       );
     result[key] = value.trim();
   }
@@ -74,14 +69,12 @@ function fields(input, provider = "steam") {
       (tag) =>
         typeof tag !== "string" ||
         !tag.trim() ||
-        (provider === "pdx"
-          ? tag.length > 256
-          : Buffer.byteLength(tag) > 255) ||
+        Buffer.byteLength(tag) > 255 ||
         /[\0-\x1f]/.test(tag),
     )
   )
     throw new Error("发布标签无效。");
-  if (provider === "steam" && ![0, 1, 2, 3].includes(input.visibility))
+  if (![0, 1, 2, 3].includes(input.visibility))
     throw new Error("请选择有效的发布可见性。");
   if (
     input.existingItemId !== null &&
@@ -91,35 +84,10 @@ function fields(input, provider = "steam") {
     throw new Error("发布目标编号无效。");
   if (typeof input.modId !== "string" || input.modId.length > 4096)
     throw new Error("模组标识无效。");
-  if (provider === "pdx") {
-    if (result.title.length < 3)
-      throw new Error("Paradox 模组标题须为3至60个字符。");
-    if (sanitizeHtml(result.description, { allowedTags: [] }).length < 10)
-      throw new Error("Paradox 模组描述至少需要10个字符。");
-    if (input.tags.length > 10)
-      throw new Error("Paradox 发布最多支持10个标签。");
-    if (
-      typeof input.shortDescription !== "string" ||
-      input.shortDescription.length > 10000 ||
-      sanitizeHtml(input.shortDescription.trim(), { allowedTags: [] }).length <
-        10 ||
-      sanitizeHtml(input.shortDescription.trim(), { allowedTags: [] }).length >
-        200 ||
-      /[\0-\x08\x0b\x0c\x0e-\x1f]/.test(input.shortDescription)
-    )
-      throw new Error("Paradox 模组简介清除格式后须为10至200个字符。");
-    if (
-      typeof input.recommendedVersion !== "string" ||
-      !/^[A-Za-z0-9.*_+-]{1,12}$/.test(input.recommendedVersion)
-    )
-      throw new Error("推荐游戏版本须为1至12个字符。");
-    result.shortDescription = input.shortDescription.trim();
-    result.recommendedVersion = input.recommendedVersion;
-  }
   return {
     ...result,
     tags: [...new Set(input.tags.map((tag) => tag.trim()))],
-    visibility: provider === "pdx" ? "provider-default" : input.visibility,
+    visibility: input.visibility,
     existingItemId: input.existingItemId || null,
   };
 }
@@ -187,10 +155,7 @@ function createPublishService({
   resolveMod,
   isGameRunning,
   steam,
-  provider = "steam",
 }) {
-  if (!["steam", "pdx"].includes(provider))
-    throw new Error("不支持的发布平台。");
   if (!path.isAbsolute(storageDirectory || ""))
     throw new Error("发布存储目录须为绝对路径。");
   const staging = path.join(storageDirectory, "staging"),
@@ -199,7 +164,6 @@ function createPublishService({
     job = null,
     history = null,
     reservations = 0,
-    refreshing = false,
     historyDirty = false,
     queue = Promise.resolve();
   const serial = (fn) => {
@@ -267,7 +231,6 @@ function createPublishService({
   }
   async function assertIdle() {
     await load();
-    if (refreshing) throw new Error("正在核对发布状态，请等待查询结束。");
     if (job && ACTIVE.has(job.status))
       throw new Error("正在发布模组，请等待上传结束。");
     if (await isGameRunning())
@@ -288,7 +251,6 @@ function createPublishService({
           })),
           omitted: plan.omitted,
           thumbnail: plan.thumbnail || null,
-          provider,
           actor: plan.actor?.displayName || plan.actor?.accountId || null,
           createdAt: plan.createdAt,
         }
@@ -408,7 +370,6 @@ function createPublishService({
         job.error =
           (job.error ? job.error + " " : "") +
           "无法保存发布记录，请记下目标编号，并在来源页确认结果后再操作。";
-        if (provider === "pdx") throw new Error(job.error);
       }
     return clone(job);
   }
@@ -425,9 +386,7 @@ function createPublishService({
         return {
           metadata,
           existingItemId:
-            binding?.itemId ||
-            (provider === "steam" ? metadata.remoteFileId : null) ||
-            null,
+            binding?.itemId || metadata.remoteFileId || null,
           lastJob:
             job &&
             history.lastJob?.descriptorPath?.toLowerCase() ===
@@ -439,20 +398,7 @@ function createPublishService({
     prepare: (input) =>
       mutation(async () => {
         await assertIdle();
-        const selected = fields(input, provider);
-        if (provider === "pdx" && !selected.existingItemId && !input.thumbnail)
-          throw new Error(
-            "Paradox 新建模组需要缩略图，请填写模组目录内的图片路径。",
-          );
-        if (
-          provider === "pdx" &&
-          job?.commitSent &&
-          !job.itemId &&
-          ["pending", "interrupted"].includes(job.status)
-        )
-          throw new Error(
-            "上次发布结果尚未确认，请先检查发布状态，避免重复创建项目。",
-          );
+        const selected = fields(input);
         const metadata = await resolveMod(input.modId);
         let actor;
         if (selected.existingItemId)
@@ -463,17 +409,8 @@ function createPublishService({
         else {
           actor = await steam.call("getState");
           if (!actor.connected)
-            throw new Error(
-              provider === "pdx"
-                ? "请先在设置页登录 Paradox 账号，再准备发布。"
-                : "请先连接 Steam，再准备发布。",
-            );
+            throw new Error("请先连接 Steam，再准备发布。");
         }
-        if (
-          provider === "pdx" &&
-          (typeof actor?.accountId !== "string" || !actor.accountId)
-        )
-          throw new Error("无法确认 Paradox 发布账号，请重新登录。");
         const source = metadata.contentPath;
         const tree = await inspectTree(source);
         if (
@@ -499,14 +436,10 @@ function createPublishService({
           );
           if (
             !item ||
-            item.size > (provider === "pdx" ? 1000000 : 1024 ** 2) ||
+            item.size > 1024 ** 2 ||
             !/[.](png|jpe?g)$/i.test(thumbnail)
           )
-            throw new Error(
-              provider === "pdx"
-                ? "Paradox 预览图须为模组目录内不超过1,000,000字节的PNG/JPEG文件。"
-                : "预览图须为模组目录内不超过1MiB的PNG/JPEG文件。",
-            );
+            throw new Error("预览图须为模组目录内不超过1MiB的PNG/JPEG文件。");
           thumbnail = item.relative;
         }
         await drop();
@@ -599,62 +532,6 @@ function createPublishService({
               await to?.close();
             }
           }
-          if (provider === "pdx") {
-            const entry = plan.entries.find(
-              (item) => item.relative.toLowerCase() === "descriptor.mod",
-            );
-            const target = path.join(plan.contentPath, entry.relative);
-            if (entry.size > 1024 ** 2)
-              throw new Error("descriptor.mod 超过1MiB，无法准备发布。");
-            const descriptor = await fs.open(target, "r+");
-            try {
-              const info = await descriptor.stat(),
-                link = await fs.lstat(target);
-              if (
-                info.ino !== entry.targetIno ||
-                info.dev !== entry.targetDev ||
-                info.nlink !== 1 ||
-                link.isSymbolicLink() ||
-                info.size !== entry.size ||
-                (await fs.realpath(target)).toLowerCase() !==
-                  path
-                    .join(plan.realDirectory, "content", entry.relative)
-                    .toLowerCase()
-              )
-                throw new Error("发布快照在准备期间发生变化。");
-              let text = (await descriptor.readFile("utf8")).replace(
-                /^\uFEFF/,
-                "",
-              );
-              const matches = parseDescriptor(text).filter(
-                (item) => item.key === "supported_version",
-              );
-              for (const item of matches.reverse())
-                text = text.slice(0, item.start) + text.slice(item.end);
-              text += `\nsupported_version="${selected.recommendedVersion}"\n`;
-              const bytes = Buffer.from(text);
-              let offset = 0;
-              while (offset < bytes.length) {
-                const result = await descriptor.write(
-                  bytes,
-                  offset,
-                  bytes.length - offset,
-                  offset,
-                );
-                if (!result.bytesWritten) throw new Error("无法更新发布快照。");
-                offset += result.bytesWritten;
-              }
-              await descriptor.truncate(bytes.length);
-              entry.size = bytes.length;
-              entry.hash = hash(bytes);
-            } finally {
-              await descriptor.close();
-            }
-            plan.totalBytes = plan.entries.reduce(
-              (sum, item) => sum + item.size,
-              0,
-            );
-          }
           return review();
         } catch (error) {
           await drop();
@@ -745,12 +622,6 @@ function createPublishService({
             previewPath: plan.thumbnail
               ? path.join(plan.contentPath, plan.thumbnail)
               : undefined,
-            ...(provider === "pdx"
-              ? {
-                  actorId: plan.actor.accountId,
-                  files: plan.entries.map((entry) => ({ ...entry })),
-                }
-              : {}),
           });
           await record(started);
           return clone(job);
@@ -773,34 +644,8 @@ function createPublishService({
     getStatus: () =>
       serial(async () => {
         await load();
-        if (provider === "pdx" && job && ACTIVE.has(job.status)) {
-          const current = await steam.call("getPublishStatus");
-          if (current?.id === job.id) return record(current);
-        }
         return job ? clone(job) : null;
       }),
-    refreshStatus: async () => {
-      if (refreshing) throw new Error("正在核对发布状态，请等待查询结束。");
-      refreshing = true;
-      reservations++;
-      try {
-        const stored = await serial(async () => {
-          await load();
-          if (provider !== "pdx" || !job)
-            throw new Error("没有可核对的 Paradox 发布记录。");
-          if (ACTIVE.has(job.status))
-            throw new Error("正在发布模组，请等待上传结束。");
-          return clone(job);
-        });
-        // Provider status callbacks must be able to enter recordStatus's queue
-        // while this read-only recovery is running.
-        const next = await steam.call("refreshPublish", stored);
-        return await serial(() => record(next));
-      } finally {
-        refreshing = false;
-        reservations--;
-      }
-    },
     isPublishing: () =>
       reservations > 0 || Boolean(job && ACTIVE.has(job.status)),
   };

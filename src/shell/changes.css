@@ -1,0 +1,110 @@
+/* "Since the last launch" popover (mods-safety 3.2): 340 wide, bottom-left. */
+.changes {
+  position: fixed;
+  left: 236px;
+  bottom: 12px;
+  z-index: 40;
+  display: flex;
+  width: 340px;
+  max-height: 60vh;
+  flex-direction: column;
+  border: 1px solid var(--card-line);
+  border-radius: 10px;
+  background: var(--panel);
+  box-shadow: 0 18px 42px rgb(0 0 0 / 45%);
+}
+
+.changes__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 14px 12px 10px 16px;
+}
+
+.changes__head h2 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.changes__sub {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.changes__list {
+  overflow: auto;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--divider);
+}
+
+.changes__item {
+  display: flex;
+  gap: 10px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--divider);
+}
+
+.changes__glyph {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 auto;
+  margin-top: 2px;
+}
+
+.changes__glyph--ok {
+  color: var(--green);
+}
+
+.changes__glyph--bad {
+  color: var(--danger);
+}
+
+.changes__glyph--warn {
+  color: var(--warning);
+}
+
+.changes__glyph--muted {
+  color: var(--muted);
+}
+
+.changes__glyph--secondary {
+  color: var(--text-secondary);
+}
+
+.changes__title {
+  margin: 0;
+  font-size: 13px;
+}
+
+.changes__detail {
+  margin: 2px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.changes__foot {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  justify-content: space-between;
+  padding: 12px 16px;
+  border-top: 1px solid var(--divider);
+}
+
+.changes__note {
+  margin: 0;
+  min-width: 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+/* The button never shrinks: a two-line "还原播放集" reads as a layout bug. */
+.changes__foot .ui-btn {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}

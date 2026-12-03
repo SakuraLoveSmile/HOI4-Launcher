@@ -160,11 +160,6 @@ try {
     getState: () => launcher.getState(),
     getLaunchStatus: () => launcher.getLaunchStatus(),
     getNews: async () => ({ items: [], source: "fixture" }),
-    getPdxStorageState: async () => {
-      // Actual storage status resolves the user directory through a state scan.
-      await launcher.getState();
-      return { storage: {}, busy: false, job: null };
-    },
     getModThumbnail: async (id) => {
       reads.push(id);
       if (id === "local:browser-error.mod")
@@ -250,8 +245,8 @@ try {
   );
   await page.reload();
   await page.getByRole("button", { name: /^模组管理/ }).click();
-  const library = page.getByRole("region", { name: "已识别模组", exact: true });
-  const members = page.getByRole("region", {
+  const library = page.getByRole("region", { name: "模组库", exact: true });
+  const members = page.getByRole("list", {
     name: "当前播放集模组",
     exact: true,
   });

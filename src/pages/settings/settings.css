@@ -1,0 +1,216 @@
+/* 设置 (docs/ui-refactor/pages/settings.md) */
+.settings-page {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-width: 1080px;
+}
+
+.settings-layout {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 24px;
+}
+
+.settings-nav {
+  display: flex;
+  flex: 1 1 190px;
+  max-width: 210px;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.settings-nav__item {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 9px 12px;
+  border-radius: 6px;
+  color: var(--text-secondary);
+  text-align: left;
+}
+
+.settings-nav__item svg {
+  flex: 0 0 auto;
+  width: 18px;
+  height: 18px;
+  margin-top: 2px;
+  stroke-width: 1.7;
+  color: var(--muted);
+}
+
+.settings-nav__item:hover {
+  background: var(--panel);
+}
+
+.settings-nav__item[aria-current="true"] {
+  background: var(--nav-active);
+  color: var(--text);
+}
+
+.settings-nav__item[aria-current="true"] svg {
+  color: var(--gold);
+}
+
+.settings-nav__text {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.settings-nav__name {
+  font-size: 14px;
+}
+
+.settings-nav__hint {
+  color: var(--faint);
+  font-size: 12px;
+}
+
+.settings-content {
+  display: flex;
+  flex: 999 1 560px;
+  min-width: 0;
+  max-width: 820px;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.settings-card {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--card-line);
+  border-radius: 10px;
+  background: var(--panel);
+}
+
+.settings-card__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--divider);
+}
+
+.settings-card__head h2 {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.settings-card__note {
+  padding: 0 20px 12px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.settings-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 14px 20px;
+  border-top: 1px solid var(--row-line);
+}
+
+.settings-card__head + .settings-row {
+  border-top: 0;
+}
+
+.settings-row__label {
+  display: flex;
+  flex: 1 1 320px;
+  min-width: 0;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.settings-row__name {
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.settings-row__hint {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.settings-row__control {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.settings-row__control select {
+  min-width: 180px;
+}
+
+.settings-path {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.settings-path code {
+  flex: 1 1 320px;
+  min-width: 0;
+  overflow: hidden;
+  padding: 0 12px;
+  height: 36px;
+  display: flex;
+  align-items: center;
+  border: 1px solid var(--divider);
+  border-radius: 6px;
+  background: var(--panel-inset);
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.settings-form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 12px 16px;
+  padding: 0 20px 16px;
+}
+
+.settings-field {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.settings-field label,
+.settings-field__label {
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+.settings-footer {
+  padding-top: 8px;
+  color: var(--faint);
+  font-size: 12px;
+}
+
+.settings-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 0 20px 16px;
+}
+
+.settings-stack .panel {
+  border: 0;
+  background: transparent;
+  padding: 0;
+}

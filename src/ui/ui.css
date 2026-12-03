@@ -1,0 +1,833 @@
+/* Shared components (docs/ui-refactor/components.md). Colours, radii, shadows and
+   layers come from tokens.css; nothing here writes a raw colour value. */
+/* 1. Buttons ------------------------------------------------------------- */
+.ui-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text);
+  font-size: 13px;
+  transition:
+    background 120ms ease-out,
+    border-color 120ms ease-out,
+    color 120ms ease-out;
+}
+
+.ui-btn:hover:not(:disabled) {
+  border-color: var(--line-strong);
+  background: var(--panel-raised);
+}
+
+.ui-btn svg {
+  width: 14px;
+  height: 14px;
+}
+
+.ui-btn--gold-outline {
+  height: 40px;
+  padding: 0 16px;
+  gap: 8px;
+  border-color: var(--gold);
+  color: var(--gold);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.ui-btn--gold-outline:hover:not(:disabled) {
+  background: var(--gold-soft);
+  border-color: var(--gold-hover);
+  color: var(--gold-hover);
+}
+
+.ui-btn--gold {
+  height: 40px;
+  padding: 0 18px;
+  border: 0;
+  background: var(--gold);
+  color: var(--gold-ink);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.ui-btn--gold:hover:not(:disabled) {
+  background: var(--gold-hover);
+  border-color: transparent;
+}
+
+.ui-btn--link {
+  height: auto;
+  padding: 0;
+  border: 0;
+  gap: 4px;
+  color: var(--gold);
+  font-size: 13px;
+}
+
+.ui-btn--link:hover:not(:disabled) {
+  background: transparent;
+  color: var(--gold-hover);
+}
+
+.ui-btn--icon {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  color: var(--muted);
+}
+
+.ui-btn--icon:hover:not(:disabled) {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.ui-btn--icon-sm {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  color: var(--text-disabled);
+}
+
+.ui-btn--icon-sm:hover:not(:disabled) {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.ui-btn--sm {
+  height: 28px;
+  padding: 0 10px;
+  border-color: var(--line-strong);
+  background: var(--nav-active);
+  font-size: 12px;
+}
+
+.ui-btn--sm:hover:not(:disabled) {
+  background: var(--hover);
+}
+
+.ui-btn__busy {
+  animation: ui-spin 1.2s linear infinite;
+}
+
+@keyframes ui-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* 2. Pills and tags ------------------------------------------------------ */
+.ui-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.ui-pill svg {
+  width: 12px;
+  height: 12px;
+}
+
+.ui-pill--ok {
+  border-color: var(--ok-line);
+  background: var(--ok-tint);
+  color: var(--green);
+}
+
+.ui-pill--warn {
+  border-color: var(--warn-line);
+  background: var(--warn-tint);
+  color: var(--warning);
+}
+
+.ui-pill--bad {
+  border-color: var(--danger-line);
+  background: var(--bad-tint);
+  color: var(--danger);
+}
+
+.ui-pill--dim {
+  border-color: var(--line);
+  color: var(--muted);
+}
+
+.ui-tag {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 4px;
+  padding: 0 6px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  font-size: 12px;
+  line-height: 18px;
+  white-space: nowrap;
+}
+
+.ui-tag svg {
+  width: 12px;
+  height: 12px;
+}
+
+.ui-tag--ok {
+  border-color: var(--ok-line);
+  background: var(--ok-tint);
+  color: var(--green);
+}
+
+.ui-tag--warn {
+  border-color: var(--warn-line);
+  background: var(--warn-tint);
+  color: var(--warning);
+}
+
+.ui-tag--bad {
+  border-color: var(--danger-line);
+  background: var(--bad-tint);
+  color: var(--danger);
+}
+
+.ui-tag--neutral {
+  border-color: var(--line-strong);
+  color: var(--text-secondary);
+}
+
+/* 3. Inputs -------------------------------------------------------------- */
+.ui-field,
+.ui-select,
+.ui-textarea {
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--field);
+  color: var(--text);
+  font-size: 13px;
+}
+
+.ui-field::placeholder {
+  color: var(--faint);
+}
+
+.ui-select {
+  padding: 0 8px;
+  cursor: pointer;
+}
+
+.ui-textarea {
+  height: auto;
+  min-height: 72px;
+  padding: 8px 10px;
+  resize: vertical;
+}
+
+.ui-search {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.ui-search svg {
+  position: absolute;
+  left: 10px;
+  width: 14px;
+  height: 14px;
+  color: var(--faint);
+  pointer-events: none;
+}
+
+.ui-search .ui-field {
+  width: 100%;
+  padding-left: 34px;
+  padding-right: 34px;
+}
+
+.ui-search__clear {
+  position: absolute;
+  right: 4px;
+}
+
+.ui-segmented {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+
+.ui-segmented__item {
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 4px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.ui-segmented__item[aria-pressed="true"] {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.ui-switch {
+  position: relative;
+  width: 36px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: var(--line);
+  transition: background 120ms ease-out;
+}
+
+.ui-switch::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 999px;
+  background: var(--muted);
+  transition:
+    left 120ms ease-out,
+    background 120ms ease-out;
+}
+
+.ui-switch[aria-checked="true"] {
+  background: var(--gold);
+}
+
+.ui-switch[aria-checked="true"]::after {
+  left: 18px;
+  background: var(--gold-ink);
+}
+
+.ui-check {
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 1px solid var(--line-strong);
+  border-radius: 4px;
+  background: var(--field);
+}
+
+.ui-check[aria-checked="true"] {
+  border-color: var(--gold);
+  background: var(--gold);
+  color: var(--gold-ink);
+}
+
+/* 4. List rows ----------------------------------------------------------- */
+.ui-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 0 8px 0 10px;
+  border-bottom: 1px solid var(--row-line);
+  color: var(--text);
+}
+
+.ui-row:hover {
+  background: var(--panel-raised);
+}
+
+.ui-row--problem {
+  background: var(--panel-raised);
+}
+
+.ui-row__grip {
+  width: 14px;
+  color: var(--text-disabled);
+  cursor: grab;
+}
+
+.ui-row__index {
+  width: 20px;
+  color: var(--faint);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.ui-row__icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 4px;
+  background: var(--panel-raised);
+  color: var(--muted);
+}
+
+.ui-row__name {
+  min-width: 0;
+  overflow: hidden;
+  font-size: 14px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ui-row__name--off {
+  color: var(--faint);
+}
+
+.ui-row__meta {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.ui-row__spacer {
+  flex: 1;
+}
+
+/* 5. Cards, callouts ----------------------------------------------------- */
+.ui-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 20px;
+  border: 1px solid var(--card-line);
+  border-radius: 10px;
+  background: var(--panel);
+}
+
+.ui-card--roomy {
+  gap: 12px;
+  padding: 24px;
+}
+
+.ui-card__title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.ui-card__hint {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.ui-section-title {
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.ui-divider {
+  height: 1px;
+  margin: 4px 0;
+  border: 0;
+  background: var(--divider);
+}
+
+.ui-callout {
+  display: flex;
+  gap: 10px;
+  padding: 12px 16px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font-size: 13px;
+}
+
+.ui-callout svg {
+  flex: 0 0 auto;
+  width: 16px;
+  height: 16px;
+  margin-top: 2px;
+}
+
+.ui-callout--warn {
+  border-color: var(--warn-line);
+  background: var(--warn-tint);
+  color: var(--warning);
+}
+
+.ui-callout--bad {
+  border-color: var(--danger-line);
+  background: var(--bad-tint);
+  color: var(--danger);
+}
+
+.ui-callout--ok {
+  border-color: var(--ok-line);
+  background: var(--ok-tint);
+  color: var(--green);
+}
+
+.ui-callout__body {
+  flex: 1;
+  min-width: 0;
+  color: var(--text-secondary);
+}
+
+.ui-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 16px 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+/* 6. Menus and popovers -------------------------------------------------- */
+.ui-menu {
+  position: absolute;
+  z-index: var(--z-menu);
+  min-width: 208px;
+  padding: 4px;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  background: var(--panel-raised);
+  box-shadow: var(--shadow-menu);
+  animation: ui-menu-in 120ms ease-out;
+}
+
+@keyframes ui-menu-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
+.ui-menu__item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 34px;
+  padding: 0 10px;
+  border-radius: 4px;
+  color: var(--text);
+  font-size: 13px;
+  text-align: left;
+}
+
+.ui-menu__item:hover:not(:disabled),
+.ui-menu__item:focus-visible {
+  background: var(--hover);
+}
+
+.ui-menu__item--danger {
+  color: var(--danger);
+}
+
+.ui-menu__item--checked::after {
+  content: "";
+  flex: 1;
+}
+
+.ui-menu__divider {
+  height: 1px;
+  margin: 4px 0;
+  border: 0;
+  background: var(--line);
+}
+
+.ui-popover {
+  position: absolute;
+  z-index: var(--z-popover);
+  display: flex;
+  flex-direction: column;
+  width: 340px;
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  background: var(--panel-raised);
+  box-shadow: var(--shadow-popover);
+  animation: ui-menu-in 120ms ease-out;
+}
+
+.ui-popover__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 12px 8px 14px;
+}
+
+.ui-popover__title {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.ui-popover__subtitle {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.ui-popover__body {
+  overflow-y: auto;
+  max-height: 320px;
+  padding: 0 14px 8px;
+}
+
+.ui-popover__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 14px 12px;
+  border-top: 1px solid var(--divider);
+  color: var(--muted);
+  font-size: 12px;
+}
+
+/* 7. Drawers and dialogs ------------------------------------------------- */
+.ui-drawer {
+  position: fixed;
+  top: 36px;
+  right: 0;
+  bottom: 0;
+  z-index: var(--z-drawer);
+  display: flex;
+  flex-direction: column;
+  width: 440px;
+  max-width: 100%;
+  border-left: 1px solid var(--line);
+  background: var(--panel);
+  box-shadow: var(--shadow-drawer);
+  animation: ui-drawer-in 160ms ease-out;
+}
+
+.ui-drawer--modal {
+  z-index: var(--z-drawer-modal);
+}
+
+@keyframes ui-drawer-in {
+  from {
+    transform: translateX(16px);
+    opacity: 0;
+  }
+}
+
+.ui-drawer__scrim {
+  position: fixed;
+  inset: 36px 0 0;
+  z-index: var(--z-scrim-drawer);
+  background: var(--scrim-light);
+}
+
+.ui-drawer__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--divider);
+}
+
+.ui-drawer__title {
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.ui-drawer__subtitle {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.ui-drawer__body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 16px 20px;
+}
+
+.ui-drawer__foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 12px 20px;
+  border-top: 1px solid var(--divider);
+}
+
+.ui-dialog__scrim {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-scrim);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: var(--scrim);
+}
+
+.ui-dialog {
+  display: flex;
+  flex-direction: column;
+  width: 560px;
+  max-width: calc(100% - 32px);
+  max-height: calc(100% - 32px);
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+  background: var(--panel);
+  box-shadow: var(--shadow-dialog);
+}
+
+.ui-dialog__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 20px 24px 12px;
+}
+
+.ui-dialog__title {
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.ui-dialog__body {
+  overflow-y: auto;
+  padding: 0 24px 16px;
+}
+
+.ui-dialog__foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 12px 24px 20px;
+}
+
+/* 8. Undo toasts --------------------------------------------------------- */
+.ui-undo {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  z-index: var(--z-undo);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 380px;
+  max-width: calc(100% - 40px);
+}
+
+.ui-undo--drawer-open {
+  right: 480px;
+}
+
+.ui-undo__item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 8px 8px 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: var(--panel-raised);
+  box-shadow: var(--shadow-menu);
+  animation: ui-undo-in 160ms ease-out;
+}
+
+@keyframes ui-undo-in {
+  from {
+    transform: translateY(8px);
+    opacity: 0;
+  }
+}
+
+.ui-undo__text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 9. Misc --------------------------------------------------------------- */
+.ui-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.ui-progress__label {
+  color: var(--muted);
+  font-size: 12px;
+  text-align: right;
+}
+
+.ui-progress__track {
+  height: 6px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--line);
+}
+
+.ui-progress__fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--gold);
+}
+
+.ui-kbd {
+  display: inline-flex;
+  min-width: 20px;
+  align-items: center;
+  justify-content: center;
+  padding: 0 5px;
+  border: 1px solid var(--line-strong);
+  border-bottom-width: 2px;
+  border-radius: 4px;
+  background: var(--panel-raised);
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 16px;
+}
+
+.ui-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: currentColor;
+}
+
+.ui-dot--lg {
+  width: 8px;
+  height: 8px;
+}
+
+/* Visually hidden but reachable: submits a form from the keyboard. */
+.ui-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+.ui-undo__notice {
+  position: fixed;
+  right: 12px;
+  bottom: 12px;
+  z-index: 60;
+  margin: 0 0 56px;
+  padding: 8px 12px;
+  border: 1px solid var(--warn-line);
+  border-radius: 8px;
+  background: var(--panel);
+  color: var(--text);
+  font-size: 12px;
+}

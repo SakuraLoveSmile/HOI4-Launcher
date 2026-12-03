@@ -103,11 +103,6 @@ try {
     renameGameInstance: (input) => launcher.renameGameInstance(input),
     removeGameInstance: (id) => launcher.removeGameInstance(id),
     getNews: async () => ({ items: [], source: "fixture" }),
-    getPdxStorageState: async () => ({
-      storage: { location: "隔离测试受管模组", isDefault: true },
-      busy: false,
-      job: null,
-    }),
     getSteamMissingMods: async () => ({ job: null, plan: null }),
     getAccount: async () => ({ status: "signed-out", canRemember: false }),
     getDisplays: async () => [],
@@ -180,7 +175,8 @@ try {
     );
   }, Object.keys(api));
   const panel = page.locator(".game-instances-panel");
-  const selector = () => page.getByLabel("当前游戏版本", { exact: true });
+  const selector = () =>
+    page.getByRole("region", { name: "启动游戏" }).getByLabel("游戏版本");
   const state = () => launcher.getState();
   const settled = async () =>
     until(
@@ -192,6 +188,12 @@ try {
       .locator("nav")
       .getByRole("button", { name: "设置", exact: true })
       .click();
+    // settings.md 3.2: version isolation lives in the game group.
+    await page
+      .locator(".settings-nav")
+      .getByRole("button", { name: /^游戏/ })
+      .click();
+
     await panel.waitFor();
     await settled();
   };
@@ -362,7 +364,10 @@ try {
     path: path.join(output, "instances-zh-hans.png"),
     animations: "disabled",
   });
+  await page.locator('.settings-nav [data-group="general"]').click();
   await page.getByLabel("界面语言", { exact: true }).selectOption("en");
+  await page.locator('.settings-nav [data-group="game"]').waitFor();
+  await page.locator('.settings-nav [data-group="game"]').click();
   await panel
     .getByRole("heading", { name: "Version isolation", exact: true })
     .waitFor();
@@ -375,9 +380,13 @@ try {
       0,
     "English interface preserves the user's Chinese instance name",
   );
+  // Switching back is the language selector's job (general group); the panel heading
+  // is checked in the game group.
+  await page.locator('.settings-nav [data-group="general"]').click();
   await page
     .getByLabel("Interface language", { exact: true })
     .selectOption("zh-hans");
+  await page.locator('.settings-nav [data-group="game"]').click();
   await panel.getByRole("heading", { name: "版本隔离", exact: true }).waitFor();
   await settled();
   await page.setViewportSize({ width: 1000, height: 740 });

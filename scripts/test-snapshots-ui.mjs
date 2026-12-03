@@ -112,7 +112,6 @@ try {
     getModThumbnail: (id) => launcher.getModThumbnail(id),
     saveSettings: (p) => launcher.saveSettings(p),
     getNews: async () => ({ items: [], source: "fixture" }),
-    getPdxStorageState: async () => ({ storage: {}, busy: false, job: null }),
     getSteamMissingMods: async () => ({ job: null, plan: null }),
     getPlaysetSnapshots: () => snapshots.list(),
     getPlaysetSnapshotProgress: () => snapshots.getProgress(),

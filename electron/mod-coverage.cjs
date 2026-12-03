@@ -10,9 +10,9 @@ const data = require("./managed-data.cjs");
 const { captureEnvironment } = require("./launch-environment.cjs");
 const { inspectModScript } = require("./mod-project-checks.cjs");
 const {
-  normalizePdxPatchPath,
-  pdxPatchPathKey,
-} = require("./pdx-patch-path.cjs");
+  normalizeRelativePath,
+  relativePathKey,
+} = require("./relative-path.cjs");
 
 const COVERAGE_LIMITS = Object.freeze({
   modFiles: 20000,
@@ -63,7 +63,7 @@ function checkAbort(signal) {
 }
 function safeName(value) {
   try {
-    const name = normalizePdxPatchPath(value);
+    const name = normalizeRelativePath(value);
     if (name !== value) throw failure();
     return name;
   } catch {
@@ -74,7 +74,7 @@ function addName(names, name, directory, explicit = true) {
   const parts = name.split("/");
   for (let i = 1; i <= parts.length; i++) {
     const n = parts.slice(0, i).join("/"),
-      key = pdxPatchPathKey(n),
+      key = relativePathKey(n),
       leaf = i === parts.length,
       type = !leaf || directory ? "directory" : "file",
       old = names.get(key);
@@ -468,7 +468,7 @@ function createModCoverageService({ launcher }) {
                 if (cleanRoot(prefix)) return;
                 const file = {
                   path: prefix,
-                  key: pdxPatchPathKey(prefix),
+                  key: relativePathKey(prefix),
                   absolutePath: filename,
                   stat,
                   hash: null,
@@ -541,7 +541,7 @@ function createModCoverageService({ launcher }) {
                   if (directory) continue;
                   const file = {
                     path: name,
-                    key: pdxPatchPathKey(name),
+                    key: relativePathKey(name),
                     absolutePath: scanned.contentPath,
                     stat: rootStat,
                     hash: null,
@@ -673,7 +673,7 @@ function createModCoverageService({ launcher }) {
         }
         for (const declaration of declarations) {
           await tick();
-          const prefix = pdxPatchPathKey(declaration.value) + "/",
+          const prefix = relativePathKey(declaration.value) + "/",
             items = [
               {
                 file: declaration.file,

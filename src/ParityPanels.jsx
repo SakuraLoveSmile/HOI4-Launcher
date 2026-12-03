@@ -47,7 +47,7 @@ const categoryLabels = {
   unit: "单位包",
   cosmetic: "外观",
 };
-export function DlcPanel({ state, active, persist, busy }) {
+export function DlcPanel({ state, active, persist, busy, onBulk = null }) {
   const { t, message, locale } = useI18n();
   const [view, setView] = useRememberedView("dlc-panel", {
     query: "",
@@ -159,7 +159,7 @@ export function DlcPanel({ state, active, persist, busy }) {
       <div className="feature-intro">
         <Package size={20} />
         <div>
-          <strong>{active.name}</strong>
+          <strong translate="no">{active.name}</strong>
           <p>
             <T id={"DLC 选择随播放集独立保存，在下一次启动时应用。"} />
           </p>
@@ -311,7 +311,13 @@ export function DlcPanel({ state, active, persist, busy }) {
                 disabled={busy}
                 onClick={() => {
                   setConfirmDisable(false);
-                  save([...disabled, ...visible.map((item) => item.id)]);
+                  const label = t("已停用 {0} 个 DLC", { 0: visible.length });
+                  if (onBulk)
+                    onBulk(
+                      [...disabled, ...visible.map((item) => item.id)],
+                      label,
+                    );
+                  else save([...disabled, ...visible.map((item) => item.id)]);
                 }}
               >
                 <T id="停用这些 DLC" />
@@ -344,14 +350,13 @@ export function DlcPanel({ state, active, persist, busy }) {
                 disabled={busy}
                 onClick={() => {
                   setConfirmEnable(false);
-                  save(
-                    [...disabled].filter(
-                      (id) =>
-                        !visible.some(
-                          (item) => item.id === id && item.installed,
-                        ),
-                    ),
+                  const next = [...disabled].filter(
+                    (id) =>
+                      !visible.some((item) => item.id === id && item.installed),
                   );
+                  const label = t("已启用 {0} 个 DLC", { 0: visible.length });
+                  if (onBulk) onBulk(next, label);
+                  else save(next);
                 }}
               >
                 <T id="启用这些 DLC" />
@@ -366,7 +371,7 @@ export function DlcPanel({ state, active, persist, busy }) {
                 <Package size={24} />
               </div>
               <div>
-                <h3>{item.name}</h3>
+                <h3 translate="no">{item.name}</h3>
                 <p>
                   {t(categoryLabels[item.category] || item.category)}
                   {!item.installed && t(" · 文件缺失")}

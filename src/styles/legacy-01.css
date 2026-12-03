@@ -1,0 +1,553 @@
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+}
+button,
+input,
+select {
+  font: inherit;
+}
+button {
+  cursor: pointer;
+}
+button,
+input,
+select {
+  -webkit-app-region: no-drag;
+}
+button {
+  border: 0;
+  color: inherit;
+  background: transparent;
+}
+button {
+  transition:
+    background 0.18s,
+    color 0.18s,
+    border-color 0.18s;
+}
+button:hover:not(:disabled) {
+  color: var(--text);
+}
+svg {
+  flex-shrink: 0;
+}
+p,
+h1,
+h2,
+h3 {
+  margin: 0;
+}
+select {
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--field);
+  color: var(--text-secondary);
+  padding: 10px 30px 10px 12px;
+  cursor: pointer;
+  max-width: 100%;
+}
+input {
+  color: var(--text);
+}
+option {
+  background: var(--panel-raised);
+}
+::selection {
+  background: #665841;
+  color: var(--text);
+}
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--line-strong);
+  border-radius: 4px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+.app-shell {
+  min-height: 100vh;
+  padding-top: 36px;
+  padding-left: 224px;
+}
+.titlebar {
+  height: 36px;
+  background: var(--titlebar);
+  border-bottom: 1px solid var(--line);
+  position: fixed;
+  z-index: 20;
+  inset: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-left: 21px;
+  -webkit-app-region: drag;
+  user-select: none;
+  font-size: 10px;
+  letter-spacing: 1.8px;
+  color: var(--muted);
+}
+.titlebar-mark {
+  font-size: 10px;
+  color: var(--gold);
+  font-weight: 800;
+  letter-spacing: -1px;
+  border: 1px solid var(--gold-line);
+  padding: 1px 3px;
+}
+.title-divider {
+  color: var(--faint);
+}
+.titlebar-subtitle {
+  font-size: 9px;
+  color: var(--muted);
+  letter-spacing: 1.5px;
+}
+.window-controls {
+  margin-left: auto;
+  display: flex;
+  height: 100%;
+  align-items: center;
+  -webkit-app-region: no-drag;
+}
+.window-controls > button {
+  width: 46px;
+  height: 100%;
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+}
+.window-controls > button:hover {
+  background: var(--hover);
+}
+.window-controls .window-close:hover {
+  background: #b44e47;
+}
+.preview-badge {
+  font-size: 10px;
+  letter-spacing: 0.7px;
+  color: var(--gold);
+  background: var(--gold-soft);
+  padding: 4px 10px;
+  margin-right: 15px;
+  border: 1px solid var(--gold-line);
+  border-radius: 3px;
+}
+.sidebar {
+  position: fixed;
+  left: 0;
+  top: 36px;
+  bottom: 0;
+  width: 224px;
+  background: var(--panel-inset);
+  border-right: 1px solid var(--line);
+  padding: 35px 19px 22px;
+  display: flex;
+  flex-direction: column;
+  z-index: 10;
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 7px;
+  margin-bottom: 52px;
+}
+.brand strong {
+  font-family: "Arial Narrow", "Segoe UI", sans-serif;
+  font-size: 20px;
+  letter-spacing: 2px;
+  font-weight: 700;
+  display: block;
+  color: var(--text);
+  white-space: nowrap;
+}
+.brand-square {
+  font-size: 9px;
+  vertical-align: top;
+  letter-spacing: 0;
+  margin-left: 3px;
+  color: var(--muted);
+}
+.brand p {
+  font-size: 9px;
+  color: var(--muted);
+  letter-spacing: 2.7px;
+  margin-top: 6px;
+}
+.brand-symbol {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  height: 35px;
+  transform: skew(-10deg);
+}
+.brand-symbol span {
+  width: 6px;
+  height: 27px;
+  background: var(--gold);
+  display: block;
+}
+.brand-symbol span:nth-child(2) {
+  height: 37px;
+}
+.brand-symbol span:last-child {
+  height: 22px;
+  align-self: flex-end;
+  margin-bottom: 1px;
+}
+.nav-caption {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 13px;
+  margin-bottom: 13px;
+  color: var(--muted);
+  font-size: 10px;
+  letter-spacing: 1.2px;
+}
+.nav-caption-label {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  hyphens: auto;
+}
+.nav-caption-context {
+  flex-shrink: 0;
+  color: var(--faint);
+  font-size: 8px;
+  letter-spacing: 1.2px;
+}
+.nav-item {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  gap: 13px;
+  padding: 14px 14px;
+  margin: 5px 0;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  color: var(--muted);
+  text-align: left;
+  font-size: 13px;
+  position: relative;
+}
+.nav-item.active {
+  background: var(--gold-soft);
+  border-color: var(--gold-line);
+  color: var(--gold);
+}
+.nav-item.active:before {
+  content: "";
+  position: absolute;
+  left: -20px;
+  top: 11px;
+  bottom: 11px;
+  width: 3px;
+  background: var(--gold);
+  border-radius: 2px;
+}
+.nav-item:hover {
+  background: var(--hover);
+}
+.nav-count {
+  margin-left: auto;
+  font-family: monospace;
+  font-size: 11px;
+  color: var(--muted);
+  background: var(--panel-raised);
+  border-radius: 4px;
+  min-width: 23px;
+  padding: 2px 4px;
+  text-align: center;
+}
+.nav-active-dot {
+  margin-left: auto;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--gold);
+}
+.sidebar-note {
+  margin-top: auto;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: flex-end;
+  container: sidebar / size;
+  color: var(--muted);
+}
+.sidebar-note-content {
+  width: 100%;
+  padding: 44px 16px 38px;
+  position: relative;
+}
+.sidebar-note-content:before {
+  content: "";
+  position: absolute;
+  left: 16px;
+  right: 14px;
+  top: 20px;
+  border-top: 1px solid var(--line);
+}
+.sidebar-note svg {
+  color: var(--faint);
+}
+.sidebar-note p {
+  font-size: 18px;
+  line-height: 1.65;
+  letter-spacing: 3px;
+  margin-top: 16px;
+  color: var(--muted);
+  font-weight: 300;
+}
+.sidebar-note-content > span {
+  font-size: 7px;
+  letter-spacing: 1.5px;
+  display: block;
+  margin-top: 12px;
+  color: var(--faint);
+}
+@container sidebar (max-height: 320px) {
+  .sidebar-note-content {
+    display: none;
+  }
+}
+.sidebar-bottom {
+  padding: 19px 12px 0;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 10px;
+}
+.sidebar-bottom > div {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.status-dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: var(--green);
+  box-shadow: 0 0 7px #91c8ad14;
+}
+.status-dot.amber {
+  background: var(--warning);
+}
+.version-label {
+  margin-left: auto;
+  font-family: monospace;
+  color: var(--muted);
+  font-size: 10px;
+}
+.sidebar-bottom p {
+  color: var(--faint);
+  font-size: 10px;
+  margin-top: 9px;
+}
+.main-content {
+  max-width: 1500px;
+  margin: 0 auto;
+  padding: 33px 40px 0;
+  min-width: 0;
+}
+.page-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 28px;
+}
+.eyebrow {
+  font-size: 8px;
+  letter-spacing: 2.5px;
+  color: var(--muted);
+  margin-bottom: 9px;
+}
+h1 {
+  font-size: 27px;
+  letter-spacing: 1px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+.heading-dot {
+  color: var(--gold);
+  margin-left: 4px;
+}
+.page-header p {
+  font-size: 12px;
+  color: var(--muted);
+  margin-top: 9px;
+  letter-spacing: 0.2px;
+}
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  padding: 10px 16px;
+  border-radius: 4px;
+  border: 1px solid transparent;
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  min-height: 38px;
+}
+.button.quiet {
+  color: var(--muted);
+  border: 1px solid var(--line);
+  background: var(--panel-inset);
+}
+.button.quiet:hover:not(:disabled) {
+  background: var(--hover);
+  border-color: var(--line-strong);
+}
+.button.primary {
+  color: var(--gold-ink);
+  background: var(--gold);
+  border-color: var(--gold);
+}
+.button.primary:hover:not(:disabled) {
+  color: var(--gold-ink);
+  background: var(--gold-hover);
+}
+.button.subtle {
+  background: var(--panel-raised);
+  border-color: var(--line);
+  color: var(--text-secondary);
+}
+.button.subtle:hover:not(:disabled) {
+  background: var(--hover);
+}
+.button.danger {
+  background: #b44e47;
+  color: var(--text);
+}
+.refresh-button {
+  margin-top: 14px;
+  font-size: 11px;
+  padding: 8px 13px;
+  min-height: 33px;
+}
+.hero {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--line-strong);
+  background: linear-gradient(
+    120deg,
+    var(--panel-raised) 0%,
+    #252c36 48%,
+    var(--panel-inset) 100%
+  );
+  border-radius: 7px;
+  min-height: 346px;
+  isolation: isolate;
+}
+.hero:after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    90deg,
+    #20252dd9 0%,
+    #20252dba 33%,
+    transparent 65%
+  );
+  z-index: -1;
+}
+.map-art {
+  position: absolute;
+  right: -7px;
+  top: -37px;
+  height: 418px;
+  width: 646px;
+  max-width: 78%;
+  z-index: -2;
+  opacity: 0.93;
+}
+.hero-content {
+  padding: 29px 33px 29px;
+  position: relative;
+  z-index: 1;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+.hero-overline {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 10px;
+  letter-spacing: 2.1px;
+  color: var(--gold);
+}
+.hero-dash {
+  height: 2px;
+  width: 15px;
+  background: var(--gold);
+}
+.edition {
+  letter-spacing: 1px;
+  font-size: 9px;
+  padding-left: 9px;
+  border-left: 1px solid var(--line);
+  color: var(--muted);
+}
+.hero-kicker {
+  font-size: 7px;
+  letter-spacing: 2px;
+  color: var(--muted);
+  margin-top: 27px;
+  margin-bottom: 9px;
+}
+.hero h2 {
+  font-size: 34px;
+  font-weight: 600;
+  line-height: 1.55;
+  letter-spacing: 2px;
+  color: var(--text);
+}
+.hero h2 > span {
+  color: var(--gold);
+}
+.hero-description {
+  font-size: 11px;
+  line-height: 1.9;
+  color: var(--muted);
+  margin-top: 10px;
+  letter-spacing: 0.4px;
+}
+.hero-actions {
+  margin-top: 22px;
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  flex-wrap: wrap;
+}
+/* A disabled 启动游戏 gets no tooltip and no focus, so the reason it is disabled
+   has to be on the page. */
+.launch-blocker {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  color: var(--warning);
+  font-size: 11px;
+  line-height: 1.6;
+  flex-basis: 100%;
+}
+/* The game died after starting. Distinct from a blocker: the button is usable and
+   the previous attempt left something behind worth reporting. */
+.launch-blocker.launch-crashed {
+  color: var(--danger);
+}

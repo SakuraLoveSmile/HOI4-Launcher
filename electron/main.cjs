@@ -8,39 +8,47 @@ const {
   safeStorage,
   screen,
   utilityProcess,
+  // Desktop integration (contract 13): inert off Windows, so importing them is safe.
+  Tray,
+  Menu,
+  Notification,
+  nativeImage,
 } = require("electron");
 const fs = require("node:fs/promises");
 const path = require("node:path");
 const { createLauncherService } = require("./launcher-service.cjs");
 const { createGamePerformanceService } = require("./game-performance.cjs");
 const { createCampaignService } = require("./campaigns.cjs");
+const { createCrashTriageService } = require("./crash-triage.cjs");
+const { createDropImportService } = require("./drop-import.cjs");
+const { createDesktopIntegration } = require("./desktop-integration.cjs");
+const { buildSnapshot } = require("./onboarding.cjs");
+const {
+  factorOf,
+  minimumSize,
+  fitStep,
+  blocksZoomShortcut,
+} = require("./ui-scale.cjs");
 const { createPlaysetSnapshotService } = require("./playset-snapshots.cjs");
 const { createModCoverageService } = require("./mod-coverage.cjs");
 const { createDisplayService } = require("./display-service.cjs");
 const { createNewsService } = require("./news-service.cjs");
-const { createModCatalogService } = require("./mod-catalog.cjs");
-const { createAccountService } = require("./account-service.cjs");
 const { createSteamWorkerClient } = require("./steam-worker-client.cjs");
 const { createSteamMissingService } = require("./steam-missing.cjs");
 const { createModProjectService } = require("./mod-projects.cjs");
-const {
-  createModProjectUpstream,
-  verifyManagedProjectSource,
-} = require("./mod-project-upstream.cjs");
+const { createModProjectUpstream } = require("./mod-project-upstream.cjs");
 const { createModProjectController } = require("./mod-project-controller.cjs");
 const { createLauncherUpdater } = require("./launcher-updater.cjs");
 const { createPublishService } = require("./publish-service.cjs");
-const { createPdxContentService } = require("./pdx-content.cjs");
-const { createPdxInstallService } = require("./pdx-install.cjs");
-const { createPdxDownloads } = require("./pdx-downloads.cjs");
-const { createPdxArchiveCache } = require("./pdx-archive-cache.cjs");
-const { createPdxRelocation } = require("./pdx-relocation.cjs");
-const { createPdxSubscriptions } = require("./pdx-subscriptions.cjs");
-const { createPdxPublisher } = require("./pdx-publisher.cjs");
 const { createPublishArchiveService } = require("./publish-archive.cjs");
 const { createNativeI18n } = require("./native-i18n.cjs");
 const { createDiagnosticsArchive } = require("./diagnostics-archive.cjs");
 const { plainDiagnostic } = require("./diagnostic-message.cjs");
+const {
+  resolveSystemFolder,
+  readGameLogSummary,
+  runtimeInfo,
+} = require("./system-folders.cjs");
 const { createWindowStateStore } = require("./window-state.cjs");
 const {
   createDiagnosticsLog,
@@ -74,10 +82,15 @@ function recordEvent(action, result, detail = "") {
   diagnosticsLog?.record(event);
 }
 
+// Contract 13.1: a second launch with a jump-list argument is handled by the running
+// instance instead of opening a second window.
+let desktopIntegration = null;
+
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
-  app.on("second-instance", () => {
+  app.on("second-instance", (_event, argv) => {
+    if (desktopIntegration?.handleCommandLine(argv)) return;
     if (!mainWindow) return;
     if (mainWindow.isMinimized()) mainWindow.restore();
     mainWindow.focus();
@@ -117,6 +130,67 @@ if (!app.requestSingleInstanceLock()) {
         modProjects ? (await modProjects.list()).projects : [],
       resolveProjectVersion: (id, version) =>
         modProjects.resolveVersion(id, version),
+      // Contract 7.5: a plain launch belongs to the campaign whose save changed while
+      // it ran, when exactly one campaign qualifies.
+      onGameExit: async ({
+        recordId,
+        triageId,
+        triageRound,
+        code,
+        startedAt,
+        exitedAt,
+      }) => {
+        if (!recordId) return;
+        // Contract 10.5: a test launch records its exit on the session so the round
+        // can be answered.
+        if (triageId) {
+          try {
+            await crashTriage.recordTest({
+              triageId,
+              round: triageRound,
+              recordId,
+              exit: { status: "exited", code: code ?? null },
+            });
+          } catch {
+            // A missed test record only means the round cannot be answered yet.
+          }
+          return;
+        }
+        // Contract 13.2/13.3: the tray follows the game, and a crashed exit may notify
+        // (the module itself checks focus, switches and the running-game queue).
+        try {
+          const { launchFailure } = await import("../src/launch-exit.mjs");
+          if (launchFailure(code ?? null)) {
+            const state = await service.getState();
+            await desktopIntegration?.notify?.("crash", {
+              title: "游戏异常退出",
+              body: t("运行 {0} 分钟后退出，退出码 {1}", {
+                0: Math.max(
+                  1,
+                  Math.round(
+                    (Date.parse(exitedAt) - Date.parse(startedAt)) / 60000,
+                  ),
+                ),
+                1: String(code ?? "?"),
+              }),
+              onClick: () => desktopIntegration?.navigate?.({ page: "home" }),
+            });
+          }
+        } catch {
+          // A missing notification must never disturb the exit path.
+        }
+        await desktopIntegration?.gameExited?.();
+        try {
+          const { campaignId } = await campaigns.attributeLaunch({
+            startedAt,
+            exitedAt,
+          });
+          if (campaignId)
+            await service.updateLaunchRecord(recordId, { campaignId });
+        } catch {
+          // Attribution is a nicety: it must never surface as a launch failure.
+        }
+      },
     });
     const gamePerformance = createGamePerformanceService({
       storageDirectory: path.join(app.getPath("userData"), "game-performance"),
@@ -124,15 +198,130 @@ if (!app.requestSingleInstanceLock()) {
         ? path.join(process.resourcesPath, "performance-monitor.exe")
         : path.join(__dirname, "..", "assets", "game-performance-monitor.exe"),
     });
+    let projectController = null;
     const campaigns = createCampaignService({
       storageDirectory: path.join(app.getPath("userData"), "campaigns"),
       launcher: service,
       isGameRunning: async () => (await service.getLaunchStatus()).running,
+      // Contract 7.2: the baseline for "since you last played" is the newest launch
+      // record that belongs to the campaign.
+      launchRecords: (query) => service.getLaunchRecords(query),
+      // Contract 7.4: freezing copies Steam mods through the same project path
+      // the local-projects page uses.
+      freeze: {
+        createProject: (input) => {
+          if (!projectController) throw new Error("本地项目尚未就绪。");
+          return projectController.createModProject({
+            ...input,
+            baselineKnown: true,
+          });
+        },
+        deleteProject: (id) => projectController?.removeModProject(id),
+      },
     });
-    let pdxRelocation,
-      steamMissing,
-      changingGameDirectory = false,
-      maintaining = false;
+    const crashTriage = createCrashTriageService({
+      storageDirectory: path.join(app.getPath("userData"), "crash-triage"),
+      context: async (playsetId) => {
+        const state = await service.getSourceState();
+        const playable =
+          state.settings.playsets.find(
+            (item) => item.id === (playsetId || state.settings.activePlaysetId),
+          ) || state.settings.playsets[0];
+        const enabled = new Set(playable.modIds || []);
+        const { resolveReferences } = await import(
+          "../src/features/deps/deps.mjs"
+        );
+        const resolver = resolveReferences(state.mods || []);
+        const references = new Map();
+        for (const mod of state.mods || []) {
+          const ids = [];
+          for (const reference of mod.dependencies || []) {
+            const target = resolver.resolve(reference);
+            if (target) ids.push(target.id);
+          }
+          references.set(mod.id, ids);
+        }
+        const records = await service
+          .getLaunchRecords({ limit: 50 })
+          .catch(() => []);
+        const crashed =
+          records.find(
+            (item) => item.purpose !== "triage" && item.exit?.crashed,
+          ) || null;
+        return {
+          instanceId: state.settings.activeGameInstanceId,
+          playsetId: playable.id,
+          playsetName: playable.name,
+          mods: (state.mods || []).map((mod) => ({
+            id: mod.id,
+            name: mod.name,
+            enabled: enabled.has(mod.id),
+          })),
+          references,
+          order:
+            playable.modOrder.length > 0 ? playable.modOrder : playable.modIds,
+          disabledDlcIds: playable.disabledDlcIds ?? null,
+          crash: crashed
+            ? {
+                code: crashed.exit.code ?? null,
+                durationMs: Math.max(
+                  0,
+                  Date.parse(crashed.exitedAt) - Date.parse(crashed.startedAt),
+                ),
+              }
+            : null,
+          modGroupsEnabled: (playable.modIds || []).length > 0,
+        };
+      },
+    });
+    desktopIntegration = createDesktopIntegration({
+      app,
+      Tray,
+      Menu,
+      Notification,
+      nativeImage,
+      platform: process.platform,
+      icons: {
+        normal: path.join(__dirname, "..", "assets", "tray.png"),
+        running: path.join(__dirname, "..", "assets", "tray-running.png"),
+      },
+      getWindow: () => mainWindow,
+      getState: () => service.getState(),
+      getLaunchRecords: (query) => service.getLaunchRecords(query),
+      locateTraySelect: (patch) =>
+        service.saveSettings({ launcherPreferences: patch }),
+      handleAction: (action) => {
+        // Contract 13.1: jump-list commands got through the same checks as the dock.
+        desktopIntegration.showWindow(true);
+        if (action.kind === "open") {
+          desktopIntegration.navigate({ page: action.page });
+          return;
+        }
+        if (action.kind === "task") {
+          desktopIntegration.navigate({
+            page: "discover",
+            params: { refreshSteam: true },
+          });
+          return;
+        }
+        service
+          .saveSettings({ activePlaysetId: action.playsetId })
+          .then(() => service.launchGame({}))
+          .then((result) => {
+            if (result?.closeOnLaunch !== false) mainWindow?.hide();
+          })
+          .catch(() => {
+            // The dock already explains why; the window stays visible.
+            desktopIntegration.navigate({ page: "home" });
+          });
+      },
+    });
+    // Windows needs an AppUserModelID for notifications (contract 13.3).
+    if (process.platform === "win32")
+      app.setAppUserModelId?.("io.ironclad.launcher");
+    let steamMissing;
+    let changingGameDirectory = false;
+    let maintaining = false;
     let installingLauncherUpdate = false;
     let activeMutations = 0;
     const passiveChannels = new Set([
@@ -144,13 +333,9 @@ if (!app.requestSingleInstanceLock()) {
       "window:maximize",
       "window:close",
       "mods:thumbnail",
-      "pdx:state",
-      "pdx-storage:state",
-      "account:state",
       "steam:state",
       "steam-missing:state",
       "publish:status",
-      "pdx-publish:status",
       "campaigns:state",
       "campaigns:progress",
       "snapshots:state",
@@ -162,7 +347,6 @@ if (!app.requestSingleInstanceLock()) {
       "projects:get-mod-projects",
       "projects:get-mod-project-upstream",
       "news:state",
-      "catalog:search",
       "system:displays",
     ]);
     // State/polled channels are not logged on success: they fire many times a minute
@@ -190,20 +374,12 @@ if (!app.requestSingleInstanceLock()) {
         throw new Error(
           "正在处理预设缺失的 Steam 模组，请等待完成或停止后续请求。",
         );
-      if (pdxRelocation?.isBlocked())
-        throw new Error(
-          "模组目录正在迁移或需要恢复，请先在设置页完成目录操作。",
-        );
       if (changingGameDirectory || maintaining)
         throw new Error("正在切换游戏目录或维护文件，请等待完成。");
     }
     async function changeGameDirectory(operation) {
       storageIdle();
-      if (
-        pdxDownloads.isBusy() ||
-        publisher.isPublishing() ||
-        pdxPublisher.isPublishing()
-      )
+      if (publisher.isPublishing())
         throw new Error("请先完成模组操作，再切换游戏目录。");
       changingGameDirectory = true;
       try {
@@ -216,11 +392,7 @@ if (!app.requestSingleInstanceLock()) {
     }
     async function maintainFiles(operation) {
       storageIdle();
-      if (
-        pdxDownloads.isBusy() ||
-        publisher.isPublishing() ||
-        pdxPublisher.isPublishing()
-      )
+      if (publisher.isPublishing())
         throw new Error("请先完成模组操作，再维护缓存。");
       maintaining = true;
       try {
@@ -272,11 +444,7 @@ if (!app.requestSingleInstanceLock()) {
 
     async function assertUpdateInstallAllowed() {
       storageIdle();
-      if (
-        pdxDownloads.isBusy() ||
-        publisher.isPublishing() ||
-        pdxPublisher.isPublishing()
-      )
+      if (publisher.isPublishing())
         throw new Error("请先完成模组操作，再安装启动器更新。");
       if (launching || (await service.getLaunchStatus()).running)
         throw new Error("请先退出游戏，再安装启动器更新。");
@@ -329,9 +497,18 @@ if (!app.requestSingleInstanceLock()) {
     });
     app.once("will-quit", () => launcherUpdater.dispose());
 
+    let scaleApplied = false;
     handle("launcher:state", async () => {
       const result = await service.getState();
       updateNativeLanguage(result.settings);
+      // Contract 14.3: the first state read is also what applies the saved scale,
+      // so startup does not need an extra settings read of its own.
+      if (!scaleApplied) {
+        scaleApplied = true;
+        await applyUiScale(
+          result.settings?.launcherPreferences?.uiScale ?? 100,
+        ).catch(() => {});
+      }
       return result;
     });
     handle("launcher:detect", () =>
@@ -351,9 +528,44 @@ if (!app.requestSingleInstanceLock()) {
           ? await changeGameDirectory(() => service.saveSettings(patch))
           : await service.saveSettings(patch);
       updateNativeLanguage(result);
+      if (Object.hasOwn(patch?.launcherPreferences || {}, "uiScale"))
+        await applyUiScale();
       return result;
     });
     handle("launcher:status", () => service.getLaunchStatus());
+    // Contract 6.1/6.2: launch history and "since the last launch".
+    handle("launches:list", (_event, query) => service.getLaunchRecords(query));
+    // Contract 15.2: everything the wizard shows, assembled from the existing services.
+    handle("onboarding:snapshot", async () => {
+      const state = await service.getState();
+      const steam = await service.getSteamState?.().catch(() => null);
+      const official = await service
+        .getOfficialPlaysets?.()
+        .catch(() => ({ playsets: [] }));
+      const saveGames = path.join(state.paths?.userData || "", "save games");
+      const names = await fs.readdir(saveGames).catch(() => []);
+      const saves = [];
+      for (const name of names) {
+        if (!name.toLowerCase().endsWith(".hoi4")) continue;
+        const stat = await fs
+          .stat(path.join(saveGames, name))
+          .catch(() => null);
+        if (stat)
+          saves.push({ filename: name, modifiedAt: stat.mtime.toISOString() });
+      }
+      return buildSnapshot({
+        state,
+        steam,
+        official,
+        saves,
+        otherInstalls: [],
+      });
+    });
+
+    handle("drop:inspect", (_event, path) => dropImport.inspect(path));
+    handle("drop:commit", (_event, input) => dropImport.commit(input || {}));
+    handle("drop:undo", (_event, token) => dropImport.undo(token));
+    handle("launches:changes", () => service.getLaunchChanges());
     handle("performance:state", () => gamePerformance.getState());
     handle("performance:session", (id) => gamePerformance.getSession(id));
     handle("performance:enabled", (enabled) =>
@@ -366,6 +578,32 @@ if (!app.requestSingleInstanceLock()) {
       gamePerformance.compareSessions(beforeId, afterId),
     );
     handle("campaigns:state", () => campaigns.list());
+    handle("campaigns:discover", () => campaigns.discover());
+    handle("campaigns:plan-freeze", (_event, id) => campaigns.planFreeze(id));
+    handle("campaigns:freeze", (_event, id) => campaigns.freeze(id));
+    handle("campaigns:freeze-progress", () => campaigns.getFreezeProgress());
+    handle("campaigns:cancel-freeze", () => campaigns.cancelFreeze());
+    handle("campaigns:unfreeze", (_event, id) => campaigns.unfreeze(id));
+    handle("campaigns:log", (_event, id) => campaigns.log(id));
+    handle("triage:state", () => crashTriage.state());
+    handle("triage:start", (_event, input) => crashTriage.start(input || {}));
+    handle("triage:answer", (_event, input) => crashTriage.answer(input || {}));
+    handle("triage:step-back", () => crashTriage.stepBack());
+    handle("triage:restart", () => crashTriage.restart());
+    handle("triage:end", () => crashTriage.end());
+    handle("triage:restore", (_event, session) => crashTriage.restore(session));
+    handle("campaigns:set-next-note", (_event, id, text) =>
+      campaigns.setNextNote(id, text),
+    );
+    handle("campaigns:prepare-continue", (_event, id) =>
+      campaigns.prepareContinue(id),
+    );
+    handle("campaigns:bind-file", (_event, input) =>
+      campaigns.bindFile(input || {}),
+    );
+    handle("campaigns:dismiss", (_event, input) =>
+      campaigns.dismiss(input || {}),
+    );
     handle("campaigns:progress", () => campaigns.getProgress());
     handle("campaigns:cancel", () => campaigns.cancel());
     handle("campaigns:review", (id) =>
@@ -452,106 +690,8 @@ if (!app.requestSingleInstanceLock()) {
     handle("instances:remove", (id) =>
       changeGameDirectory(() => service.removeGameInstance(id)),
     );
-    const pdxInstaller = createPdxInstallService({
-      storageDirectory: path.join(
-        app.getPath("userData"),
-        "pdx",
-        "installations",
-      ),
-      isGameRunning: async () =>
-        launching || (await service.getLaunchStatus()).running,
-      validateUserDataPath: async (target) => {
-        const current = await service.getSourceState();
-        if (
-          !current.game.found ||
-          path.resolve(current.paths.userData).toLowerCase() !==
-            path.resolve(target).toLowerCase()
-        )
-          throw new Error(
-            "游戏用户目录已变化，尚未登记模组，请确认目录后重试。",
-          );
-      },
-    });
-    const account = createAccountService({
-      sessionPath: path.join(app.getPath("userData"), "account.session"),
-      encryptString: (value) => safeStorage.encryptString(value),
-      decryptString: (value) => safeStorage.decryptString(value),
-      isEncryptionAvailable: () => safeStorage.isEncryptionAvailable(),
-    });
-    const pdxDownloads = createPdxDownloads({
-      storageDirectory: path.join(app.getPath("userData"), "pdx", "downloads"),
-      content: createPdxContentService({ account }),
-      account,
-      installer: pdxInstaller,
-      archiveCache: createPdxArchiveCache({
-        storageDirectory: path.join(app.getPath("userData"), "pdx", "archives"),
-      }),
-      assertOperationAllowed: storageIdle,
-      isGameRunning: async () =>
-        launching || (await service.getLaunchStatus()).running,
-      getUserDataPath: async () => {
-        const current = await service.getUserDataPaths();
-        if (!current.found) throw new Error("请先在设置页选择 HOI4 游戏目录。");
-        return current.userData;
-      },
-    });
-    handle("pdx:state", () => pdxDownloads.getState());
-    handle("pdx:download", (input) => pdxDownloads.start(input));
-    handle("pdx:repair", (input) => pdxDownloads.repair(input));
-    handle("pdx:pause", () => pdxDownloads.pause());
-    handle("pdx:resume", () => pdxDownloads.resume());
-    handle("pdx:cancel", () => pdxDownloads.cancel());
-    handle("pdx:limit", (value) => pdxDownloads.setLimit(value));
-    handle("pdx:uninstall", (id) => pdxDownloads.uninstall(id));
-    app.once("will-quit", () => pdxDownloads.dispose());
-    handle("account:state", () => account.getAccount());
-    handle("account:login", (input) => account.login(input));
-    handle("account:logout", () => account.logout());
-    handle("account:cancel", () => account.cancelLogin());
-    const pdxSubscriptions = createPdxSubscriptions({
-      account,
-      isGameRunning: async () =>
-        launching || (await service.getLaunchStatus()).running,
-    });
-    handle("pdx:subscriptions", (options) =>
-      pdxSubscriptions.getState(options),
-    );
-    handle("pdx:subscribe", (input) => pdxSubscriptions.subscribe(input));
-    handle("pdx:unsubscribe", (id) => pdxSubscriptions.unsubscribe(id));
-    let publisher, pdxPublisher;
-    const archives = createPublishArchiveService({
-      storageDirectory: path.join(
-        app.getPath("userData"),
-        "publishing-pdx",
-        "archives",
-      ),
-    });
-    const pdxBackend = createPdxPublisher({
-      account,
-      createArchive: archives.createArchive,
-      onPublishStatus: (job) => pdxPublisher.recordStatus(job),
-    });
-    pdxPublisher = createPublishService({
-      provider: "pdx",
-      storageDirectory: path.join(app.getPath("userData"), "publishing-pdx"),
-      resolveMod: (id) => service.getLocalModMetadata(id),
-      isGameRunning: async () =>
-        launching || (await service.getLaunchStatus()).running,
-      steam: { call: (method, ...args) => pdxBackend[method](...args) },
-    });
-    handle("pdx-publish:draft", (id) => pdxPublisher.getDraft(id));
-    handle("pdx-publish:prepare", (input) => {
-      storageIdle();
-      return pdxPublisher.prepare(input);
-    });
-    handle("pdx-publish:commit", (id) => {
-      storageIdle();
-      return pdxPublisher.commit(id);
-    });
-    handle("pdx-publish:cancel", () => pdxPublisher.cancel());
-    handle("pdx-publish:status", () => pdxPublisher.getStatus());
-    handle("pdx-publish:refresh", () => pdxPublisher.refreshStatus());
-    app.once("will-quit", () => pdxBackend.dispose());
+    let publisher;
+
     const steam = createSteamWorkerClient({
       fork: (...args) => utilityProcess.fork(...args),
       scriptPath: path.join(__dirname, "steam-worker.cjs"),
@@ -581,11 +721,7 @@ if (!app.requestSingleInstanceLock()) {
         launching || (await service.getLaunchStatus()).running,
       assertOperationAllowed: () => {
         storageIdle({ skipSteamMissing: true });
-        if (
-          pdxDownloads.isBusy() ||
-          publisher.isPublishing() ||
-          pdxPublisher.isPublishing()
-        )
+        if (publisher.isPublishing())
           throw new Error(
             "请先完成模组下载、安装或发布，再处理缺失的 Steam 模组。",
           );
@@ -596,50 +732,6 @@ if (!app.requestSingleInstanceLock()) {
     handle("steam-missing:commit", (planId) => steamMissing.commit(planId));
     handle("steam-missing:cancel", () => steamMissing.cancel());
     app.once("will-quit", () => steamMissing.dispose());
-    pdxRelocation = createPdxRelocation({
-      installer: pdxInstaller,
-      ready: () => pdxDownloads.ready(),
-      isGameRunning: async () =>
-        launching || (await service.getLaunchStatus()).running,
-      isOtherBusy: () =>
-        Boolean(modProjects?.isBusy() || projectUpstream?.isBusy()) ||
-        steamMissing.isBusy() ||
-        pdxDownloads.isBusy() ||
-        publisher.isPublishing() ||
-        pdxPublisher.isPublishing() ||
-        changingGameDirectory ||
-        maintaining,
-      getUserDataPath: async () => {
-        const current = await service.getUserDataPaths();
-        if (!current.found) throw new Error("请先选择 HOI4 游戏目录。");
-        return current.userData;
-      },
-    });
-    handle("pdx-storage:state", () => pdxRelocation.getState());
-    handle("pdx-storage:prepare", async (options) => {
-      if (
-        !options ||
-        typeof options.reset !== "boolean" ||
-        Object.keys(options).some((key) => key !== "reset")
-      )
-        throw new Error("目录预览参数无效。");
-      storageIdle();
-      let targetParent = null;
-      if (!options.reset) {
-        const result = await dialog.showOpenDialog(mainWindow, {
-          title: t("选择 Paradox 模组存放位置"),
-          properties: ["openDirectory", "createDirectory"],
-        });
-        if (result.canceled || !result.filePaths[0]) return null;
-        targetParent = result.filePaths[0];
-      }
-      return pdxRelocation.prepare({ targetParent });
-    });
-    handle("pdx-storage:commit", (planId) => pdxRelocation.commit(planId));
-    handle("pdx-storage:discard", () => pdxRelocation.discard());
-    handle("pdx-storage:cancel", () => pdxRelocation.cancel());
-    handle("pdx-storage:recover", () => pdxRelocation.recover());
-    app.once("will-quit", () => pdxRelocation.dispose());
     handle("publish:draft", (id) => publisher.getDraft(id));
     handle("publish:prepare", (input) => {
       storageIdle();
@@ -738,22 +830,12 @@ if (!app.requestSingleInstanceLock()) {
     });
     handle("mods:update", async (id) => {
       storageIdle();
-      if (publisher.isPublishing() || pdxPublisher.isPublishing())
+      if (publisher.isPublishing())
         throw new Error("请先完成模组操作，再维护缓存。");
       const { current, mod } = await contextMod(id);
-      if (mod.source === "pdx" && !mod.projectId) {
-        const active = current.settings.playsets.find(
-          (item) => item.id === current.settings.activePlaysetId,
-        );
-        const pin = active?.modReferences?.find(
-          (ref) => ref.id === id,
-        )?.version;
-        await pdxDownloads.start(
-          { modId: mod.remoteId, revision: pin || null },
-          current.paths.userData,
-        );
-        return { state: await service.getState() };
-      }
+      // Contract 16.3: an installed Paradox mod is read-only — no update requests.
+      if (mod.source === "pdx" && !mod.projectId)
+        throw new Error("Paradox 模组只读保留，不再支持更新。");
       if (mod.source !== "workshop" || mod.projectId)
         throw new Error("本地模组没有可请求的在线更新。");
       return maintainFiles(async () => {
@@ -770,22 +852,16 @@ if (!app.requestSingleInstanceLock()) {
     handle("mods:trash-delete", (id) => service.deleteModTrash(id));
     handle("mods:delete", async (id) => {
       storageIdle();
-      if (publisher.isPublishing() || pdxPublisher.isPublishing())
+      if (publisher.isPublishing())
         throw new Error("请先完成模组操作，再维护缓存。");
       const { current, mod } = await contextMod(id);
       if (!mod.canDelete || mod.projectId)
         throw new Error(
           "此模组不能通过右键菜单删除，请使用对应的项目或内容管理功能。",
         );
-      if (mod.source === "pdx") {
-        const removed = await pdxDownloads.uninstall(
-          mod.remoteId,
-          current.paths.userData,
-        );
-        if (removed?.removed !== true)
-          throw new Error("未找到当前游戏目录中可验证的受管安装。");
-        return { state: await service.forgetMod(id, current.paths.userData) };
-      }
+      // Contract 16.3: installed Paradox mods stay where they are; no uninstall path.
+      if (mod.source === "pdx")
+        throw new Error("Paradox 模组只读保留，需要时请到模组目录手动删除。");
       return maintainFiles(async () => {
         await contextMod(id, current);
         if (launching || (await service.getLaunchStatus()).running)
@@ -849,36 +925,23 @@ if (!app.requestSingleInstanceLock()) {
       projects: modProjects,
       getLauncherState: () => service.getSourceState(),
       steam,
-      content: createPdxContentService({ account }),
-      account,
       storageDirectory: path.join(app.getPath("userData"), "project-downloads"),
       isGameRunning: async () =>
         launching || (await service.getLaunchStatus()).running,
       assertOperationAllowed: () => {
         storageIdle({ skipProjects: true });
-        if (
-          pdxDownloads.isBusy() ||
-          publisher.isPublishing() ||
-          pdxPublisher.isPublishing()
-        )
+        if (publisher.isPublishing())
           throw new Error("请先完成模组下载或发布，再获取上游更新。");
       },
     });
-    const projectController = createModProjectController({
+    projectController = createModProjectController({
       projects: modProjects,
       upstream: projectUpstream,
       launcher: service,
       runMutation: (operation) => maintainFiles(operation),
       openPath: (target) => shell.openPath(target),
-      verifyOriginal: (id, source) =>
-        verifyManagedProjectSource(
-          {
-            installer: pdxInstaller,
-            getLauncherState: () => service.getSourceState(),
-          },
-          id,
-          source,
-        ),
+      // Paradox installs are gone, so there is nothing left to verify against them.
+      verifyOriginal: async () => undefined,
       chooseOpen: async (kind) => {
         const result = await dialog.showOpenDialog(mainWindow, {
           title: t("导入本地项目"),
@@ -886,6 +949,16 @@ if (!app.requestSingleInstanceLock()) {
           ...(kind === "folder"
             ? {}
             : { filters: [{ name: "ZIP", extensions: ["zip"] }] }),
+        });
+        const dropImport = createDropImportService({
+          storageDirectory: path.join(app.getPath("userData"), "drop-import"),
+          service,
+          campaigns,
+          projects: {
+            create: (input) => modProjects.create(input),
+            remove: (id) => modProjects.remove(id),
+          },
+          isGameRunning: async () => (await service.getLaunchStatus()).running,
         });
         return result.canceled ? null : result.filePaths[0];
       },
@@ -907,14 +980,6 @@ if (!app.requestSingleInstanceLock()) {
       cachePath: path.join(app.getPath("userData"), "cache", "hoi4-news.json"),
     });
     handle("news:state", (options) => news.getNews(options));
-    const catalog = createModCatalogService({
-      cachePath: path.join(
-        app.getPath("userData"),
-        "cache",
-        "hoi4-mod-catalog.json",
-      ),
-    });
-    handle("catalog:search", (options) => catalog.search(options));
     handle("news:open", async (id) => {
       const feed = await news.getNews();
       const item = feed.items.find((item) => item.id === id);
@@ -995,6 +1060,31 @@ if (!app.requestSingleInstanceLock()) {
       return true;
     });
     handle("system:displays", () => displays.getDisplays());
+    // Contract 3.3: fixed keys only, resolved and checked in the main process.
+    handle("system:open-folder", async (key) => {
+      const state = await service.getState();
+      const target = await resolveSystemFolder(key, state.paths);
+      const error = await shell.openPath(target);
+      if (error) throw new Error(error);
+      return true;
+    });
+    handle("system:game-log-summary", async () => {
+      const state = await service.getState();
+      return readGameLogSummary(state.paths.gameLogs);
+    });
+    handle("app:runtime", () => {
+      const workArea = (
+        mainWindow
+          ? screen.getDisplayMatching(mainWindow.getBounds())
+          : screen.getPrimaryDisplay()
+      ).workAreaSize;
+      return runtimeInfo({
+        packaged: app.isPackaged,
+        platform: process.platform,
+        version: app.getVersion(),
+        workArea,
+      });
+    });
     handle("system:copy-text", (text) => {
       if (typeof text !== "string" || text.length > 4 * 1024 * 1024)
         throw new Error("要复制的内容过大或无效。");
@@ -1016,6 +1106,7 @@ if (!app.requestSingleInstanceLock()) {
     });
     handle("mods:page", async (id) => {
       if (typeof id !== "string") throw new Error("模组标识无效。");
+      // Old references keep parsing: installed Paradox mods stay readable (16.3).
       const match = /^(workshop|pdx):(\d{1,25})$/.exec(id);
       if (!match) throw new Error("此模组没有可打开的来源页。");
       await shell.openExternal(
@@ -1074,14 +1165,8 @@ if (!app.requestSingleInstanceLock()) {
       }),
     );
     handle("launcher:launch", async (request) => {
-      await pdxDownloads.ready();
-      if (pdxDownloads.isBusy())
-        throw new Error("正在下载或安装模组，请完成或取消后启动游戏。");
-      await pdxRelocation.assertReady();
       storageIdle();
-      if (pdxDownloads.isBusy())
-        throw new Error("模组下载或安装已开始，请完成后再启动游戏。");
-      if (publisher.isPublishing() || pdxPublisher.isPublishing())
+      if (publisher.isPublishing())
         throw new Error("正在发布模组，请等待上传结束后启动游戏。");
       if (launching || Date.now() - lastLaunch < 8000)
         throw new Error("游戏正在启动，请稍候。");
@@ -1099,7 +1184,47 @@ if (!app.requestSingleInstanceLock()) {
             request.campaignId,
             request.reviewId,
           );
-          launchRequest = { resume: true, saveFilename: checked.filename };
+          // The note written for the next session moves onto that launch (7.5).
+          const note = await campaigns.takeNextNote(request.campaignId);
+          launchRequest = {
+            resume: true,
+            saveFilename: checked.filename,
+            campaignId: request.campaignId,
+            note: note || undefined,
+          };
+        } else if (request && Object.hasOwn(request, "triage")) {
+          // Contract 10.5: a triage test launch runs on this round's enabled list.
+          if (Object.keys(request).some((key) => key !== "triage"))
+            throw new Error("启动请求无效。");
+          const session = await crashTriage.state();
+          if (!session || session.status !== "running")
+            throw new Error("没有进行中的排查。");
+          const state = await service.getSourceState();
+          if (state.settings.activeGameInstanceId !== session.instanceId)
+            throw new Error("排查是在另一个版本实例上开始的，请切回去再试。");
+          const { deriveTriage, roundModIds } = await import(
+            "../src/features/triage/triage.mjs"
+          );
+          const derived = deriveTriage(session);
+          if (derived.done) throw new Error("这一轮不需要启动测试。");
+          const known = new Set((state.mods || []).map((mod) => mod.id));
+          const modIds = roundModIds(session, derived);
+          const missing = [...session.pinnedModIds, ...modIds].filter(
+            (id) => !known.has(id),
+          );
+          if (missing.length)
+            throw new Error("这一轮的模组已经不在模组库里，请从头开始排查。");
+          launchRequest = {
+            triage: true,
+            triageId: session.id,
+            triageRound: derived.round,
+            playsetOverride: {
+              playsetId: "triage-" + session.id,
+              playsetName: "排查 · " + session.source.playsetName,
+              modIds,
+              disabledDlcIds: session.disabledDlcIds ?? null,
+            },
+          };
         } else if (request && Object.hasOwn(request, "saveFilename"))
           throw new Error("启动请求无效。");
         const result = await service.launchGame(launchRequest);
@@ -1107,12 +1232,14 @@ if (!app.requestSingleInstanceLock()) {
         // Game launch has committed. Statistics failures must not report a failed
         // launch or roll back files while the successfully started game uses them.
         try {
-          await gamePerformance.startSession({
-            ...result.performanceContext,
-            pid: result.pid,
-            launchedAt: result.launchedAt,
-            executable: result.executable,
-          });
+          // Contract 10.5: test launches never enter the performance statistics.
+          if (launchRequest?.triage !== true)
+            await gamePerformance.startSession({
+              ...result.performanceContext,
+              pid: result.pid,
+              launchedAt: result.launchedAt,
+              executable: result.executable,
+            });
         } catch (error) {
           recordEvent(
             "performance:start",
@@ -1121,6 +1248,19 @@ if (!app.requestSingleInstanceLock()) {
           );
         }
         if (result.closeOnLaunch) setTimeout(() => mainWindow?.close(), 250);
+        // Contract 13.2: hide to the tray instead of closing while the game runs.
+        if (
+          launchRequest?.triage !== true &&
+          result.closeOnLaunch === false &&
+          desktopIntegration?.enabled === true
+        ) {
+          const preferences = (await service.getState()).settings
+            .launcherPreferences;
+          if (preferences?.trayWhileRunning === true) {
+            mainWindow?.hide();
+            await desktopIntegration?.showTray?.();
+          }
+        }
         return result;
       } finally {
         launching = false;
@@ -1220,21 +1360,69 @@ if (!app.requestSingleInstanceLock()) {
     mainWindow.webContents.session.setPermissionRequestHandler(
       (_webContents, _permission, callback) => callback(false),
     );
+    // Contract 14.3: apply the saved interface scale before the window is shown,
+    // and keep Chromium's own zoom (pinch, Ctrl+wheel, Ctrl+plus/minus/0) off.
+    let appliedScale = null;
+    const applyUiScale = async (explicit) => {
+      let value = explicit;
+      if (value === undefined) {
+        const state = await service.getState().catch(() => null);
+        value = state?.settings?.launcherPreferences?.uiScale ?? 100;
+      }
+      const workArea = (() => {
+        try {
+          return screen.getDisplayMatching(mainWindow.getBounds()).workArea;
+        } catch {
+          return null;
+        }
+      })();
+      const step = fitStep(value, workArea);
+      const factor = factorOf(step);
+      const minimum = minimumSize(step);
+      appliedScale = step;
+      try {
+        mainWindow.webContents.setZoomFactor(factor);
+      } catch {
+        /* A destroyed window keeps its previous zoom. */
+      }
+      mainWindow.setMinimumSize(minimum.width, minimum.height);
+      const [width, height] = mainWindow.getSize();
+      if (width < minimum.width || height < minimum.height)
+        mainWindow.setSize(
+          Math.max(width, Math.min(minimum.width, workArea?.width || minimum.width)),
+          Math.max(
+            height,
+            Math.min(minimum.height, workArea?.height || minimum.height),
+          ),
+        );
+      return { step, factor };
+    };
+    const lockUiZoom = () => {
+      const contents = mainWindow.webContents;
+      contents.setVisualZoomLevelLimits?.(1, 1);
+      contents.on("zoom-changed", (event) => {
+        event.preventDefault?.();
+        contents.setZoomFactor(factorOf(appliedScale ?? 100));
+      });
+      contents.on("before-input-event", (event, input) => {
+        if (!blocksZoomShortcut(input)) return;
+        event.preventDefault();
+        contents.setZoomFactor(factorOf(appliedScale ?? 100));
+      });
+    };
+    lockUiZoom();
     mainWindow.once("ready-to-show", () => mainWindow.show());
     let allowPublishClose = false,
       publishClosePrompt = false;
     mainWindow.on("close", (event) => {
       if (
         (!publisher.isPublishing() &&
-          !pdxPublisher.isPublishing() &&
           !steamMissing.isBusy() &&
-          !pdxRelocation.isBusy() &&
           !modProjects.isBusy() &&
           !projectUpstream.isBusy() &&
           !campaigns.isBusy() &&
           !playsetSnapshots.isBusy() &&
-          !modCoverage.isBusy() &&
-          !pdxDownloads.isBusy()) ||
+          !modCoverage.isBusy()) ||
         allowPublishClose
       )
         return;
@@ -1246,19 +1434,17 @@ if (!app.requestSingleInstanceLock()) {
           type: "warning",
           title: t("模组操作进行中"),
           message: t(
-            pdxRelocation.isBusy()
-              ? "关闭启动器会中断目录迁移，下次启动将先恢复迁移事务。"
-              : publisher.isPublishing() || pdxPublisher.isPublishing()
-                ? "关闭启动器会中断发布准备或上传，已经提交的发布操作不会撤回。"
-                : steamMissing.isBusy()
-                  ? "关闭启动器会停止后续 Steam 请求；已提交的订阅或下载不会撤回，下次请先刷新确认结果。"
-                  : campaigns.isBusy() ||
-                      playsetSnapshots.isBusy() ||
-                      modCoverage.isBusy()
-                    ? "关闭启动器会中断当前本地检查或备份；未完成内容会保留，请在重开后核对。"
-                    : modProjects.isBusy() || projectUpstream.isBusy()
-                      ? "本地项目正在处理文件或获取上游更新，请等待完成。"
-                      : "关闭启动器会中断下载；下次可继续已保存的片段，原有安装会保留。",
+            publisher.isPublishing()
+              ? "关闭启动器会中断发布准备或上传，已经提交的发布操作不会撤回。"
+              : steamMissing.isBusy()
+                ? "关闭启动器会停止后续 Steam 请求；已提交的订阅或下载不会撤回，下次请先刷新确认结果。"
+                : campaigns.isBusy() ||
+                    playsetSnapshots.isBusy() ||
+                    modCoverage.isBusy()
+                  ? "关闭启动器会中断当前本地检查或备份；未完成内容会保留，请在重开后核对。"
+                  : modProjects.isBusy() || projectUpstream.isBusy()
+                    ? "本地项目正在处理文件或获取上游更新，请等待完成。"
+                    : "关闭启动器会中断下载；下次可继续已保存的片段，原有安装会保留。",
           ),
           buttons: [t("继续等待"), t("关闭启动器")],
           defaultId: 0,

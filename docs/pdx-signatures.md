@@ -1,3 +1,5 @@
+> 2026-11-29 起不再支持 Paradox Mods，本文件保留作历史记录。
+
 # Paradox 完整包签名验证 · 0.16.0
 
 公开与账号授权的完整 ZIP 下载均强制通过官方 CPatch 的 OpenPGP 信任链。`repository.json` 与 `manifest` 各自具有分离签名，验证原始字节后才解析；ZIP 本身仍按已验证 manifest 的 SHA-256 和大小校验。0.16 在此基础上增加受管安装的逐文件校验与固定 revision 修复；该能力不包含增量补丁、官方 `files/` 下载、单文件网络修复或内部缓存兼容。

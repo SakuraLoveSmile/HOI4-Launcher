@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>IRONCLAD · 启动区的四种状态</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0;background:#111419}
+*{box-sizing:border-box}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+a{color:#dfc38c;text-decoration:none}
+a:hover{color:#efd6a8}
+:focus-visible{outline:2px solid #dfc38c;outline-offset:2px}
+</style>
+</helmet>
+<div style="width:1200px;height:480px;display:flex;align-items:center;justify-content:center;gap:56px;padding:20px 0;background:#111419;color:#e9ebef;font-family:'Segoe UI','Microsoft YaHei UI','Microsoft YaHei',-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB',sans-serif;font-size:14px;line-height:1.5">
+
+<div style="width:224px;display:flex;flex-direction:column;gap:10px">
+<div>
+<p style="margin:0;font-size:13px;font-weight:600;color:#e9ebef">就绪</p>
+<p style="margin:0;font-size:12px;color:#9aa3b2">预检通过，可以直接启动</p>
+</div>
+<div style="height:390px;display:flex;flex-direction:column;padding:12px;background:#14171c;border:1px solid #232830;border-radius:6px">
+<div aria-hidden="true" style="display:flex;align-items:center;gap:12px;height:40px;padding:0 12px;color:#c5ccd7;font-size:14px;opacity:.45"><svg width="18" height="18" viewBox="0 0 24 24" style="flex:0 0 auto;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round"><path d="M20 7h-9M14 17H5"></path><path d="M20 17a3 3 0 1 1-6 0 3 3 0 0 1 6 0z"></path><path d="M10 7a3 3 0 1 1-6 0 3 3 0 0 1 6 0z"></path></svg>设置</div>
+<div style="flex:1"></div>
+<section aria-label="启动区：就绪" style="display:flex;flex-direction:column;gap:8px;padding:12px;border:1px solid #2a3039;border-radius:10px;background:#191d24">
+<label style="display:flex;flex-direction:column;gap:4px;font-size:12px;color:#9aa3b2">游戏版本
+<select style="height:32px;padding:0 8px;border:1px solid #303640;border-radius:6px;background:#12171f;color:#e9ebef;font-size:13px"><option>默认版本 · 1.17.1</option></select>
+</label>
+<label style="display:flex;flex-direction:column;gap:4px;font-size:12px;color:#9aa3b2">播放集
+<select style="height:32px;padding:0 8px;border:1px solid #303640;border-radius:6px;background:#12171f;color:#e9ebef;font-size:13px"><option>我的 1936</option></select>
+</label>
+<a href="Mods.dc.html" style="align-self:flex-start;font-size:12px;color:#9aa3b2">12 个模组 · 3 个 DLC</a>
+<div style="display:flex">
+<button type="button" style="flex:1;height:44px;display:flex;align-items:center;justify-content:center;gap:8px;border:0;border-radius:6px 0 0 6px;background:#dfc38c;color:#25221d;font-size:16px;font-weight:600"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" style="fill:currentColor"><path d="M6 4l14 8-14 8z"></path></svg>启动游戏</button>
+<button type="button" aria-label="启动模式" style="width:56px;height:44px;display:flex;align-items:center;justify-content:center;gap:2px;border:0;border-left:1px solid #b49e72;border-radius:0 6px 6px 0;background:#dfc38c;color:#25221d;font-size:12px">标准<svg width="12" height="12" viewBox="0 0 24 24" aria-hidden="true" style="fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round"><path d="M6 9l6 6 6-6"></path></svg></button>
+</div>
+<p style="margin:0;display:flex;align-items:center;gap:6px;font-size:12px;color:#9aa3b2"><span style="width:6px;height:6px;flex:0 0 auto;border-radius:50%;background:#91c8ad"></span>游戏已就绪</p>
+</section>
+</div>
+</div>
+
+<div style="width:224px;display:flex;flex-direction:column;gap:10px">
+<div>
+<p style="margin:0;font-size:13px;font-weight:600;color:#e9ebef">无法启动</p>
+<p style="margin:0;font-size:12px;color:#9aa3b2">原因和入口写在按钮下方</p>
+</div>
+<div style="height:390px;display:flex;flex-direction:column;padding:12px;background:#14171c;border:1px solid #232830;border-radius:6px">
+<div aria-hidden="true" style="display:flex;align-items:center;gap:12px;height:40px;padding:0 12px;color:#c5ccd7;font-size:14px;opacity:.45"><svg width="18" height="18" viewBox="0 0 24 24" style="flex:0 0 auto;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round"><path d="M20 7h-9M14 17H5"></path><path d="M20 17a3 3 0 1 1-6 0 3 3 0 0 1 6 0z"></path><path d="M10 7a3 3 0 1 1-6 0 3 3 0 0 1 6 0z"></path></svg>设置</div>
+<div style="flex:1"></div>
+<section aria-label="启动区：无法启动" style="display:flex;flex-direction:column;gap:8px;padding:12px;border:1px solid #2a3039;border-radius:10px;background:#191d24">
+<label style="display:flex;flex-direction:column;gap:4px;font-size:12px;color:#9aa3b2">游戏版本
+<select style="height:32px;padding:0 8px;border:1px solid #303640;border-radius:6px;background:#12171f;color:#e9ebef;font-size:13px"><option>默认版本 · 1.17.1</option></select>
+</label>
+<label style="display:flex;flex-direction:column;gap:4px;font-size:12px;color:#9aa3b2">播放集
+<select style="height:32px;padding:0 8px;border:1px solid #303640;border-radius:6px;background:#12171f;color:#e9ebef;font-size:13px"><option>我的 1936</option></select>
+</label>
+<a href="Mods.dc.html" style="align-self:flex-start;font-size:12px;color:#9aa3b2">12 个模组 · 3 个 DLC</a>
+<div style="display:flex">
+<button type="button" disabled style="flex:1;height:44px;display:flex;align-items:center;justify-content:center;gap:8px;border:1px solid #303640;border-radius:6px 0 0 6px;background:#20252d;color:#7f8b9c;font-size:16px;font-weight:600;cursor:not-allowed"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" style="fill:currentColor"><path d="M6 4l14 8-14 8z"></path></svg>启动游戏</button>
+<button type="button" disabled aria-label="启动模式" style="width:56px;height:44px;display:flex;align-items:center;justify-content:center;gap:2px;border:1px solid #303640;border-left:0;border-radius:0 6px 6px 0;background:#20252d;color:#7f8b9c;font-size:12px;cursor:not-allowed">标准<svg width="12" height="12" viewBox="0 0 24 24" aria-hidden="true" style="fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round"><path d="M6 9l6 6 6-6"></path></svg></button>
+</div>
+<div style="display:flex;flex-direction:column;gap:2px">
+<p style="margin:0;display:flex;align-items:flex-start;gap:6px;font-size:12px;color:#e3c38b"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" style="flex:0 0 auto;margin-top:2px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path><path d="M12 9v4M12 17h.01"></path></svg>2 个已启用模组文件缺失</p>
+<a href="Mods.dc.html" style="align-self:flex-start;display:inline-flex;align-items:center;gap:4px;padding-left:20px;font-size:12px">去处理<svg width="12" height="12" viewBox="0 0 24 24" aria-hidden="true" style="fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round"><path d="M5 12h14M13 6l6 6-6 6"></path></svg></a>
+</div>
+</section>
+</div>
+</div>
+
+<div style="width:224px;display:flex;flex-direction:column;gap:10px">
+<div>
+<p style="margin:0;font-size:13px;font-weight:600;color:#e9ebef">运行中</p>
+<p style="margin:0;font-size:12px;color:#9aa3b2">不能重复启动，显示运行时长</p>
+</div>
+<div style="height:390px;display:flex;flex-direction:column;padding:12px;background:#14171c;border:1px solid #232830;border-radius:6px">
+<div aria-hidden="true" style="display:flex;align-items:center;gap:12px;height:40px;padding:0 12px;color:#c5ccd7;font-size:14px;opacity:.45"><svg width="18" height="18" viewBox="0 0 24 24" style="flex:0 0 auto;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round"><path d="M20 7h-9M14 17H5"></path><path d="M20 17a3 3 0 1 1-6 0 3 3 0 0 1 6 0z"></path><path d="M10 7a3 3 0 1 1-6 0 3 3 0 0 1 6 0z"></path></svg>设置</div>
+<div style="flex:1"></div>
+<section aria-label="启动区：运行中" style="display:flex;flex-direction:column;gap:8px;padding:12px;border:1px solid #2a3039;border-radius:10px;background:#191d24">
+<label style="display:flex;flex-direction:column;gap:4px;font-size:12px;color:#9aa3b2">游戏版本
+<select style="height:32px;padding:0 8px;border:1px solid #303640;border-radius:6px;background:#12171f;color:#e9ebef;font-size:13px"><option>默认版本 · 1.17.1</option></select>
+</label>
+<label style="display:flex;flex-direction:column;gap:4px;font-size:12px;color:#9aa3b2">播放集
+<select style="height:32px;padding:0 8px;border:1px solid #303640;border-radius:6px;background:#12171f;color:#e9ebef;font-size:13px"><option>我的 1936</option></select>
+</label>
+<a href="Mods.dc.html" style="align-self:flex-start;font-size:12px;color:#9aa3b2">12 个模组 · 3 个 DLC</a>
+<div role="status" style="height:44px;display:flex;align-items:center;justify-content:center;gap:8px;border:1px solid #424c5b;border-radius:6px;background:#20252d;color:#e9ebef;font-size:16px;font-weight:600"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" style="fill:none;stroke:#91c8ad;stroke-width:2;stroke-linecap:round;stroke-linejoin:round"><path d="M22 12h-4l-3 9L9 3l-3 9H2"></path></svg>游戏运行中</div>
+<p style="margin:0;display:flex;align-items:center;gap:6px;font-size:12px;color:#9aa3b2;font-variant-numeric:tabular-nums"><span style="width:6px;height:6px;flex:0 0 auto;border-radius:50%;background:#91c8ad"></span>已运行 00:42:15</p>
+</section>
+</div>
+</div>
+
+<div style="width:224px;display:flex;flex-direction:column;gap:10px">
+<div>
+<p style="margin:0;font-size:13px;font-weight:600;color:#e9ebef">异常退出</p>
+<p style="margin:0;font-size:12px;color:#9aa3b2">显示退出码，可换调试模式重试</p>
+</div>
+<div style="height:390px;display:flex;flex-direction:column;padding:12px;background:#14171c;border:1px solid #232830;border-radius:6px">
+<div aria-hidden="true" style="display:flex;align-items:center;gap:12px;height:40px;padding:0 12px;color:#c5ccd7;font-size:14px;opacity:.45"><svg width="18" height="18" viewBox="0 0 24 24" style="flex:0 0 auto;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round"><path d="M20 7h-9M14 17H5"></path><path d="M20 17a3 3 0 1 1-6 0 3 3 0 0 1 6 0z"></path><path d="M10 7a3 3 0 1 1-6 0 3 3 0 0 1 6 0z"></path></svg>设置</div>
+<div style="flex:1"></div>
+<section aria-label="启动区：异常退出" style="display:flex;flex-direction:column;gap:8px;padding:12px;border:1px solid #2a3039;border-radius:10px;background:#191d24">
+<label style="display:flex;flex-direction:column;gap:4px;font-size:12px;color:#9aa3b2">游戏版本
+<select style="height:32px;padding:0 8px;border:1px solid #303640;border-radius:6px;background:#12171f;color:#e9ebef;font-size:13px"><option>默认版本 · 1.17.1</option></select>
+</label>
+<label style="display:flex;flex-direction:column;gap:4px;font-size:12px;color:#9aa3b2">播放集
+<select style="height:32px;padding:0 8px;border:1px solid #303640;border-radius:6px;background:#12171f;color:#e9ebef;font-size:13px"><option>我的 1936</option></select>
+</label>
+<a href="Mods.dc.html" style="align-self:flex-start;font-size:12px;color:#9aa3b2">12 个模组 · 3 个 DLC</a>
+<div style="display:flex">
+<button type="button" style="flex:1;height:44px;display:flex;align-items:center;justify-content:center;gap:8px;border:0;border-radius:6px 0 0 6px;background:#dfc38c;color:#25221d;font-size:16px;font-weight:600"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" style="fill:currentColor"><path d="M6 4l14 8-14 8z"></path></svg>启动游戏</button>
+<button type="button" aria-label="启动模式" style="width:56px;height:44px;display:flex;align-items:center;justify-content:center;gap:2px;border:0;border-left:1px solid #b49e72;border-radius:0 6px 6px 0;background:#dfc38c;color:#25221d;font-size:12px">标准<svg width="12" height="12" viewBox="0 0 24 24" aria-hidden="true" style="fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round"><path d="M6 9l6 6 6-6"></path></svg></button>
+</div>
+<div style="display:flex;flex-direction:column;gap:2px">
+<p style="margin:0;display:flex;align-items:flex-start;gap:6px;font-size:12px;color:#efb2a8"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" style="flex:0 0 auto;margin-top:2px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path><path d="M12 9v4M12 17h.01"></path></svg>游戏启动后异常退出（0xC0000005）</p>
+<button type="button" style="align-self:flex-start;padding:0 0 0 20px;border:0;background:transparent;color:#dfc38c;font-size:12px;text-align:left">以调试模式重试</button>
+<a href="CrashTriage.dc.html" style="align-self:flex-start;padding-left:20px;font-size:12px">找出导致崩溃的模组</a>
+</div>
+</section>
+</div>
+</div>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1200,"height":480}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return {};
+  }
+}
+</script>
+</body>
+</html>

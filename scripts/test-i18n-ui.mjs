@@ -108,23 +108,6 @@ try {
     ],
     getCachePlan: async () => ({ targets: [], warnings: [] }),
     listCacheBackups: async () => [],
-    getPdxSubscriptions: async () => ({
-      accountId: "fixture",
-      items: [
-        { modId: "123", title: "Paradox 模组 123", titleIsFallback: true },
-        { modId: "124", title: "Paradox 模组 124" },
-      ],
-    }),
-    getPdxDownloads: async () => ({
-      job: {
-        modId: "125",
-        title: "Paradox 模组 125",
-        titleIsFallback: true,
-        status: "failed",
-      },
-      installations: [],
-      bytesPerSecond: 0,
-    }),
     searchModCatalog: async () => ({
       items: [],
       page: 0,
@@ -180,15 +163,58 @@ try {
       assert.deepEqual(
         await page.evaluate(() => {
           const clipped = [
-            ...document.querySelectorAll(
-              ".sidebar nav button, .sidebar-bottom",
-            ),
+            ...document.querySelectorAll(".shell-sidebar nav button, .dock"),
           ]
             .filter((element) => {
               const bounds = element.getBoundingClientRect();
               return bounds.top < 36 || bounds.bottom > innerHeight;
             })
-            .map((element) => element.textContent.trim());
+            .map(
+              (element) =>
+                element.textContent.trim().slice(0, 16) +
+                "@" +
+                Math.round(element.getBoundingClientRect().top) +
+                ":" +
+                Math.round(element.getBoundingClientRect().bottom),
+            );
+          const sidebar = document.querySelector(".shell-sidebar");
+          if (clipped.length)
+            clipped.push(
+              "rules@" +
+                [...document.styleSheets]
+                  .flatMap((sheet) => {
+                    try {
+                      return [...sheet.cssRules];
+                    } catch {
+                      return [];
+                    }
+                  })
+                  .filter(
+                    (rule) =>
+                      rule.selectorText === ".shell" ||
+                      (rule.cssRules && rule.conditionText),
+                  )
+                  .map(
+                    (rule) => rule.conditionText || rule.cssText.slice(0, 60),
+                  )
+                  .join("|"),
+              "shell@" +
+                getComputedStyle(document.querySelector(".shell")).height +
+                "@w:" +
+                innerWidth +
+                "@m:" +
+                matchMedia("(max-width: 760px)").matches +
+                "@ov:" +
+                getComputedStyle(document.body).overflow,
+              "box@" +
+                sidebar.scrollHeight +
+                ":" +
+                sidebar.clientHeight +
+                ":" +
+                Math.round(sidebar.scrollTop) +
+                "@body:" +
+                Math.round(document.body.scrollHeight),
+            );
           return clipped;
         }),
         [],
@@ -247,7 +273,6 @@ try {
   await page.getByLabel("界面语言", { exact: true }).focus();
   await page.getByLabel("界面语言", { exact: true }).selectOption("en");
   await page.getByRole("button", { name: "Settings", exact: true }).waitFor();
-  await page.getByRole("heading", { name: "Launcher language" }).waitFor();
   assert.equal(
     await page.evaluate(() => document.activeElement?.tagName),
     "SELECT",
@@ -259,8 +284,13 @@ try {
     await page.getByLabel("Interface language", { exact: true }).inputValue(),
     "en",
   );
+  // settings.md 3.2: the in-game options live in the game group.
   await page
-    .getByRole("heading", { name: "Game settings", exact: true })
+    .locator(".settings-nav")
+    .getByRole("button", { name: /^Game/ })
+    .click();
+  await page
+    .getByRole("heading", { name: "In-game settings", exact: true })
     .waitFor();
   const display = page.getByLabel("Monitor", { exact: true });
   assert.match(
@@ -277,9 +307,10 @@ try {
     .locator(".playset-library")
     .getByRole("button", { name: "设置", exact: true })
     .waitFor();
+  // The playset switcher lives in the sidebar launch dock (shell.md 3).
   assert.equal(
     await page
-      .getByLabel("Edit mod playset", { exact: true })
+      .getByLabel("Playset", { exact: true })
       .locator("option:checked")
       .innerText(),
     "总览",
@@ -298,29 +329,50 @@ try {
     "设置",
   );
   await page.keyboard.press("Escape");
+  // Contract 16.1 removed the Paradox catalogue and its source filter; installed
+  // Paradox mods stay in the library (16.3) and are reached by searching for them.
+  // Contract 16.1 removed the Paradox source filter; 16.3 keeps installed Paradox mods
+  // in the library, so they still come back from the service with their source.
+  assert.equal(
+    (await page
+      .locator(".playset-library [aria-label] .ui-segmented__item")
+      .filter({ hasNotText: /Paradox/ })
+      .count()) > 0,
+    true,
+  );
+  assert.equal(
+    await page
+      .locator(".playset-library .ui-segmented__item")
+      .filter({ hasText: /Paradox Mods/ })
+      .count(),
+    0,
+  );
+  assert.equal(
+    await page.locator(".playset-library .ui-segmented__item").count(),
+    3,
+  );
+  // discover.md 1: the page is Steam Workshop only; there is no source switch to click.
   await page
-    .getByRole("button", { name: "Discover mods", exact: true })
+    .locator(".shell-sidebar nav")
+    .getByRole("button", { name: /^(发现模组|Discover mods)$/ })
     .click();
-  await page
-    .getByText(
-      /Paradox Mods is temporarily unavailable \(HTTP 503\)\. Showing the previous cached results for this query\./,
-    )
-    .waitFor();
-  await page.getByText("Paradox mod 123", { exact: true }).waitFor();
-  await page.getByText("Paradox 模组 124", { exact: true }).waitFor();
-  await page.getByText("Paradox mod 125", { exact: true }).waitFor();
   await capture("pdx");
   await page
-    .locator(".member-tabs")
-    .getByRole("button", { name: "Steam Workshop", exact: true })
-    .click();
-  await page
-    .getByRole("button", { name: "Connect to Steam", exact: true })
+    .getByRole("button", { name: /^Connect (to )?Steam$/, exact: true })
     .waitFor();
   await capture("steam");
   await page.getByRole("button", { name: "Overview", exact: true }).click();
-  await page.getByText("远端原文 设置", { exact: true }).waitFor();
-  assert.equal(await page.locator(".news-card time").innerText(), "1/2/2020");
+  // home.md 2.3: the compact card lists titles; remote text stays verbatim.
+  await page.locator(".home-news__item").first().waitFor();
+  assert.equal(
+    await page.locator(".home-news__date").innerText(),
+    await page.evaluate(() =>
+      new Intl.DateTimeFormat(document.documentElement.lang || "zh-Hans", {
+        month: "2-digit",
+        day: "2-digit",
+      }).format(new Date("2020-01-02T00:00:00Z")),
+    ),
+  );
   await capture("overview");
   launcher = createLauncherService(options);
   await page.reload();
@@ -351,7 +403,9 @@ try {
       ),
     );
     const nav = (label) =>
-      page.locator(".sidebar nav button").filter({ hasText: catalog[label] });
+      page
+        .locator(".shell-sidebar nav button")
+        .filter({ hasText: catalog[label] });
     await page.locator(".language-panel select").selectOption(language.id);
     await page.locator(`html[lang="${language.locale}"]`).waitFor();
     assert.equal(
@@ -364,14 +418,29 @@ try {
     );
     await capture("settings", language.id);
     await nav("总览").click();
-    await page.getByText("远端原文 设置", { exact: true }).waitFor();
+    // Remote text stays verbatim in every language (the title is not translated).
+    await page.locator(".home-news__item").first().waitFor();
     assert.equal(
-      await page.locator(".news-card time").innerText(),
-      language.date,
+      await page.locator(".home-news__item span").first().innerText(),
+      "设置",
     );
+    // The language decides the date; compute the same value in the page instead of a
+    // hand-maintained table (home.md 2.3 shows MM/DD).
+    assert.equal(
+      await page.locator(".home-news__date").innerText(),
+      await page.evaluate(
+        (locale) =>
+          new Intl.DateTimeFormat(locale, {
+            month: "2-digit",
+            day: "2-digit",
+          }).format(new Date("2020-01-02T00:00:00Z")),
+        language.locale,
+      ),
+    );
+    // The playset switcher lives in the sidebar launch dock (shell.md 3).
     assert.equal(
       await page
-        .getByLabel(catalog["当前模组播放集"], { exact: true })
+        .getByLabel(catalog["播放集"], { exact: true })
         .locator("option:checked")
         .innerText(),
       "总览",
@@ -386,25 +455,8 @@ try {
     await capture("mod", language.id);
     await page.keyboard.press("Escape");
     await nav("发现模组").click();
-    await page
-      .getByText(
-        catalog[
-          "Paradox Mods 暂不可用（HTTP {0}）。 当前显示该查询的上次缓存。"
-        ].replace("{0}", "503"),
-        { exact: true },
-      )
-      .waitFor();
-    await page.getByText("Paradox 模组 124", { exact: true }).waitFor();
-    await page
-      .getByText(catalog["Paradox 模组 {0}"].replace("{0}", "123"), {
-        exact: true,
-      })
-      .waitFor();
-    await capture("pdx", language.id);
-    await page
-      .locator(".member-tabs")
-      .getByRole("button", { name: catalog["Steam 创意工坊"], exact: true })
-      .click();
+    // Contract 16.1: the discover page renders Steam Workshop only.
+    await page.getByText(catalog["未连接 Steam"], { exact: true }).waitFor();
     await page
       .getByRole("button", { name: catalog["连接 Steam"], exact: true })
       .waitFor();

@@ -13,10 +13,8 @@ const {
 } = require("../electron/mod-project-controller.cjs");
 const {
   createModProjectUpstream,
-  verifyManagedProjectSource,
 } = require("../electron/mod-project-upstream.cjs");
-const { createPdxInstallService } = require("../electron/pdx-install.cjs");
-const { zipFixture } = require("../scripts/pdx-fixture.cjs");
+const { zipFixture } = require("../scripts/zip-fixture.cjs");
 
 async function fixture(t) {
   const root = await fs.mkdtemp(
@@ -324,95 +322,6 @@ test("Steam candidates reject missing or mismatched SDK installation paths and c
   f.setSteam({ installation: { folder: f.workshop, timestamp: 2 } });
   await assert.rejects(source.checkSource(), /Steam 来源或账号发生变化/);
 });
-
-test(
-  "verified PDX projects validate the actual managed installation and reject mismatched or modified sources",
-  { timeout: 15000 },
-  async (t) => {
-    const f = await fixture(t);
-    const installer = createPdxInstallService({
-      storageDirectory: path.join(f.root, "pdx-installer"),
-      validateUserDataPath: async (target) =>
-        assert.equal(
-          target,
-          (await f.launcher.getSourceState()).paths.userData,
-        ),
-    });
-    const bytes = zipFixture({
-      "descriptor.mod": 'name="PDX original"\nversion="3"\n',
-      "events/test.txt": "verified = 1\n",
-    });
-    const archivePath = path.join(f.root, "pdx-original.zip");
-    await fs.writeFile(archivePath, bytes);
-    const installed = await installer.install({
-      archivePath,
-      userDataPath: f.userData,
-      plan: {
-        modId: "123",
-        name: "publication-id",
-        title: "PDX original",
-        revision: "3",
-        platform: "Any__Any",
-        archiveUrl:
-          "https://modscontent.paradox-interactive.com/hoi4/id/repo/Any__Any/3/complete/mod.zip",
-        filename: "mod.zip",
-        bytes: bytes.length,
-        sha256: createHash("sha256").update(bytes).digest("hex"),
-      },
-    });
-    assert.ok(installed.installationId);
-    const verifyOriginal = (id, source) =>
-      verifyManagedProjectSource(
-        { installer, getLauncherState: () => f.launcher.getSourceState() },
-        id,
-        source,
-      );
-    const controller = createModProjectController({
-      projects: f.projects,
-      upstream: f.upstream,
-      launcher: f.launcher,
-      verifyOriginal,
-    });
-    const project = await controller.createModProject({
-      modId: "pdx:123",
-      name: "Verified fork",
-      baselineKnown: true,
-    });
-    assert.equal(project.baselineKnown, true);
-    assert.equal(
-      await fs.readFile(
-        path.join(project.workPath, "events", "test.txt"),
-        "utf8",
-      ),
-      "verified = 1\n",
-    );
-    const source = await f.upstream.sourceForMod("pdx:123");
-    await assert.rejects(
-      verifyOriginal("pdx:123", { ...source, sourcePath: f.source }),
-      /尚未通过原版验证/,
-    );
-    await assert.rejects(
-      verifyOriginal("pdx:123", {
-        ...source,
-        upstreamRef: { ...source.upstreamRef, revision: "2" },
-      }),
-      /尚未通过原版验证/,
-    );
-    await f.write(
-      path.join(installed.contentPath, "events", "test.txt"),
-      "personal = 2\n",
-    );
-    await assert.rejects(
-      controller.createModProject({
-        modId: "pdx:123",
-        name: "Modified fork",
-        baselineKnown: true,
-      }),
-      /尚未通过原版验证/,
-    );
-    assert.equal((await f.projects.list()).projects.length, 1);
-  },
-);
 
 test("desktop project boundary rejects renderer paths and cancelled native imports leave no project", async (t) => {
   const f = await fixture(t);

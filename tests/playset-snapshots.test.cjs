@@ -10,7 +10,7 @@ const { createModProjectService } = require("../electron/mod-projects.cjs");
 const {
   createPlaysetSnapshotService,
 } = require("../electron/playset-snapshots.cjs");
-const { zipFixture } = require("../scripts/pdx-fixture.cjs");
+const { zipFixture } = require("../scripts/zip-fixture.cjs");
 const data = require("../electron/managed-data.cjs");
 
 async function fixture(t) {

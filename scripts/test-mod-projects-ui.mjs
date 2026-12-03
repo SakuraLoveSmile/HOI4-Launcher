@@ -129,7 +129,6 @@ try {
     getModThumbnail: (id) => launcher.getModThumbnail(id),
     saveSettings: (patch) => launcher.saveSettings(patch),
     getNews: async () => ({ items: [], source: "fixture" }),
-    getPdxStorageState: async () => ({ storage: {}, busy: false, job: null }),
     getSteamMissingMods: async () => ({ job: null, plan: null }),
   };
   server = spawn(
@@ -191,7 +190,7 @@ try {
   }, Object.keys(api));
   await page.goto(origin);
   const openProjectCreation = async (member = false) => {
-    await page.locator("nav .nav-item").nth(1).click();
+    await page.locator("nav .shell-nav__item").nth(1).click();
     const row = page.locator(
       `${member ? ".playset-members" : ".playset-library"} [data-mod-id="workshop:123"]`,
     );
@@ -251,7 +250,7 @@ try {
     (await projects.list()).projects.length === 0,
     "cancelling context creation leaves project storage empty",
   );
-  await page.locator("nav .nav-item").nth(1).click();
+  await page.locator("nav .shell-nav__item").nth(1).click();
   await page
     .getByRole("button", { name: "加入播放集 作者原版", exact: true })
     .click();

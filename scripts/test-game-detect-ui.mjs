@@ -88,21 +88,11 @@ async function main() {
     if (name === "getState" || name === "detectGame")
       return structuredClone(state());
     if (name === "getNews") return { items: [], error: "" };
-    if (name === "getPdxStorageState")
-      return {
-        storage: { location: "D:\\mods" },
-        busy: false,
-        recoveryRequired: false,
-        job: null,
-      };
     if (name === "getLauncherUpdate")
       return { status: "idle", currentVersion: "0.30.0", canInstall: false };
     if (name === "getDisplays") return { displays: [], modes: {} };
     if (name === "getSteamState")
       return { connected: false, account: null, items: [] };
-    if (name === "getPdxSubscriptions") return { accountId: null, items: [] };
-    if (name === "getPdxDownloads" || name === "getPdxDownloadsState")
-      return { job: null, installations: [], bytesPerSecond: 0 };
     if (name === "searchModCatalog")
       return { items: [], totalCount: 0, totalPages: 0, page: 0 };
     if (name === "listModTrash") return [];
@@ -127,13 +117,9 @@ async function main() {
     "getState",
     "detectGame",
     "getNews",
-    "getPdxStorageState",
     "getLauncherUpdate",
     "getDisplays",
     "getSteamState",
-    "getPdxSubscriptions",
-    "getPdxDownloads",
-    "getPdxDownloadsState",
     "searchModCatalog",
     "listModTrash",
     "getLaunchStatus",
@@ -157,6 +143,11 @@ async function main() {
   await page.goto(origin);
   await page.waitForSelector("main", { timeout: 60000 });
   await page.getByRole("button", { name: "设置", exact: true }).click();
+  // settings.md 3.2: the install folder controls live in the game group.
+  await page
+    .locator(".settings-nav")
+    .getByRole("button", { name: /^游戏/ })
+    .click();
   await page.waitForTimeout(2500);
 
   const toasts = () =>

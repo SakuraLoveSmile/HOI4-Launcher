@@ -121,21 +121,11 @@ async function main() {
       return structuredClone(state.settings);
     }
     if (name === "getNews") return { items: [], error: "" };
-    if (name === "getPdxStorageState")
-      return {
-        storage: { location: "D:\\mods" },
-        busy: false,
-        recoveryRequired: false,
-        job: null,
-      };
     if (name === "getLauncherUpdate")
       return { status: "idle", currentVersion: "0.30.0", canInstall: false };
     if (name === "getDisplays") return { displays: [], modes: {} };
     if (name === "getSteamState")
       return { connected: false, account: null, items: [] };
-    if (name === "getPdxSubscriptions") return { accountId: null, items: [] };
-    if (name === "getPdxDownloads" || name === "getPdxDownloadsState")
-      return { job: null, installations: [], bytesPerSecond: 0 };
     if (name === "searchModCatalog")
       return { items: [], totalCount: 0, totalPages: 0, page: 0 };
     if (name === "listModTrash") return [];
@@ -148,13 +138,9 @@ async function main() {
     "detectGame",
     "saveSettings",
     "getNews",
-    "getPdxStorageState",
     "getLauncherUpdate",
     "getDisplays",
     "getSteamState",
-    "getPdxSubscriptions",
-    "getPdxDownloads",
-    "getPdxDownloadsState",
     "searchModCatalog",
     "listModTrash",
     "getLaunchStatus",
@@ -175,12 +161,14 @@ async function main() {
     .getByRole("button", { name: /模组管理/ })
     .first()
     .click();
-  await page.locator("#active-playset").waitFor();
+  await page
+    .getByRole("region", { name: "启动游戏" })
+    .getByLabel("播放集")
+    .waitFor();
 
   // The active playset is 自用; 原版 is first in the list, so it is the successor.
-  await page
-    .getByRole("button", { name: "删除当前播放集", exact: true })
-    .click();
+  await page.getByRole("button", { name: "播放集操作", exact: true }).click();
+  await page.getByRole("menuitem", { name: "删除播放集", exact: true }).click();
   const dialog = page.locator('[role="dialog"]');
   await dialog.waitFor();
   const dialogText = (await dialog.innerText()).replace(/\s+/g, " ").trim();
@@ -204,7 +192,7 @@ async function main() {
     `the toast names the new active playset (got "${toast}")`,
   );
   const selected = await page.evaluate(() => {
-    const select = document.querySelector("#active-playset");
+    const select = document.querySelector('[aria-label="播放集"]');
     return select.options[select.selectedIndex]?.text ?? null;
   });
   check(

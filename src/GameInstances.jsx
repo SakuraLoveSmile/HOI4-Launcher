@@ -120,11 +120,13 @@ export default function GameInstances({
       <div className="instance-paths">
         <div>
           <span>{t("游戏安装")}</span>
-          <code>{settings.gameDirectory || t("尚未配置游戏目录")}</code>
+          <code translate="no">
+            {settings.gameDirectory || t("尚未配置游戏目录")}
+          </code>
         </div>
         <div>
           <span>{t("存档与配置目录")}</span>
-          <code>{state.paths.userData}</code>
+          <code translate="no">{state.paths.userData}</code>
         </div>
       </div>
       <p className="inline-note">

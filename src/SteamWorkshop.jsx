@@ -4,6 +4,7 @@ import { useRememberedView } from "./view-state.js";
 import SteamMissingMods from "./SteamMissingMods.jsx";
 import ModThumbnail from "./ModThumbnail.jsx";
 import workshopFilters from "./workshop-filters.json";
+import { scrollToTop } from "./app/navigation.js";
 import "./workshop.css";
 import {
   ArrowRight,
@@ -84,7 +85,7 @@ export default function SteamWorkshop({
   busy,
   Dialog,
   onState,
-  sourceNavigation,
+  setPageActions,
 }) {
   const { t, message, locale } = useI18n();
   const [steam, setSteam] = useState(offline);
@@ -221,7 +222,7 @@ export default function SteamWorkshop({
   useEffect(() => {
     if (previousView.current === viewKey) return;
     previousView.current = viewKey;
-    window.scrollTo(0, 0);
+    scrollToTop();
   }, [viewKey]);
 
   async function connect() {
@@ -237,6 +238,52 @@ export default function SteamWorkshop({
       return result;
     });
   }
+  // discover.md 2.1: the title row carries the source subtitle, the connection state
+  // and the plain "open in browser" action.
+  useEffect(() => {
+    if (!setPageActions) return;
+    setPageActions(
+      <>
+        <span className="discover-subtitle">{t("Steam 创意工坊")}</span>
+        <span className="discover-connection">
+          <i className={steam.connected ? "is-on" : ""} />
+          {steam.connected
+            ? t("已连接 Steam · {0}", {
+                0: steam.account?.name || t("Steam 玩家"),
+              })
+            : t("未连接 Steam")}
+        </span>
+        <button
+          type="button"
+          className="ui-btn ui-btn--sm"
+          disabled={busy}
+          onClick={connect}
+        >
+          {steam.connected ? <Unplug size={14} /> : <Plug size={14} />}
+          {t(steam.connected ? "断开连接" : "连接 Steam")}
+        </button>
+        <button
+          type="button"
+          className="ui-btn ui-btn--sm"
+          disabled={busy}
+          onClick={() => perform("open", () => api.openLink("workshop"))}
+        >
+          <ExternalLink size={14} />
+          {t("在浏览器中打开")}
+        </button>
+      </>,
+    );
+    return () => setPageActions(null);
+  }, [
+    busy,
+    locale,
+    perform,
+    setPageActions,
+    steam.account,
+    steam.connected,
+    t,
+  ]);
+
   async function act(method, id) {
     epoch.current++;
     // The refresh below must not land after the user has moved to another page or
@@ -432,30 +479,6 @@ export default function SteamWorkshop({
 
   return (
     <div className="workshop">
-      <header className="workshop-heading">
-        {sourceNavigation || (
-          <div className="workshop-heading-title">
-            <span className="workshop-mark">
-              <LayoutGrid size={23} />
-            </span>
-            <div>
-              <h2>{t("创意工坊")}</h2>
-            </div>
-          </div>
-        )}
-        <div className="workshop-connection">
-          {steam.connected && (
-            <span className="workshop-account">
-              <i />
-              {t("已连接 · {0}", { 0: steam.account?.name || t("Steam 玩家") })}
-            </span>
-          )}
-          <button className="button subtle" disabled={busy} onClick={connect}>
-            {steam.connected ? <Unplug size={14} /> : <Plug size={14} />}
-            {t(steam.connected ? "断开连接" : "连接 Steam")}
-          </button>
-        </div>
-      </header>
       {message(notice || (!steam.connected && steam.error)) && (
         <p className="inline-note workshop-notice" role="status">
           {message(notice || steam.error)}
@@ -475,26 +498,6 @@ export default function SteamWorkshop({
               }));
             }}
           >
-            <div className="workshop-tabs">
-              <button
-                type="button"
-                aria-pressed={tab === "browse"}
-                className={tab === "browse" ? "selected" : ""}
-                onClick={() => setTab("browse")}
-              >
-                <LayoutGrid size={15} />
-                {t("浏览工坊")}
-              </button>
-              <button
-                type="button"
-                aria-pressed={tab === "subscribed"}
-                className={tab === "subscribed" ? "selected" : ""}
-                onClick={() => setTab("subscribed")}
-              >
-                <Library size={15} />
-                {t("我的订阅")}
-              </button>
-            </div>
             <div className="workshop-search">
               <Search size={16} />
               <input
@@ -779,7 +782,7 @@ export default function SteamWorkshop({
                 disabled={busy}
                 onClick={() => perform("open", () => api.openLink("workshop"))}
               >
-                {t("在来源页浏览")}
+                {t("在浏览器中打开")}
                 <ExternalLink size={14} />
               </button>
             </div>
@@ -914,14 +917,11 @@ export default function SteamWorkshop({
               </div>
             </div>
           )}
-
-          <details
-            className="workshop-repair"
-            open={missingCount > 0 || undefined}
-          >
+          {/* discover.md 2.3: filling the current playset is the rail's second card. */}
+          <details className="workshop-repair" open>
             <summary>
               <Download size={15} />
-              <span>{t("补齐预设模组")}</span>
+              <span>{t("补齐当前播放集")}</span>
               <span className="workshop-repair-count">
                 {t("{0} 个模组", { 0: missingCount })}
               </span>
@@ -1069,7 +1069,7 @@ export default function SteamWorkshop({
                 perform("open", () => api.openModPage(`workshop:${detail.id}`))
               }
             >
-              {t("在来源页浏览")}
+              {t("在浏览器中打开")}
               <ExternalLink size={14} />
             </button>
             {detail.subscribed && (

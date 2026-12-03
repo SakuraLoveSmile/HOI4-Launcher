@@ -88,7 +88,6 @@ try {
     getModThumbnail: () => null,
     saveSettings: (patch) => launcher.saveSettings(patch),
     getNews: async () => ({ items: [], source: "fixture" }),
-    getPdxStorageState: async () => ({ storage: {}, busy: false, job: null }),
     getSteamMissingMods: async () => ({ job: null, plan: null }),
     getAccount: async () => ({ status: "signed-out", canRemember: false }),
     getDisplays: async () => [],
@@ -220,7 +219,12 @@ try {
   const status = panel.getByRole("status");
   const button = (name) => panel.getByRole("button", { name, exact: true });
   const settings = async () => {
-    await page.locator("nav .nav-item").last().click();
+    await page.locator("nav .shell-nav__item").last().click();
+    // settings.md 3.5: launcher updates live in the maintenance group.
+    await page
+      .locator(".settings-nav")
+      .getByRole("button", { name: /^维护/ })
+      .click();
     await panel.waitFor();
     await panel.scrollIntoViewIfNeeded();
   };
@@ -301,7 +305,7 @@ try {
   );
   await button("下载更新").click();
   await expectStatus("正在下载并校验");
-  await page.locator("nav .nav-item").first().click();
+  await page.locator("nav .shell-nav__item").first().click();
   await panel.waitFor({ state: "hidden" });
   finishDownload();
   await settings();
@@ -450,8 +454,17 @@ try {
     "a successful retry clears the prior error",
   );
 
+  // The language selector is in the general group; the update panel is in maintenance.
+  await page
+    .locator(".settings-nav")
+    .getByRole("button", { name: /^常规/ })
+    .click();
   await page.getByLabel("界面语言", { exact: true }).selectOption("en");
   await page.getByLabel("Interface language", { exact: true }).waitFor();
+  await page
+    .locator(".settings-nav")
+    .getByRole("button", { name: /^Maintenance/ })
+    .click();
   await expectStatus("A new launcher version is available");
   await page.setViewportSize({ width: 1000, height: 740 });
   await panel.scrollIntoViewIfNeeded();

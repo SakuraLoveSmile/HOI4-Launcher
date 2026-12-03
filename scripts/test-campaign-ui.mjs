@@ -68,6 +68,7 @@ try {
       return child;
     },
   });
+  // A harness profile has finished onboarding: the wizard is not under test here.
   await launcher.saveSettings({
     gameDirectory: game,
     playsets: [
@@ -78,6 +79,7 @@ try {
         modIds: ["local:alpha.mod"],
       },
     ],
+    launcherPreferences: { closeOnLaunch: false, onboardingCompleted: true },
   });
   let campaigns = createCampaignService({
     storageDirectory: path.join(root, "campaigns"),
@@ -89,13 +91,13 @@ try {
     getModThumbnail: (id) => launcher.getModThumbnail(id),
     saveSettings: (p) => launcher.saveSettings(p),
     getNews: async () => ({ items: [], source: "fixture" }),
-    getPdxStorageState: async () => ({ storage: {}, busy: false, job: null }),
     getSteamMissingMods: async () => ({ job: null, plan: null }),
     getCampaigns: () => campaigns.list(),
     getCampaignProgress: () => campaigns.getProgress(),
     cancelCampaignCheck: () => campaigns.cancel(),
     bindCampaign: (input) => campaigns.bind({ ...input, savePath: save }),
     updateCampaign: (id, p) => campaigns.update(id, p),
+    prepareCampaignContinue: (id) => campaigns.prepareContinue(id),
     reviewCampaign: (id) => campaigns.review(id),
     reviewContinueCampaign: () => campaigns.reviewCurrent(),
     acceptCampaignEnvironment: (id) => campaigns.acceptEnvironment(id),
@@ -178,27 +180,54 @@ try {
     await page.goto(origin);
     await page.getByRole("button", { name: "战役档案", exact: true }).click();
     await page
-      .getByRole("button", { name: "绑定本地存档", exact: true })
+      .getByRole("button", { name: "手动绑定存档", exact: true })
       .waitFor();
   };
   await open();
-  await page.getByRole("button", { name: "绑定本地存档", exact: true }).click();
-  await page.getByLabel("战役名称", { exact: true }).waitFor();
-  check(
-    (await campaigns.list()).campaigns[0].backups.length === 1,
-    "binding a save creates a verified backup through the real service",
-  );
+  await page.getByRole("button", { name: "手动绑定存档", exact: true }).click();
+  // The page keeps the name behind a rename dialog and the notes inside 更多操作.
+  await page.getByRole("button", { name: "重命名战役", exact: true }).click();
   await page.getByLabel("战役名称", { exact: true }).fill("中国长期战役");
-  await page.getByLabel("战役备注", { exact: true }).fill("1936：先发展工业");
-  await page.getByRole("button", { name: "保存档案", exact: true }).click();
+  await page.getByRole("button", { name: "确认", exact: true }).click();
+  // The rename is a queued write; give it a tick before polling the service.
+  await page.waitForTimeout(400);
   await until(
     async () => (await campaigns.list()).campaigns[0].name === "中国长期战役",
+  );
+  await page.getByText("更多操作", { exact: true }).click();
+  await page.getByLabel("战役备注", { exact: true }).fill("1936：先发展工业");
+  await page.getByRole("button", { name: "保存备注", exact: true }).click();
+  await page.waitForTimeout(600);
+  console.log(
+    "DEBUG alerts:",
+    JSON.stringify(await page.locator("[role=alert]").allTextContents()),
+  );
+  console.log(
+    "DEBUG notes:",
+    JSON.stringify((await campaigns.list()).campaigns[0].notes),
+  );
+  await until(
+    async () =>
+      (await campaigns.list()).campaigns[0].notes === "1936：先发展工业",
   );
   campaigns = createCampaignService({
     storageDirectory: path.join(root, "campaigns"),
     launcher,
   });
   await open();
+  // The notes live inside the collapsed 更多操作 block, and the detail pane needs the
+  // campaign list before it renders.
+  await page.locator(".campaigns-item").first().waitFor();
+  await page.getByText("更多操作", { exact: true }).click();
+  await page.waitForTimeout(500);
+  console.log(
+    "DEBUG detail:",
+    (await page.locator(".campaigns-detail").innerText())
+      .replace(/\s+/g, " ")
+      .slice(0, 200),
+  );
+  console.log("DEBUG textareas:", await page.locator("textarea").count());
+  await page.getByLabel("战役备注", { exact: true }).waitFor();
   check(
     (await page.getByLabel("战役备注", { exact: true }).inputValue()) ===
       "1936：先发展工业",
@@ -206,7 +235,7 @@ try {
   );
   await write(path.join(mod, "events.txt"), "two");
   await page
-    .getByRole("button", { name: "检查并继续战役", exact: true })
+    .getByRole("button", { name: "按当时的配置继续", exact: true })
     .click();
   const review = page.getByRole("dialog", {
     name: "继续战役前检查",
@@ -236,7 +265,9 @@ try {
     "confirmed campaign selects the recorded save",
   );
   await open();
+  await page.locator(".campaigns-item").first().waitFor();
   await write(save, "save-two");
+  await page.getByText("更多操作", { exact: true }).click();
   await page.getByRole("button", { name: "恢复选中备份", exact: true }).click();
   const restore = page.getByRole("dialog", {
     name: "恢复存档备份",
@@ -258,7 +289,7 @@ try {
   });
   await open();
   await page
-    .getByRole("button", { name: "检查并继续战役", exact: true })
+    .getByRole("button", { name: "按当时的配置继续", exact: true })
     .click();
   await review.waitFor();
   check(

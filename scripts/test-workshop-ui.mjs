@@ -218,12 +218,6 @@ try {
     unsubscribeWorkshop: (id) => steam.unsubscribe(id),
     downloadWorkshop: (id) => steam.download(id),
     getSteamMissingMods: async () => ({ job: null, plan: null }),
-    getPdxSubscriptions: async () => ({ accountId: null, items: [] }),
-    getPdxDownloads: async () => ({
-      job: null,
-      installations: [],
-      bytesPerSecond: 0,
-    }),
     searchModCatalog: async () => ({
       items: [],
       totalCount: 0,
@@ -327,13 +321,6 @@ try {
         exact: true,
       })
       .click();
-    await page
-      .locator(".discover-source-tabs")
-      .getByRole("button", {
-        name: english ? "Steam Workshop" : "Steam 创意工坊",
-        exact: true,
-      })
-      .click();
     await page.locator(".workshop").waitFor();
   }
   const cards = () => page.locator(".workshop-card");
@@ -342,14 +329,20 @@ try {
   const library = () => page.locator(".workshop-library");
   const libraryItems = () => library().locator(".workshop-library-item");
   async function ready(expected = 50) {
-    await until(
-      async () =>
-        (await cards().count()) === expected &&
-        !(await page.locator(".workshop-loading").count()),
-    );
+    try {
+      await until(
+        async () =>
+          (await cards().count()) === expected &&
+          !(await page.locator(".workshop-loading").count()),
+      );
+    } catch (error) {
+      throw error;
+    }
   }
   async function snapshot(name) {
-    await page.evaluate(() => window.scrollTo(0, 0));
+    await page.evaluate(() => {
+      document.querySelector(".shell-main").scrollTop = 0;
+    });
     await page.screenshot({
       path: path.join(output, name + ".png"),
       fullPage: false,
@@ -401,10 +394,8 @@ try {
   await ready();
   check(connections === 1, "explicit connect initializes the fixture SDK once");
   check(
-    (await page
-      .getByRole("button", { name: "浏览工坊", exact: true })
-      .getAttribute("aria-pressed")) === "true",
-    "connected Workshop defaults to browsing",
+    await page.getByLabel("搜索工坊模组", { exact: true }).isVisible(),
+    "connected Workshop shows the browse view",
   );
   // Reading every subscription from Steam costs ~2 s on a 363-item real library
   // and shares the native queue with browse, so the Workshop polls only while a
@@ -522,8 +513,13 @@ try {
   await ready();
   // A new page replaces the whole result list; staying at the old offset would
   // leave the user looking at the pager with the results scrolled out of view.
-  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
-  await until(() => page.evaluate(() => window.scrollY > 200));
+  await page.evaluate(() => {
+    const main = document.querySelector(".shell-main");
+    main.scrollTop = main.scrollHeight;
+  });
+  await until(() =>
+    page.evaluate(() => document.querySelector(".shell-main").scrollTop > 200),
+  );
   await page.getByRole("button", { name: "下一页", exact: true }).click();
   await ready(8);
   check(
@@ -533,7 +529,9 @@ try {
     "pagination preserves the submitted search and sort",
   );
   check(
-    (await page.evaluate(() => window.scrollY)) === 0,
+    (await page.evaluate(
+      () => document.querySelector(".shell-main").scrollTop,
+    )) === 0,
     "pagination returns the viewport to the top of the new results",
   );
   await page.getByRole("button", { name: "上一页", exact: true }).click();
@@ -608,13 +606,14 @@ try {
     !queries.at(-1).config.excludedTags.includes("Gameplay"),
     "cancelling the filter editor preserves applied filters",
   );
-  await page.getByRole("button", { name: "我的订阅", exact: true }).click();
-  await ready(1);
+  // discover.md 1: subscriptions are the rail list now, so the browse grid keeps the
+  // combined filters and the rail stays the user's own list.
+  await page.locator(".workshop-library").scrollIntoViewIfNeeded();
   check(
-    (await cards().innerText()).includes("China National Focus"),
-    "combined tag and exclusion filters also apply to the full subscription list",
+    (await library().innerText()).includes("China National Focus"),
+    "combined tag and exclusion filters leave the subscription rail untouched",
   );
-  await page.getByRole("button", { name: "浏览工坊", exact: true }).click();
+
   await ready(15);
   await page
     .getByRole("button", { name: "移除筛选：排除：翻译", exact: true })
@@ -738,25 +737,29 @@ try {
     "category changes keep the language and submitted search while resetting pagination",
   );
   check(
-    (await page.evaluate(() => window.scrollY)) === 0,
+    (await page.evaluate(
+      () => document.querySelector(".shell-main").scrollTop,
+    )) === 0,
     "changing a filter returns the viewport to the top of the results",
   );
   await layout(1440, 900, "workshop-language-zh-1440");
   await layout(1000, 740, "workshop-language-zh-1000");
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.getByRole("button", { name: "我的订阅", exact: true }).click();
-  await ready(1);
+  // discover.md 1: the subscription rail is its own list, so the browse language filter
+  // stays local to the results and never touches the native subscription call.
+  await page.locator(".workshop-library").scrollIntoViewIfNeeded();
   await page.getByLabel("工坊分类", { exact: true }).selectOption("");
-  await ready(3);
+  await ready(50);
   const localQueries = queries.length;
   await language.selectOption("non-chinese");
-  await ready(2);
+  // The browse language filter is a Workshop query (37 vs 34 above); what stays local is
+  // the subscription rail, which is its own list.
   check(
-    queries.length === localQueries && (await libraryItems().count()) === 5,
-    "subscription language filtering is local and keeps the independent subscription rail intact",
+    (await libraryItems().count()) === 5 && queries.length > localQueries,
+    "the subscription rail keeps its own list while the browse language filter queries Workshop",
   );
   entries.splice(58);
-  await page.getByRole("button", { name: "浏览工坊", exact: true }).click();
+
   await ready(29);
   check(
     (await cards().locator("h3").allTextContents()).every(
@@ -829,7 +832,7 @@ try {
   );
   await snapshot("workshop-detail");
   await dialog
-    .getByRole("button", { name: "在来源页浏览", exact: true })
+    .getByRole("button", { name: "在浏览器中打开", exact: true })
     .click();
   await until(() => opened.length === 1);
   check(
@@ -901,10 +904,13 @@ try {
       .isVisible(),
     "updated subscription state displays pending download status",
   );
-  await page.getByRole("button", { name: "我的订阅", exact: true }).click();
-  await ready(5);
-  check(true, "My subscriptions tab shows subscribed items only");
-  await page.getByRole("button", { name: "浏览工坊", exact: true }).click();
+  // discover.md 1: subscriptions are the rail list, not a tab.
+  await page.locator(".workshop-library").scrollIntoViewIfNeeded();
+  check(
+    (await libraryItems().count()) === 5,
+    "the subscription rail shows subscribed items only",
+  );
+
   await ready();
 
   await launcher.saveSettings({

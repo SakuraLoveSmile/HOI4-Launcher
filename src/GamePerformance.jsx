@@ -114,7 +114,7 @@ function PerformanceChart({ session, comparison, kind }) {
           {memory ? <MemoryStick size={18} /> : <Cpu size={18} />}
           {title}
         </h2>
-        <span>{memory ? "GiB" : t("占整机 CPU")}</span>
+        <span translate="no">{memory ? "GiB" : t("占整机 CPU")}</span>
       </div>
       {available ? (
         <div className="performance-plot">
@@ -334,7 +334,7 @@ function SessionComparison({
       aria-label={t("两次游玩对比")}
     >
       <h2>{t("两次游玩对比")}</h2>
-      <p className="section-description">
+      <p className="section-description" translate="no">
         A · {session.playsetName} · {formatTime(session.startedAt)}
         <br />B · {comparison.playsetName} · {formatTime(comparison.startedAt)}
       </p>
@@ -398,6 +398,7 @@ export default function GamePerformance({
   perform,
   busy,
   preview = false,
+  campaignOf = null,
 }) {
   const { t, message, locale } = useI18n();
   const [data, setData] = useState(null);
@@ -606,9 +607,12 @@ export default function GamePerformance({
               <option value="">{t("暂无游玩记录")}</option>
             )}
             {data?.sessions.map((item) => (
-              <option value={item.id} key={item.id}>
-                {formatTime(item.startedAt)} · {item.playsetName} ·{" "}
-                {status(item.status)}
+              <option value={item.id} key={item.id} translate="no">
+                {formatTime(item.startedAt)} · {item.playsetName}
+                {campaignOf?.(item.id)
+                  ? " · " + t("战役 {0}", { 0: campaignOf(item.id) })
+                  : ""}{" "}
+                · {status(item.status)}
               </option>
             ))}
           </select>
@@ -633,7 +637,9 @@ export default function GamePerformance({
               .filter((item) => item.id !== selectedId)
               .map((item) => (
                 <option key={item.id} value={item.id}>
-                  {formatTime(item.startedAt)} · {item.playsetName}
+                  <span translate="no">
+                    {formatTime(item.startedAt)} · {item.playsetName}
+                  </span>
                 </option>
               ))}
           </select>
@@ -671,20 +677,25 @@ export default function GamePerformance({
               <span className={`performance-status ${session.status}`}>
                 {status(session.status)}
               </span>
-              <h2>{session.playsetName}</h2>
+              <h2 translate="no">{session.playsetName}</h2>
               <p>
-                {session.instanceName} · {session.gameVersion || t("未识别")} ·{" "}
-                {t("{0} 个已启用模组", { 0: number(session.modCount, 0) })}
+                <span translate="no">
+                  {session.instanceName} · {session.gameVersion || t("未识别")}
+                </span>
+                · {t("{0} 个已启用模组", { 0: number(session.modCount, 0) })}
+                {campaignOf?.(session.id)
+                  ? " · " + t("战役 {0}", { 0: campaignOf(session.id) })
+                  : ""}
               </p>
             </div>
             <dl>
               <div>
                 <dt>{t("开始时间")}</dt>
-                <dd>{formatTime(session.startedAt)}</dd>
+                <dd translate="no">{formatTime(session.startedAt)}</dd>
               </div>
               <div>
                 <dt>{t("结束时间")}</dt>
-                <dd>
+                <dd translate="no">
                   {session.status === "recording"
                     ? t("游戏运行中")
                     : formatTime(session.endedAt)}
@@ -716,7 +727,7 @@ export default function GamePerformance({
                 <MemoryStick size={16} />
                 {t("物理内存峰值")}
               </span>
-              <strong>{bytes(session.memoryPeakBytes)}</strong>
+              <strong translate="no">{bytes(session.memoryPeakBytes)}</strong>
               <small>
                 {t("平均 {0}", { 0: bytes(session.memoryAverageBytes) })}
               </small>

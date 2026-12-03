@@ -106,11 +106,11 @@ export default function LauncherUpdates({ api, busy, running, Dialog }) {
     <section className="panel settings-panel launcher-updates">
       <div className="section-heading">
         <h2>{t("启动器更新")}</h2>
-        <span className="section-count">
+        <span className="section-count" translate="no">
           v{update.currentVersion || version}
         </span>
       </div>
-      <p className="section-description">
+      <p className="section-description" translate="no">
         GitHub · SakuraLoveSmile/HOI4-Launcher
       </p>
       <p role="status" aria-live="polite" className="launcher-update-status">

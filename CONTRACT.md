@@ -1,4 +1,6 @@
-# IRONCLAD backend / desktop contract · 0.30.0
+# IRONCLAD backend / desktop contract · 0.41.0
+
+0.41.0 多语言余量与界面缩放（Roadmap 3 的 P6）。`launcherPreferences` 新增 `uiScale`（90/100/110/125，其它值报错）。新增 `electron/ui-scale.cjs`（四档系数、最小尺寸 1000×740 乘比例、工作区回落、Ctrl/Cmd 缩放键判定）与 `src/i18n-pseudo.mjs`（同形字母替换、占位符保留、方括号与波浪号补到 1.4 倍）。主进程在首次 `launcher:state` 时应用 `setZoomFactor` 与最小尺寸，`setVisualZoomLevelLimits(1,1)` 关闭捏合，`zoom-changed` 与 `before-input-event` 拦住 Ctrl+滚轮与 Ctrl±/0。伪语言只在开发版与预览出现，不写设置文件。
 
 0.30.0 修按实际使用中发现的问题，未改 IPC 名称、参数、磁盘格式与安全检查。
 窗口关闭时保存尺寸、位置与最大化状态到 `<userData>/window-state.json`

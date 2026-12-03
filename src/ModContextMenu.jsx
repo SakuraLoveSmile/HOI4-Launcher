@@ -322,15 +322,16 @@ export default function ModContextMenu({
       )}
       {item(
         ExternalLink,
-        mod.source === "pdx" ? "打开模组来源页" : "打开工坊页面",
+        "打开工坊页面",
         () => action(() => api.openModPage(mod.id)),
-        !remote || !api.openModPage,
+        mod.source === "pdx" || !remote || !api.openModPage,
       )}
       {item(
         RefreshCw,
         "更新模组",
         () => action(() => api.updateMod(mod.id), "模组更新请求已提交"),
-        running || !remote || !api.updateMod,
+        // Contract 16.3: an installed Paradox mod is read-only, so it has no update.
+        running || mod.source === "pdx" || !remote || !api.updateMod,
       )}
       {item(
         GitBranch,
@@ -360,7 +361,8 @@ export default function ModContextMenu({
         Trash2,
         "删除模组",
         () => setDialog("delete"),
-        running || !deletable || !api.deleteMod,
+        // Contract 16.3: no uninstall path for a read-only Paradox mod.
+        running || mod.source === "pdx" || !deletable || !api.deleteMod,
         true,
       )}
     </div>

@@ -8,9 +8,9 @@ const yauzl = require("yauzl");
 const data = require("./managed-data.cjs");
 const { parseDescriptor } = require("./mod-authoring.cjs");
 const {
-  normalizePdxPatchPath,
-  pdxPatchPathKey,
-} = require("./pdx-patch-path.cjs");
+  normalizeRelativePath,
+  relativePathKey,
+} = require("./relative-path.cjs");
 const {
   captureEnvironment,
   validateEnvironment,
@@ -61,7 +61,7 @@ function aborted(signal) {
 }
 function relative(v) {
   try {
-    const name = normalizePdxPatchPath(v);
+    const name = normalizeRelativePath(v);
     if (name !== v) throw failure();
     return name;
   } catch {
@@ -72,7 +72,7 @@ function namespace(seen, name, directory, explicit = true) {
   const parts = name.split("/");
   for (let i = 1; i <= parts.length; i++) {
     const current = parts.slice(0, i).join("/"),
-      key = pdxPatchPathKey(current),
+      key = relativePathKey(current),
       leaf = i === parts.length;
     const type = !leaf || directory ? "directory" : "file",
       old = seen.get(key);

@@ -117,9 +117,11 @@ test("a missing installation is read-only and defaults to an empty playset", asy
   assert.equal(result.game.found, false);
   assert.deepEqual(result.mods, []);
   assert.equal(result.settings.playsets[0].name, "默认预设");
+  // Contract 15.1: a profile created now has never seen the onboarding wizard.
   assert.deepEqual(result.settings.launcherPreferences, {
     closeOnLaunch: false,
     language: "zh-hans",
+    onboardingCompleted: false,
   });
   assert.equal(f.calls.length, 0);
   await assert.rejects(fs.stat(f.settingsPath), { code: "ENOENT" });
@@ -1865,4 +1867,24 @@ test("managed PDX installs take precedence over old official registrations while
     null,
   );
   assert.deepEqual(await fs.readFile(official), before);
+});
+
+test("interface scale accepts the four fixed steps only", async (t) => {
+  const f = await fixture(t);
+  for (const uiScale of [90, 100, 110, 125]) {
+    await f.service.saveSettings({
+      launcherPreferences: { closeOnLaunch: false, uiScale },
+    });
+    assert.equal(
+      (await f.service.getState()).settings.launcherPreferences.uiScale,
+      uiScale,
+    );
+  }
+  for (const uiScale of [0, 50, 99, 120, 150, "100", null])
+    await assert.rejects(
+      f.service.saveSettings({
+        launcherPreferences: { closeOnLaunch: false, uiScale },
+      }),
+      /界面缩放无效/,
+    );
 });

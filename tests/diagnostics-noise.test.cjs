@@ -47,7 +47,6 @@ test("window actions stay in the log while polling does not", async () => {
     "steam:state",
     "steam-missing:state",
     "news:state",
-    "pdx:state",
     "update:state",
     "launcher:state",
     "launcher:status",

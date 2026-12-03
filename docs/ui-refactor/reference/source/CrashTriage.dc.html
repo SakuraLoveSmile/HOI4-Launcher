@@ -1,0 +1,294 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>IRONCLAD · 崩溃排查</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0;background:#111419}
+*{box-sizing:border-box}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+button:disabled{opacity:.35;cursor:not-allowed}
+a{color:#dfc38c;text-decoration:none}
+a:hover{color:#efd6a8}
+:focus-visible{outline:2px solid #dfc38c;outline-offset:2px}
+input::placeholder,textarea::placeholder{color:#7f8b9c}
+kbd{display:inline-block;min-width:20px;padding:0 5px;border:1px solid #424c5b;border-bottom-width:2px;border-radius:4px;background:#20252d;color:#c5ccd7;font:11px/16px Consolas,'SF Mono',Menlo,monospace;text-align:center}
+::-webkit-scrollbar{width:8px;height:8px}
+::-webkit-scrollbar-thumb{background:#424c5b;border-radius:4px}
+::-webkit-scrollbar-track{background:transparent}
+@media (max-width:900px){.ic-cmd{display:none!important}}
+@media (max-width:760px){.ic-root{height:auto!important}.ic-shell{flex-direction:column!important}.ic-side{width:auto!important;border-right:0!important}.ic-main{overflow:visible!important}}
+@media (max-width:1100px){.ct-grid{grid-template-columns:1fr!important}}
+</style>
+</helmet>
+<div class="ic-root" style="position:relative;height:100vh;min-height:640px;display:flex;flex-direction:column;background:#111419;color:#e9ebef;font-family:'Segoe UI','Microsoft YaHei UI','Microsoft YaHei',-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB',sans-serif;font-size:14px;line-height:1.5">
+<header style="position:relative;height:36px;flex:0 0 auto;display:flex;align-items:center;gap:10px;padding-left:14px;background:#0e1116;border-bottom:1px solid #1d2128;font-size:12px;color:#9aa3b2">
+<span style="display:grid;place-items:center;width:20px;height:20px;border:1px solid #dfc38c40;border-radius:4px;color:#dfc38c;font-weight:700;line-height:1">IC</span>
+<span style="letter-spacing:.12em;color:#c5ccd7">IRONCLAD</span>
+<span style="margin-left:auto;padding:2px 8px;border:1px solid #dfc38c40;border-radius:4px;color:#dfc38c">布局原型 · 示例数据</span>
+<div style="display:flex">
+<button type="button" aria-label="最小化" style="width:46px;height:36px;display:grid;place-items:center;border:0;background:transparent;color:#9aa3b2"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" style="fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round"><path d="M5 12h14"></path></svg></button>
+<button type="button" aria-label="最大化或还原" style="width:46px;height:36px;display:grid;place-items:center;border:0;background:transparent;color:#9aa3b2"><svg width="12" height="12" viewBox="0 0 24 24" aria-hidden="true" style="fill:none;stroke:currentColor;stroke-width:1.8"><path d="M5 5h14v14H5z"></path></svg></button>
+<button type="button" aria-label="关闭启动器" style="width:46px;height:36px;display:grid;place-items:center;border:0;background:transparent;color:#9aa3b2"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" style="fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round"><path d="M18 6 6 18M6 6l12 12"></path></svg></button>
+</div>
+</header>
+<div class="ic-shell" style="flex:1;min-height:0;display:flex">
+<aside class="ic-side" style="width:224px;flex:0 0 auto;display:flex;flex-direction:column;padding:16px 12px 12px;background:#14171c;border-right:1px solid #232830;overflow-y:auto">
+<div style="display:flex;align-items:center;gap:10px;height:40px;padding:0 8px">
+<span aria-hidden="true" style="display:flex;align-items:flex-end;gap:3px;height:20px"><span style="width:4px;height:20px;border-radius:1px;background:#dfc38c;transform:skewX(-14deg)"></span><span style="width:4px;height:16px;border-radius:1px;background:#dfc38c;opacity:.75;transform:skewX(-14deg)"></span><span style="width:4px;height:12px;border-radius:1px;background:#dfc38c;opacity:.5;transform:skewX(-14deg)"></span></span>
+<strong style="font-size:16px;font-weight:700;letter-spacing:.14em">IRONCLAD</strong>
+</div>
+<nav aria-label="主导航" style="display:flex;flex-direction:column;gap:2px;margin-top:12px">
+<a href="Main.dc.html" style="display:flex;align-items:center;gap:12px;height:40px;padding:0 12px;border-radius:6px;font-size:14px;color:#c5ccd7"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" style="flex:0 0 auto;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;"><path d="M3 3h7v7H3zM14 3h7v7h-7zM14 14h7v7h-7zM3 14h7v7H3z"></path></svg><span style="flex:1">总览</span></a>
+<a href="Mods.dc.html" aria-current="page" style="display:flex;align-items:center;gap:12px;height:40px;padding:0 12px;border-radius:6px;font-size:14px;background:#232933;color:#e9ebef"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" style="flex:0 0 auto;fill:none;stroke:#dfc38c;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;"><path d="M12 2 2 7l10 5 10-5-10-5z"></path><path d="M2 17l10 5 10-5"></path><path d="M2 12l10 5 10-5"></path></svg><span style="flex:1">模组管理</span><span style="font-size:12px;color:#7f8b9c">26</span></a>
+<a href="Unchanged.dc.html" style="display:flex;align-items:center;gap:12px;height:40px;padding:0 12px;border-radius:6px;font-size:14px;color:#c5ccd7"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" style="flex:0 0 auto;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;"><path d="M16.5 9.4 7.55 4.24"></path><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path><path d="M3.27 6.96 12 12.01l8.73-5.05M12 22.08V12"></path></svg><span style="flex:1">DLC 管理</span></a>
+<a href="Discover.dc.html" style="display:flex;align-items:center;gap:12px;height:40px;padding:0 12px;border-radius:6px;font-size:14px;color:#c5ccd7"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" style="flex:0 0 auto;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;"><path d="M19 11a8 8 0 1 1-16 0 8 8 0 0 1 16 0z"></path><path d="M21 21l-4.35-4.35"></path></svg><span style="flex:1">发现模组</span></a>
+<hr style="height:1px;margin:8px 12px;border:0;background:#262b33">
+<a href="Campaigns.dc.html" style="display:flex;align-items:center;gap:12px;height:40px;padding:0 12px;border-radius:6px;font-size:14px;color:#c5ccd7"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" style="flex:0 0 auto;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><path d="M14 2v6h6"></path><path d="M16 13H8M16 17H8M10 9H8"></path></svg><span style="flex:1">战役档案</span></a>
+<a href="Unchanged.dc.html" style="display:flex;align-items:center;gap:12px;height:40px;padding:0 12px;border-radius:6px;font-size:14px;color:#c5ccd7"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" style="flex:0 0 auto;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;"><path d="M22 12h-4l-3 9L9 3l-3 9H2"></path></svg><span style="flex:1">游戏统计</span></a>
+<a href="Unchanged.dc.html" style="display:flex;align-items:center;gap:12px;height:40px;padding:0 12px;border-radius:6px;font-size:14px;color:#c5ccd7"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" style="flex:0 0 auto;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path></svg><span style="flex:1">本地项目</span></a>
+<hr style="height:1px;margin:8px 12px;border:0;background:#262b33">
+<a href="Settings.dc.html" style="display:flex;align-items:center;gap:12px;height:40px;padding:0 12px;border-radius:6px;font-size:14px;color:#c5ccd7"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" style="flex:0 0 auto;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;"><path d="M20 7h-9M14 17H5"></path><path d="M20 17a3 3 0 1 1-6 0 3 3 0 0 1 6 0z"></path><path d="M10 7a3 3 0 1 1-6 0 3 3 0 0 1 6 0z"></path></svg><span style="flex:1">设置</span></a>
+</nav>
+<div style="flex:1;min-height:8px"></div>
+<section aria-label="启动游戏" style="position:relative;display:flex;flex-direction:column;gap:8px;padding:12px;border:1px solid #2a3039;border-radius:10px;background:#191d24">
+<label style="display:flex;flex-direction:column;gap:4px;font-size:12px;color:#9aa3b2">游戏版本
+<select style="height:32px;padding:0 8px;border:1px solid #303640;border-radius:6px;background:#12171f;color:#e9ebef;font-size:13px"><option>默认版本 · 1.17.1</option><option>1.12 独立安装</option></select>
+</label>
+<sc-if value="{{inProgress}}" hint-placeholder-val="{{ true }}">
+<div style="display:flex;flex-direction:column;gap:4px;font-size:12px;color:#9aa3b2">播放集
+<div style="height:32px;display:flex;align-items:center;gap:6px;padding:0 8px;border:1px dashed #dfc38c80;border-radius:6px;background:#12171f;color:#e9ebef;font-size:13px"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" style="flex:0 0 auto;fill:none;stroke:#dfc38c;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;"><path d="M9 3h6"></path><path d="M10 3v6L4.5 18.5A2 2 0 0 0 6.3 21h11.4a2 2 0 0 0 1.8-2.5L14 9V3"></path><path d="M7.5 15h9"></path></svg><span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">排查 · 我的 1936</span></div>
+</div>
+</sc-if>
+<sc-if value="{{isDone}}" hint-placeholder-val="{{ false }}">
+<label style="display:flex;flex-direction:column;gap:4px;font-size:12px;color:#9aa3b2">播放集
+<select style="height:32px;padding:0 8px;border:1px solid #303640;border-radius:6px;background:#12171f;color:#e9ebef;font-size:13px"><option>我的 1936</option><option>原版战役</option><option>Kaiserreich 联机</option></select>
+</label>
+</sc-if>
+<a href="Mods.dc.html" style="align-self:flex-start;font-size:12px;color:#9aa3b2">{{dockSummary}}</a>
+<sc-if value="{{inProgress}}" hint-placeholder-val="{{ true }}"><button type="button" style="height:40px;display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:0 18px;border:0;border-radius:6px;background:#dfc38c;color:#25221d;font-size:14px;font-weight:600;white-space:nowrap;width:100%;height:44px;font-size:16px"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" style="flex:0 0 auto;fill:currentColor;"><path d="M6 4l14 8-14 8z"></path></svg>启动测试</button></sc-if>
+<sc-if value="{{isDone}}" hint-placeholder-val="{{ false }}"><div style="display:flex"><button type="button" style="flex:1;height:44px;display:flex;align-items:center;justify-content:center;gap:8px;border:0;border-radius:6px 0 0 6px;background:#dfc38c;color:#25221d;font-size:16px;font-weight:600"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" style="flex:0 0 auto;fill:currentColor;"><path d="M6 4l14 8-14 8z"></path></svg>启动游戏</button><button type="button" aria-label="启动模式" style="width:56px;height:44px;display:flex;align-items:center;justify-content:center;gap:2px;border:0;border-left:1px solid #b49e72;border-radius:0 6px 6px 0;background:#dfc38c;color:#25221d;font-size:12px">标准<svg width="12" height="12" viewBox="0 0 24 24" aria-hidden="true" style="flex:0 0 auto;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;"><path d="M6 9l6 6 6-6"></path></svg></button></div></sc-if>
+<sc-if value="{{inProgress}}" hint-placeholder-val="{{ true }}"><p style="margin:0;display:flex;align-items:center;gap:6px;font-size:12px;color:#e3c38b"><span style="width:6px;height:6px;flex:0 0 auto;border-radius:50%;background:#e3c38b"></span>排查中 · 第 {{roundNo}} 轮</p></sc-if>
+<sc-if value="{{isDone}}" hint-placeholder-val="{{ false }}"><p style="margin:0;display:flex;align-items:center;gap:6px;font-size:12px;color:#9aa3b2"><span style="width:6px;height:6px;flex:0 0 auto;border-radius:50%;background:#91c8ad"></span>游戏已就绪</p></sc-if>
+</section>
+</aside>
+<main class="ic-main" style="flex:1;min-width:0;overflow-y:auto;padding:24px 28px 32px">
+<div style="max-width:1120px;display:flex;flex-direction:column;gap:16px">
+<a href="Mods.dc.html" style="align-self:flex-start;display:inline-flex;align-items:center;gap:4px;font-size:13px;color:#9aa3b2"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" style="flex:0 0 auto;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;"><path d="M19 12H5"></path><path d="M11 18l-6-6 6-6"></path></svg>模组管理</a>
+<header style="display:flex;align-items:flex-start;gap:12px;flex-wrap:wrap">
+<div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:4px">
+<h1 style="margin:0;font-size:20px;font-weight:600;line-height:1.3">找出导致崩溃的模组</h1>
+<p style="margin:0;font-size:13px;color:#9aa3b2">上次启动 11/29 21:14 · 我的 1936 · 进入游戏 3 分钟后退出 · 退出码 <code style="font-family:Consolas,'SF Mono',Menlo,monospace;font-size:12px;color:#c5ccd7">0xC0000005</code></p>
+</div>
+<sc-if value="{{inProgress}}" hint-placeholder-val="{{ true }}"><button type="button" onClick="{{restart}}" style="height:32px;display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:0 12px;border:1px solid #303640;border-radius:6px;background:transparent;color:#e9ebef;font-size:13px;white-space:nowrap">从头开始</button></sc-if>
+</header>
+
+<section aria-labelledby="sus-title" style="display:flex;flex-direction:column;gap:12px;padding:16px 20px;border:1px solid #2a3039;border-radius:10px;background:#191d24">
+<div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+<h2 id="sus-title" style="margin:0;font-size:16px;font-weight:600">{{progressTitle}}</h2>
+<span style="font-size:12px;color:#9aa3b2">{{progressSub}}</span>
+<ol aria-label="排查进度" style="margin:0 0 0 auto;padding:0;list-style:none;display:flex;gap:4px">
+<sc-for list="{{steps}}" as="p" hint-placeholder-count="4">
+<li title="{{p.label}}" style="width:36px;height:6px;border:1px solid {{p.line}};border-radius:3px;background:{{p.bg}}"></li>
+</sc-for>
+</ol>
+</div>
+<ul style="margin:0;padding:0;list-style:none;display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:8px">
+<sc-for list="{{units}}" as="u" hint-placeholder-count="11">
+<li style="min-width:0;display:flex;flex-direction:column;gap:2px;padding:8px 10px;border:1px solid {{u.line}};border-radius:8px;background:{{u.bg}}">
+<span title="{{u.name}}" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;color:{{u.fg}};text-decoration:{{u.deco}}">{{u.name}}</span>
+<span style="font-size:11px;color:{{u.sfg}}">{{u.state}}</span>
+</li>
+</sc-for>
+</ul>
+<p style="margin:0;font-size:12px;color:#9aa3b2">有依赖关系的模组绑在一起测试，Kaiserreich 和它的汉化算一组。每轮只启用一半嫌疑模组，12 个模组最多 4 轮就能找到单个问题模组。</p>
+</section>
+
+<div class="ct-grid" style="display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:16px;align-items:start">
+<div style="min-width:0">
+<sc-if value="{{inProgress}}" hint-placeholder-val="{{ true }}">
+<section aria-labelledby="round-title" style="display:flex;flex-direction:column;gap:14px;padding:20px 24px;border:1px solid #2a3039;border-radius:10px;background:#191d24">
+<h2 id="round-title" style="margin:0;font-size:18px;font-weight:600">第 {{roundNo}} 轮</h2>
+<p style="margin:0;font-size:13px;color:#c5ccd7">只启用下面 {{testCount}} 组（{{testMods}} 个模组），其余模组都停用。点左下角“启动测试”，进游戏后重复一遍会崩溃的操作，比如读档或打开出问题的界面。</p>
+<div style="display:flex;flex-direction:column;gap:6px">
+<h3 style="margin:0;font-size:13px;font-weight:600;color:#9aa3b2">这一轮启用</h3>
+<ul style="margin:0;padding:0;list-style:none;display:flex;flex-wrap:wrap;gap:6px">
+<sc-for list="{{testList}}" as="t" hint-placeholder-count="3"><li style="display:inline-flex;align-items:center;gap:4px;height:22px;padding:0 8px;border-radius:999px;font-size:12px;white-space:nowrap;color:#e9ebef;border:1px solid #dfc38c80;background:#dfc38c10">{{t.name}}</li></sc-for>
+</ul>
+</div>
+<div style="display:flex;flex-direction:column;gap:6px">
+<h3 style="margin:0;font-size:13px;font-weight:600;color:#9aa3b2">这一轮停用，仍有嫌疑</h3>
+<ul style="margin:0;padding:0;list-style:none;display:flex;flex-wrap:wrap;gap:6px">
+<sc-for list="{{waitList}}" as="t" hint-placeholder-count="3"><li style="display:inline-flex;align-items:center;gap:4px;height:22px;padding:0 8px;border-radius:999px;font-size:12px;white-space:nowrap;color:#9aa3b2;border:1px solid #303640">{{t.name}}</li></sc-for>
+</ul>
+</div>
+<div style="display:flex;flex-direction:column;gap:10px;padding-top:14px;border-top:1px solid #262b33">
+<span style="font-size:14px;font-weight:600">测试完了，游戏还会崩溃吗？</span>
+<div style="display:flex;gap:8px;flex-wrap:wrap">
+<button type="button" onClick="{{answerCrash}}" style="height:32px;display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:0 12px;border:1px solid #303640;border-radius:6px;background:transparent;color:#e9ebef;font-size:13px;white-space:nowrap;height:40px;padding:0 16px"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" style="flex:0 0 auto;fill:none;stroke:#efb2a8;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;"><path d="M18 6 6 18M6 6l12 12"></path></svg>还会崩</button>
+<button type="button" onClick="{{answerOk}}" style="height:32px;display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:0 12px;border:1px solid #303640;border-radius:6px;background:transparent;color:#e9ebef;font-size:13px;white-space:nowrap;height:40px;padding:0 16px"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" style="flex:0 0 auto;fill:none;stroke:#91c8ad;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;"><path d="M20 6 9 17l-5-5"></path></svg>没崩了</button>
+</div>
+<span style="font-size:12px;color:#9aa3b2">答错了可以在右侧记录里退回上一轮。</span>
+</div>
+</section>
+</sc-if>
+<sc-if value="{{isDone}}" hint-placeholder-val="{{ false }}">
+<section aria-labelledby="result-title" style="display:flex;flex-direction:column;gap:14px;padding:20px 24px;border:1px solid #85534f;border-radius:10px;background:#191d24">
+<div style="display:flex;align-items:center;gap:10px">
+<span style="display:flex;color:#efb2a8"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" style="flex:0 0 auto;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path><path d="M12 9v4M12 17h.01"></path></svg></span>
+<h2 id="result-title" style="margin:0;font-size:18px;font-weight:600">找到了：{{culprit}}</h2>
+</div>
+<p style="margin:0;font-size:13px;color:#c5ccd7">{{reason}}</p>
+<p style="margin:0;font-size:12px;color:#9aa3b2">用了 {{roundCount}} 轮。临时播放集“排查 · 我的 1936”已删除，原播放集没有改动。</p>
+<sc-if value="{{notDisabled}}" hint-placeholder-val="{{ true }}">
+<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+<button type="button" onClick="{{disableCulprit}}" style="height:40px;display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:0 16px;border:1px solid #dfc38c;border-radius:6px;background:transparent;color:#dfc38c;font-size:14px;font-weight:600;white-space:nowrap">在“我的 1936”中停用它</button>
+<button type="button" onClick="{{restart}}" style="height:32px;display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:0 12px;border:1px solid #303640;border-radius:6px;background:transparent;color:#e9ebef;font-size:13px;white-space:nowrap;height:40px">重新排查</button>
+<a href="Discover.dc.html" style="display:inline-flex;align-items:center;gap:4px;font-size:13px">在创意工坊看评论<svg width="13" height="13" viewBox="0 0 24 24" aria-hidden="true" style="flex:0 0 auto;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path><path d="M15 3h6v6"></path><path d="M10 14 21 3"></path></svg></a>
+</div>
+</sc-if>
+<sc-if value="{{wasDisabled}}" hint-placeholder-val="{{ false }}">
+<p style="margin:0;display:flex;align-items:center;gap:8px;padding:10px 12px;border:1px solid #91c8ad40;border-radius:8px;background:#91c8ad0d;font-size:13px"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" style="flex:0 0 auto;fill:none;stroke:#91c8ad;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;"><path d="M20 6 9 17l-5-5"></path></svg><span style="flex:1">已在“我的 1936”中停用 {{culprit}}，可以正常启动游戏了。</span><button type="button" onClick="{{undoDisable}}" style="display:inline-flex;align-items:center;gap:4px;padding:0;border:0;background:transparent;color:#dfc38c;font-size:13px;font-weight:600"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" style="flex:0 0 auto;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;"><path d="M9 14 4 9l5-5"></path><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"></path></svg>撤销</button></p>
+</sc-if>
+</section>
+</sc-if>
+</div>
+
+<aside aria-labelledby="log-title" style="display:flex;flex-direction:column;gap:12px;padding:16px 20px;border:1px solid #2a3039;border-radius:10px;background:#191d24">
+<div style="display:flex;align-items:center;gap:8px">
+<h2 id="log-title" style="margin:0;font-size:16px;font-weight:600">排查记录</h2>
+<button type="button" onClick="{{stepBack}}" disabled="{{noHistory}}" style="margin-left:auto;height:32px;display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:0 12px;border:1px solid #303640;border-radius:6px;background:transparent;color:#e9ebef;font-size:13px;white-space:nowrap;height:28px"><svg width="13" height="13" viewBox="0 0 24 24" aria-hidden="true" style="flex:0 0 auto;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;"><path d="M9 14 4 9l5-5"></path><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"></path></svg>退回上一轮</button>
+</div>
+<sc-if value="{{hasHistory}}" hint-placeholder-val="{{ true }}">
+<ol style="margin:0;padding:0;list-style:none">
+<sc-for list="{{log}}" as="g" hint-placeholder-count="1">
+<li style="display:flex;flex-direction:column;gap:4px;padding:10px 0;border-top:1px solid #262b33">
+<span style="display:flex;align-items:center;gap:8px"><span style="font-size:13px;font-weight:600">第 {{g.no}} 轮 · 启用 {{g.tested}} 组</span><span style="margin-left:auto;display:inline-flex;align-items:center;gap:4px;height:22px;padding:0 8px;border-radius:999px;font-size:12px;white-space:nowrap;color:{{g.fg}};border:1px solid {{g.bd}};background:{{g.bg}}">{{g.answer}}</span></span>
+<span style="font-size:12px;color:#9aa3b2">{{g.detail}}</span>
+</li>
+</sc-for>
+</ol>
+</sc-if>
+<sc-if value="{{noHistory}}" hint-placeholder-val="{{ false }}"><p style="margin:0;font-size:13px;color:#9aa3b2">还没有记录。第 1 轮会启用一半模组。</p></sc-if>
+<p style="margin:0;padding-top:12px;border-top:1px solid #262b33;font-size:12px;color:#9aa3b2">排查用的是临时播放集“排查 · 我的 1936”，原播放集不会被改动，排查结束后自动删除。</p>
+</aside>
+</div>
+</div>
+</main>
+</div>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1320,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const s = this.state || {};
+    const UNITS = [
+      { id: 'kr', name: 'Kaiserreich + KR 汉化', mods: 2 },
+      { id: 'plpc', name: 'Player-Led Peace Conferences', mods: 1 },
+      { id: 'stt', name: 'State Transfer Tool', mods: 1 },
+      { id: 'eui', name: 'Expanded Unit Info', mods: 1 },
+      { id: 'hp', name: 'Historical Portraits', mods: 1 },
+      { id: 'cb', name: 'Coloured Buttons', mods: 1 },
+      { id: 'luc', name: 'Larger Unit Counters', mods: 1 },
+      { id: 'bso', name: 'Better Supply Overlay', mods: 1 },
+      { id: 'cgui', name: 'Cleaner GUI', mods: 1 },
+      { id: 'hfp', name: 'Historical Flags Pack', mods: 1 },
+      { id: 'radio', name: 'My Radio Collection', mods: 1 }
+    ];
+    const byId = {};
+    UNITS.forEach((u) => { byId[u.id] = u; });
+    const history = s.history || [true];
+    let suspects = UNITS.map((u) => u.id);
+    const elim = {};
+    const rounds = [];
+    history.forEach((crashed, i) => {
+      const half = suspects.slice(0, Math.ceil(suspects.length / 2));
+      const rest = suspects.slice(half.length);
+      rounds.push({ tested: half.length, before: suspects.length, crashed: crashed });
+      (crashed ? rest : half).forEach((id) => { elim[id] = i + 1; });
+      suspects = crashed ? half : rest;
+    });
+    const done = suspects.length === 1;
+    const test = done ? [] : suspects.slice(0, Math.ceil(suspects.length / 2));
+    const wait = done ? [] : suspects.slice(test.length);
+    const remain = done ? 0 : Math.ceil(Math.log2(suspects.length));
+    const roundNo = rounds.length + 1;
+    const steps = rounds.map((r, i) => ({ label: '第 ' + (i + 1) + ' 轮', bg: '#dfc38c', line: '#dfc38c' }));
+    if (!done) {
+      steps.push({ label: '第 ' + roundNo + ' 轮（进行中）', bg: 'transparent', line: '#dfc38c' });
+      for (let i = 1; i < remain; i++) steps.push({ label: '第 ' + (roundNo + i) + ' 轮', bg: '#303640', line: '#303640' });
+    }
+    const units = UNITS.map((u) => {
+      const sus = suspects.indexOf(u.id) !== -1;
+      const inTest = test.indexOf(u.id) !== -1;
+      let st;
+      if (done && sus) st = ['问题模组', '#85534f', '#efb2a814', '#efb2a8', '#efb2a8', 'none'];
+      else if (!sus) st = ['第 ' + elim[u.id] + ' 轮排除', '#262b33', 'transparent', '#7f8b9c', '#5d6675', 'line-through'];
+      else if (inTest) st = ['本轮启用', '#dfc38c80', '#dfc38c10', '#e9ebef', '#dfc38c', 'none'];
+      else st = ['本轮停用 · 仍有嫌疑', '#424c5b', '#15191f', '#c5ccd7', '#9aa3b2', 'none'];
+      return { name: u.name, state: st[0], line: st[1], bg: st[2], fg: st[3], sfg: st[4], deco: st[5] };
+    });
+    const culprit = done ? byId[suspects[0]] : null;
+    let reason = '';
+    if (culprit && culprit.id === 'cb') {
+      reason = '只启用它时游戏也会崩溃。它声明支持的游戏版本是 1.16.*，你的游戏是 1.17.1，很可能是版本不兼容。先停用它，等作者更新或换一个同类模组。';
+    } else if (culprit && culprit.id === 'kr') {
+      reason = '只启用这一组时游戏也会崩溃。可以先只停用汉化再试一次，确认问题出在本体还是汉化。';
+    } else if (culprit) {
+      reason = '只启用它时游戏也会崩溃。先停用它，再到作者页面看看有没有已知问题。';
+    }
+    const testMods = test.reduce((n, id) => n + byId[id].mods, 0);
+    const totalMods = UNITS.reduce((n, u) => n + u.mods, 0);
+    const setHistory = (h) => this.setState({ history: h, disabled: false });
+    return {
+      inProgress: !done,
+      isDone: done,
+      roundNo: roundNo,
+      progressTitle: done ? '排查完成' : '还有 ' + suspects.length + ' 组嫌疑',
+      progressSub: done ? '共 ' + rounds.length + ' 轮' : '第 ' + roundNo + ' 轮 · 最多还要 ' + remain + ' 轮',
+      steps: steps,
+      units: units,
+      testCount: test.length,
+      testMods: testMods,
+      testList: test.map((id) => ({ name: byId[id].name })),
+      waitList: wait.map((id) => ({ name: byId[id].name })),
+      answerCrash: () => setHistory(history.concat([true])),
+      answerOk: () => setHistory(history.concat([false])),
+      restart: () => setHistory([]),
+      stepBack: () => setHistory(history.slice(0, -1)),
+      hasHistory: rounds.length > 0,
+      noHistory: rounds.length === 0,
+      log: rounds.map((r, i) => {
+        const left = r.crashed ? r.tested : r.before - r.tested;
+        return {
+          no: i + 1, tested: r.tested,
+          answer: r.crashed ? '还会崩' : '没崩了',
+          fg: r.crashed ? '#efb2a8' : '#91c8ad',
+          bd: r.crashed ? '#85534f' : '#91c8ad55',
+          bg: r.crashed ? '#efb2a814' : '#91c8ad14',
+          detail: (r.crashed ? '问题在启用的这几组里' : '问题在停用的那几组里') + '，嫌疑从 ' + r.before + ' 组缩小到 ' + left + ' 组'
+        };
+      }),
+      culprit: culprit ? culprit.name : '',
+      reason: reason,
+      roundCount: rounds.length,
+      notDisabled: !s.disabled,
+      wasDisabled: !!s.disabled,
+      disableCulprit: () => this.setState({ disabled: true }),
+      undoDisable: () => this.setState({ disabled: false }),
+      dockSummary: done
+        ? (totalMods - (s.disabled && culprit ? culprit.mods : 0)) + ' 个模组 · 3 个 DLC'
+        : '本轮启用 ' + testMods + ' 个模组 · 3 个 DLC'
+    };
+  }
+}
+</script>
+</body>
+</html>

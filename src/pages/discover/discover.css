@@ -1,0 +1,93 @@
+/* 发现模组 (docs/ui-refactor/pages/discover.md) */
+.discover-subtitle {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.discover-connection {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.discover-connection i {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--text-disabled);
+}
+
+.discover-connection i.is-on {
+  background: var(--green);
+}
+
+/* The Workshop grid inside the standard page: cover 16:9, two-line titles. */
+.workshop .workshop-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 16px;
+}
+
+.workshop .workshop-card {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--card-line);
+  border-radius: 10px;
+  background: var(--panel);
+}
+
+.workshop .workshop-cover-button {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  padding: 0;
+  border: 0;
+  background: var(--panel-raised);
+}
+
+.workshop .workshop-card-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px;
+}
+
+.workshop .workshop-card-body h3 {
+  min-height: 40px;
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.workshop .workshop-card-body h3 button {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.workshop .workshop-card-body h3 button:hover {
+  color: var(--gold);
+  background: transparent;
+}
+
+.workshop .workshop-card-meta {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.workshop .workshop-card-footer {
+  margin-top: 8px;
+}
+
+.workshop .workshop-layout {
+  gap: 16px;
+}

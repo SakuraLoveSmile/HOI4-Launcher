@@ -192,9 +192,29 @@ function normalize(settings) {
   return normalized;
 }
 
+// Browser-preview scenes (roadmap-3 contract 8). P2 owns the launch-dock states; the
+// later phases add their own scenes here.
+const PREVIEW_SCENARIOS = new Set([
+  "default",
+  "launch-blocked",
+  "running",
+  "crashed",
+  // Onboarding (features/onboarding.md 5): a fresh profile and one without a game.
+  "onboarding-fresh",
+  "onboarding-no-game",
+]);
+
+function previewScenario() {
+  if (typeof location === "undefined") return "default";
+  const name =
+    new URLSearchParams(location.search).get("scenario") || "default";
+  return PREVIEW_SCENARIOS.has(name) ? name : "default";
+}
+
 export function createPreviewApi() {
   let settings = normalize(structuredClone(defaults));
   let performanceEnabled = true;
+  const scenario = previewScenario();
   try {
     performanceEnabled =
       localStorage.getItem("ironclad-preview-performance") !== "disabled";
@@ -275,68 +295,140 @@ export function createPreviewApi() {
       );
     } catch {}
   };
+  // Crash triage (contract 10.1): a browser-side session so the page and the dock can
+  // be walked through without the desktop main process.
+  let previewTriage = null;
+  const triageGroups = () => {
+    const playset =
+      settings.playsets.find((item) => item.id === settings.activePlaysetId) ||
+      settings.playsets[0];
+    const enabled = mods.filter(
+      (mod) => mod.available && (playset?.modIds || []).includes(mod.id),
+    );
+    return enabled.map((mod, index) => ({
+      id: "group-" + index,
+      modIds: [mod.id],
+    }));
+  };
+  const currentRound = (session) => {
+    let alive = session.groups.map((group) => group.id);
+    let done = false;
+    for (const answer of session.history) {
+      if (done) break;
+      if (alive.length === 1) done = true;
+      else {
+        const first = Math.ceil(alive.length / 2);
+        alive = answer.crashed ? alive.slice(0, first) : alive.slice(first);
+        if (alive.length === 1 && first === 1 && answer.crashed) done = true;
+      }
+    }
+    return { round: session.history.length + (done ? 0 : 1), done };
+  };
+
   const previewMod = (id) => {
     const mod = mods.find((item) => item.id === id);
     if (!mod) throw new Error("未找到此模组，请刷新后重试。");
     return mod;
   };
-  const getState = async () => ({
-    settings: structuredClone(settings),
-    mods: mods
-      .filter(
-        (mod) =>
-          settings.activeGameInstanceId === "default" ||
-          mod.source === "workshop",
-      )
-      .filter(
-        (mod) =>
-          !removedMods.includes(mod.id) ||
-          settings.playsets.some((playset) =>
-            (playset.modOrder || playset.modIds).includes(mod.id),
-          ),
-      )
-      .map((mod) => ({
-        ...mod,
-        originalName: mod.name,
-        name: settings.modDisplayNames[mod.id]?.name || mod.name,
-        displayNameKind: settings.modDisplayNames[mod.id]?.kind || null,
-        available: !removedMods.includes(mod.id),
-        canDeleteLocal: mod.source === "local" && !removedMods.includes(mod.id),
-        canDelete: mod.source !== "local" || !removedMods.includes(mod.id),
-      })),
-    game: {
-      found: true,
-      directory: settings.gameDirectory,
-      executable: "",
-      version: "1.17.1",
-    },
-    paths: {
-      userData:
-        settings.activeGameInstanceId === "default"
-          ? "示例文档目录 / Hearts of Iron IV"
-          : "示例独立目录 / " + settings.activeGameInstanceId + "/user-data",
-      settings: "浏览器预览本地存储",
-    },
-    warnings: [],
-    launchStatus: { running: false, pid: null, lastExitCode: null },
-    launchBlockedReason: "",
-    continueGame: {
-      available: settings.activeGameInstanceId === "default",
-      title: "示例战役 · 1939",
-      filename: "demo.hoi4",
-      remote: false,
-      reason:
-        settings.activeGameInstanceId === "default" ? "" : "没有可继续的存档。",
-    },
-    dlc: { items: dlcItems, disabledIds: [], warnings: [] },
-    gameOptions: {
-      layout: optionLayout,
-      values: { ...optionValues, ...settings.gameOptions },
-      persistedValues: optionValues,
-      pending: settings.gameOptions,
+  const getState = async () =>
+    withScenario({
+      settings: structuredClone(settings),
+      mods: mods
+        .filter(
+          (mod) =>
+            settings.activeGameInstanceId === "default" ||
+            mod.source === "workshop",
+        )
+        .filter(
+          (mod) =>
+            !removedMods.includes(mod.id) ||
+            settings.playsets.some((playset) =>
+              (playset.modOrder || playset.modIds).includes(mod.id),
+            ),
+        )
+        .map((mod) => ({
+          ...mod,
+          originalName: mod.name,
+          name: settings.modDisplayNames[mod.id]?.name || mod.name,
+          displayNameKind: settings.modDisplayNames[mod.id]?.kind || null,
+          available: !removedMods.includes(mod.id),
+          canDeleteLocal:
+            mod.source === "local" && !removedMods.includes(mod.id),
+          canDelete: mod.source !== "local" || !removedMods.includes(mod.id),
+        })),
+      game: {
+        found: true,
+        directory: settings.gameDirectory,
+        executable: "",
+        version: "1.17.1",
+      },
+      paths: {
+        userData:
+          settings.activeGameInstanceId === "default"
+            ? "示例文档目录 / Hearts of Iron IV"
+            : "示例独立目录 / " + settings.activeGameInstanceId + "/user-data",
+        localMods: "示例文档目录 / Hearts of Iron IV / mod",
+        gameLogs: "示例文档目录 / Hearts of Iron IV / logs",
+        workshopContent: "D:/SteamLibrary/steamapps/workshop/content/394360",
+        settings: "浏览器预览本地存储",
+      },
       warnings: [],
-    },
-  });
+      launchStatus: { running: false, pid: null, lastExitCode: null },
+      launchBlockedReason: "",
+      continueGame: {
+        available: settings.activeGameInstanceId === "default",
+        title: "示例战役 · 1939",
+        filename: "demo.hoi4",
+        remote: false,
+        reason:
+          settings.activeGameInstanceId === "default"
+            ? ""
+            : "没有可继续的存档。",
+      },
+      dlc: { items: dlcItems, disabledIds: [], warnings: [] },
+      gameOptions: {
+        layout: optionLayout,
+        values: { ...optionValues, ...settings.gameOptions },
+        persistedValues: optionValues,
+        pending: settings.gameOptions,
+        warnings: [],
+      },
+    });
+  // Scene overrides live in one place so the sample data stays single-sourced.
+  function withScenario(state) {
+    if (scenario === "onboarding-fresh") {
+      state.settings.launcherPreferences = {
+        ...state.settings.launcherPreferences,
+        onboardingCompleted: false,
+      };
+    } else if (scenario === "onboarding-no-game") {
+      state.settings.launcherPreferences = {
+        ...state.settings.launcherPreferences,
+        onboardingCompleted: false,
+      };
+      state.game = { found: false, directory: null, version: null };
+    }
+    if (scenario === "launch-blocked") {
+      state.mods = state.mods.map((mod) =>
+        mod.id === "demo-state" ? { ...mod, available: false } : mod,
+      );
+    } else if (scenario === "running") {
+      state.launchStatus = {
+        running: true,
+        pid: 4242,
+        startedAt: Date.now() - 42 * 60 * 1000,
+        lastExitCode: null,
+      };
+    } else if (scenario === "crashed") {
+      state.launchStatus = {
+        running: false,
+        pid: null,
+        startedAt: Date.now() - 47 * 60 * 1000,
+        lastExitCode: 0xc0000005,
+      };
+    }
+    return state;
+  }
   const saveSettings = async (patch) => {
     settings = normalize({ ...settings, ...patch });
     try {
@@ -370,6 +462,40 @@ export function createPreviewApi() {
       throw new Error("请在桌面启动器中保存实际 Mod 文件。");
     },
     getCampaigns: async () => ({ campaigns: [], notices: [] }),
+    planCampaignFreeze: async () => ({ mods: [], modCount: 0, bytes: 0 }),
+    freezeCampaign: async () => {
+      throw new Error("请在桌面启动器中冻结战役。");
+    },
+    getCampaignFreezeProgress: async () => ({
+      running: false,
+      done: 0,
+      total: 0,
+      currentName: "",
+      bytesDone: 0,
+      bytesTotal: 0,
+    }),
+    cancelCampaignFreeze: async () => true,
+    unfreezeCampaign: async () => {
+      throw new Error("请在桌面启动器中解除冻结。");
+    },
+    getCampaignLog: async () => ({
+      entries: [],
+      nextNote: null,
+      gameDate: null,
+    }),
+    setCampaignNextNote: async () => null,
+    discoverCampaigns: async () => ({ items: [], total: 0 }),
+    prepareCampaignContinue: async () => ({
+      playsetId: null,
+      created: false,
+      previousPlaysetId: null,
+      skippedNames: [],
+      gameVersion: null,
+    }),
+    bindCampaignFile: async () => {
+      throw new Error("请在桌面启动器中选择和绑定本地存档。");
+    },
+    dismissCampaignSaves: async () => ({ dismissed: [] }),
     reviewContinueCampaign: async () => null,
     bindCampaign: async () => {
       throw new Error("请在桌面启动器中选择和绑定本地存档。");
@@ -539,6 +665,18 @@ export function createPreviewApi() {
     openLink: async () => {
       throw new Error("请在桌面版中打开外部链接。");
     },
+    openSystemFolder: async () => {
+      throw new Error("请在桌面版中打开目录。");
+    },
+    getGameLogSummary: async () => ({
+      latest: { name: "error.log", modifiedAt: Date.now() - 3600 * 1000 },
+    }),
+    getRuntimeInfo: async () => ({
+      packaged: false,
+      platform: "browser",
+      version: "preview",
+      workArea: { width: 1320, height: 900 },
+    }),
     exportDiagnostics: async () => {
       throw new Error("请在桌面版中导出诊断文件。");
     },
@@ -571,53 +709,6 @@ export function createPreviewApi() {
       throw new Error("请在桌面版中恢复游戏缓存。");
     },
     detectGame: getState,
-    getPdxDownloads: async () => ({
-      job: null,
-      installations: [],
-      bytesPerSecond: 0,
-    }),
-    getPdxStorageState: async () => ({
-      storage: {
-        location: "界面预览 · 默认模组目录",
-        isDefault: true,
-        retainedLegacyPaths: [],
-      },
-      job: null,
-      busy: false,
-      recoveryRequired: false,
-      error: null,
-    }),
-    preparePdxRelocation: async () => {
-      throw new Error("请在桌面版中选择和迁移模组目录。");
-    },
-    commitPdxRelocation: async () => {
-      throw new Error("界面预览不能迁移模组目录。");
-    },
-    discardPdxRelocation: async () => true,
-    cancelPdxRelocation: async () => null,
-    recoverPdxStorage: async () => {
-      throw new Error("请在桌面版中恢复模组目录。");
-    },
-    downloadPdxMod: async () => {
-      throw new Error("界面预览不能下载模组，请使用桌面版。");
-    },
-    repairPdxMod: async () => {
-      throw new Error("界面预览不能修复模组，请使用桌面版。");
-    },
-    cancelPdxDownload: async () => null,
-    pausePdxDownload: async () => {
-      throw new Error("请在桌面版中暂停下载。");
-    },
-    resumePdxDownload: async () => {
-      throw new Error("请在桌面版中继续下载。");
-    },
-    setPdxDownloadLimit: async () => {
-      throw new Error("请在桌面版中设置下载限速。");
-    },
-    uninstallPdxMod: async () => {
-      throw new Error("界面预览不能卸载模组。");
-    },
-    getPdxSubscriptions: async () => ({ accountId: null, items: [] }),
     getModThumbnail: async () => null,
     getSteamMissingMods: async () => ({ job: null, plan: null }),
     prepareSteamMissingMods: async () => {
@@ -627,12 +718,6 @@ export function createPreviewApi() {
       throw new Error("界面预览不能修改 Steam 订阅或请求下载。");
     },
     cancelSteamMissingMods: async () => null,
-    subscribePdxMod: async () => {
-      throw new Error("界面预览不能修改账号订阅。");
-    },
-    unsubscribePdxMod: async () => {
-      throw new Error("界面预览不能修改账号订阅。");
-    },
     getPublishDraft: async (id) => {
       const mod = mods.find((item) => item.id === id);
       return {
@@ -649,23 +734,6 @@ export function createPreviewApi() {
       throw new Error("界面预览不能发布模组。");
     },
     getPublishStatus: async () => null,
-    getPdxPublishDraft: async (id) => ({
-      metadata: {
-        ...mods.find((item) => item.id === id),
-        description: "这是界面预览，不会发布任何内容。",
-      },
-      existingItemId: null,
-      lastJob: null,
-    }),
-    preparePdxPublish: async () => {
-      throw new Error("请在桌面版中准备 Paradox 发布。");
-    },
-    commitPdxPublish: async () => {
-      throw new Error("界面预览不能发布模组。");
-    },
-    cancelPdxPublishPreparation: async () => true,
-    getPdxPublishStatus: async () => null,
-    refreshPdxPublish: async () => null,
     getSteamState: async () => ({ connected: false, account: null, items: [] }),
     connectSteam: async () => {
       throw new Error("当前为界面预览，请在桌面版中连接 Steam。");
@@ -714,6 +782,9 @@ export function createPreviewApi() {
     },
     saveSettings,
     getLaunchStatus: async () => ({ running: false, pid: null }),
+    // Preview has no launch history; the changes view stays on "游戏已就绪".
+    getLaunchRecords: async () => [],
+    getLaunchChanges: async () => ({ baseline: null }),
     getDisplays: async () => [
       {
         index: 0,
@@ -831,6 +902,119 @@ export function createPreviewApi() {
     selectGameDirectory: async () => {
       throw new Error("当前为界面预览，请在桌面版中选择游戏目录。");
     },
+    getOnboardingSnapshot: async () => {
+      // Reuse the scenario-aware state so the no-game scene really has no game.
+      const state = await getState();
+      return {
+        game: {
+          found: Boolean(state.game?.found),
+          directory: state.game?.directory || null,
+          version: state.game?.version || null,
+          source: "steam",
+        },
+        userData: {
+          path: state.paths?.userData || "",
+          saveCount: 0,
+          descriptorCount: (state.mods || []).length,
+        },
+        otherInstalls: [],
+        steam: {
+          connected: true,
+          account: "you",
+          subscribedCount: (state.mods || []).filter(
+            (mod) => mod.source === "workshop",
+          ).length,
+          olderVersionCount: 1,
+        },
+        official: {
+          found: true,
+          playsets: [
+            {
+              id: "official-1",
+              name: "官方示例",
+              modCount: 3,
+              importableCount: 2,
+              pdxCount: 1,
+              lastUsedAt: "2026-11-20",
+            },
+          ],
+        },
+        recentSaves: [],
+      };
+    },
+    onDesktopNavigate: () => () => undefined,
+    getDroppedFilePath: (file) => "preview://" + (file?.name || "file"),
+    inspectDrop: async (path) => {
+      const name = String(path || "").replace(/^preview:\/\//, "");
+      const lower = name.toLowerCase();
+      if (lower.endsWith(".zip"))
+        return {
+          token: "preview-zip",
+          kind: "project",
+          file: { name, size: 2048, isDirectory: false },
+          project: {
+            descriptorFound: true,
+            descriptorAtRoot: true,
+            name: name.replace(/\.zip$/i, ""),
+            supportedVersion: "1.19",
+            gameVersion: "1.19.4",
+            references: [{ name: "Kaiserreich", inLibrary: true }],
+            replacePaths: [],
+            fileCount: 42,
+            topDirectory: "mod",
+            limitError: null,
+            unsafeError: null,
+            insideDirectory: false,
+          },
+        };
+      if (lower.endsWith(".json"))
+        return {
+          token: "preview-json",
+          kind: "playset",
+          file: { name, size: 1024, isDirectory: false },
+          playset: {
+            format: "ironclad",
+            name: name.replace(/\.json$/i, ""),
+            mods: {
+              total: 3,
+              installed: 2,
+              missing: [{ name: "未订阅的模组" }],
+            },
+            pdx: 0,
+            dlc: { required: 0, missing: [] },
+          },
+        };
+      if (lower.endsWith(".hoi4"))
+        return {
+          token: "preview-save",
+          kind: "save",
+          file: { name, size: 4096, isDirectory: false },
+          save: {
+            header: {
+              player: "CHI",
+              date: "1936.1.1",
+              version: "1.19.4",
+              modNames: [],
+            },
+            insideSaveGames: true,
+            existingCampaign: null,
+          },
+        };
+      throw new Error("不能导入这种文件。");
+    },
+    commitDrop: async (input) => ({
+      kind:
+        input?.token === "preview-save"
+          ? "save"
+          : input?.token === "preview-json"
+            ? "playset"
+            : "project",
+      projectId: "project-preview",
+      playsetId: "playset-preview",
+      campaignId: "campaign-preview",
+      undoToken: "undo-preview",
+    }),
+    undoDrop: async () => ({ ok: true }),
     launchGame: async () => {
       throw new Error("当前为界面预览，请打开桌面版启动游戏。");
     },

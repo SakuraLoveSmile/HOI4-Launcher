@@ -1,0 +1,68 @@
+/* DLC 管理 (docs/ui-refactor/pages/other-pages.md 2): 44px compact rows. */
+.dlc-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  border-top: 1px solid var(--row-line);
+}
+
+.dlc-grid .dlc-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 0 10px;
+  border: 0;
+  border-bottom: 1px solid var(--row-line);
+  border-radius: 0;
+  background: transparent;
+}
+
+.dlc-grid .dlc-card:hover {
+  background: var(--panel-raised);
+}
+
+.dlc-grid .dlc-symbol {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 4px;
+  background: var(--panel-raised);
+  color: var(--muted);
+}
+
+.dlc-grid .dlc-symbol svg {
+  width: 16px;
+  height: 16px;
+}
+
+.dlc-grid .dlc-card > div:nth-child(2) {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.dlc-grid .dlc-card h3 {
+  min-width: 0;
+  overflow: hidden;
+  margin: 0;
+  font-size: 14px;
+  font-weight: 400;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dlc-grid .dlc-card p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.dlc-grid .dlc-card .toggle {
+  flex: 0 0 auto;
+}

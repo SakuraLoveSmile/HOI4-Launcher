@@ -1,0 +1,112 @@
+[
+  {
+    "name": "main",
+    "scenario": "default",
+    "steps": [],
+    "reference": "Main"
+  },
+  {
+    "name": "mode-menu",
+    "scenario": "default",
+    "steps": [
+      {
+        "click": "启动模式"
+      }
+    ],
+    "reference": "Main--mode-menu"
+  },
+  {
+    "name": "dock-blocked",
+    "scenario": "launch-blocked",
+    "steps": [],
+    "reference": null
+  },
+  {
+    "name": "dock-running",
+    "scenario": "running",
+    "steps": [],
+    "reference": null
+  },
+  {
+    "name": "dock-crashed",
+    "scenario": "crashed",
+    "steps": [],
+    "reference": null
+  },
+  {
+    "name": "home",
+    "scenario": "default",
+    "steps": [],
+    "reference": null
+  },
+  {
+    "name": "mods",
+    "scenario": "default",
+    "steps": [
+      {
+        "click": "模组管理"
+      }
+    ],
+    "reference": "Mods"
+  },
+  {
+    "name": "discover",
+    "scenario": "default",
+    "steps": [
+      {
+        "click": "发现模组"
+      }
+    ],
+    "reference": "Discover"
+  },
+  {
+    "name": "projects",
+    "scenario": "default",
+    "steps": [
+      {
+        "click": "本地项目"
+      }
+    ],
+    "reference": "Unchanged"
+  },
+  {
+    "name": "campaigns",
+    "scenario": "default",
+    "steps": [
+      {
+        "click": "战役档案"
+      }
+    ],
+    "reference": null
+  },
+  {
+    "name": "dlc",
+    "scenario": "default",
+    "steps": [
+      {
+        "click": "DLC 管理"
+      }
+    ],
+    "reference": "Unchanged"
+  },
+  {
+    "name": "performance",
+    "scenario": "default",
+    "steps": [
+      {
+        "click": "游戏统计"
+      }
+    ],
+    "reference": "Unchanged"
+  },
+  {
+    "name": "settings",
+    "scenario": "default",
+    "steps": [
+      {
+        "click": "设置"
+      }
+    ],
+    "reference": "Settings"
+  }
+]

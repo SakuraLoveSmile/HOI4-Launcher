@@ -1,0 +1,96 @@
+import { chromium } from "playwright";
+import { spawn } from "node:child_process";
+import fs from "node:fs/promises";
+import path from "node:path";
+import assert from "node:assert/strict";
+import { waitForPreview } from "./preview-server.mjs";
+
+// First-run wizard acceptance (docs/ui-refactor/features/onboarding.md 5). Two scenes:
+// a fresh profile and one where no game was found.
+const origin = "http://127.0.0.1:4202";
+const output = path.resolve("test-results/roadmap-3/p4g");
+await fs.mkdir(output, { recursive: true });
+const checks = [];
+const check = (condition, message) => {
+  assert.ok(condition, message);
+  checks.push(message);
+  console.log("PASS " + message);
+};
+const server = spawn(
+  process.execPath,
+  ["node_modules/vite/bin/vite.js", "preview", "--host", "127.0.0.1", "--port", "4202", "--strictPort"],
+  { cwd: path.resolve("."), windowsHide: true, stdio: ["ignore", "pipe", "pipe"] },
+);
+let serverLog = "";
+server.stdout.on("data", (data) => (serverLog += data));
+server.stderr.on("data", (data) => (serverLog += data));
+let browser;
+try {
+  await waitForPreview({ server, getLog: () => serverLog, origin });
+  browser = await chromium.launch({
+    channel: process.env.TEST_BROWSER_CHANNEL || "msedge",
+    headless: true,
+  });
+  const page = await browser.newPage({ viewport: { width: 1320, height: 900 }, reducedMotion: "reduce" });
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+
+  await page.goto(origin + "/?scenario=onboarding-fresh");
+  await page.getByRole("heading", { name: "欢迎使用 IRONCLAD" }).waitFor();
+  check(true, "a fresh profile opens the wizard");
+  check(
+    (await page.locator(".shell-sidebar, .sidebar").count()) === 0,
+    "the wizard has no sidebar",
+  );
+  check(
+    (await page.getByRole("button", { name: "下一步", exact: true }).isDisabled()) === false,
+    "step 1 can continue when the game was found",
+  );
+  check(
+    (await page.getByText("找到游戏了", { exact: true }).count()) === 1,
+    "step 1 reports the detected game",
+  );
+  await page.screenshot({ path: path.join(output, "onboarding-step-1.png") });
+
+  await page.getByRole("button", { name: "下一步", exact: true }).click();
+  await page.getByText("Steam 已连接", { exact: true }).waitFor();
+  check(true, "step 2 shows the Steam state");
+  check(
+    (await page.getByLabel("启动游戏前检查创意工坊更新").count()) === 1,
+    "step 2 carries the Workshop switch",
+  );
+  await page.screenshot({ path: path.join(output, "onboarding-step-2.png") });
+
+  await page.getByRole("button", { name: "下一步", exact: true }).click();
+  await page.getByText("导入播放集", { exact: true }).waitFor();
+  check(true, "step 3 offers the import step");
+  await page.screenshot({ path: path.join(output, "onboarding-step-3.png") });
+
+  await page.getByRole("button", { name: "开始使用", exact: true }).click();
+  await page.locator(".home").waitFor();
+  check(true, "finishing lands on the dashboard");
+
+  // The settings entry can bring it back.
+  await page.getByRole("button", { name: /设置/ }).first().click();
+  await page.getByRole("button", { name: "重新运行", exact: true }).click();
+  await page.getByRole("heading", { name: "欢迎使用 IRONCLAD" }).waitFor();
+  check(true, "the settings button re-opens the wizard");
+
+  // No game: step 1 cannot continue, but skipping still works.
+  await page.goto(origin + "/?scenario=onboarding-no-game");
+  await page.getByText("没有找到游戏", { exact: true }).waitFor();
+  check(
+    (await page.getByRole("button", { name: "下一步", exact: true }).isDisabled()) === true,
+    "without a game the next button is disabled",
+  );
+  await page.screenshot({ path: path.join(output, "onboarding-no-game.png") });
+  await page.getByRole("button", { name: "跳过，之后在设置里补", exact: true }).click();
+  await page.locator(".home").waitFor();
+  check(true, "skipping works without a game");
+
+  check(errors.length === 0, "no page errors: " + errors.join(" | "));
+} finally {
+  await browser?.close();
+  server.kill();
+}
+console.log(JSON.stringify({ ok: true, checks }));

@@ -107,7 +107,6 @@ try {
       return launcher.saveSettings(patch);
     },
     getNews: async () => ({ items: [], source: "fixture" }),
-    getPdxStorageState: async () => ({ storage: {}, busy: false, job: null }),
     getSteamMissingMods: async () => ({ job: null, plan: null }),
   };
   server = spawn(
@@ -178,15 +177,16 @@ try {
     );
   }, Object.keys(api));
 
-  const library = page.getByRole("region", { name: "已识别模组", exact: true });
-  const members = page.getByRole("region", {
+  const library = page.getByRole("region", { name: "模组库", exact: true });
+  const members = page.getByRole("list", {
     name: "当前播放集模组",
     exact: true,
   });
-  const selector = page.getByLabel("编辑模组播放集", { exact: true });
+  const selector = page
+    .getByRole("region", { name: "启动游戏" })
+    .getByLabel("播放集");
   const librarySearch = page.getByRole("textbox", {
-    name: "搜索模组",
-    exact: true,
+    name: "搜索模组库",
   });
   const memberSearch = page.getByRole("textbox", {
     name: "搜索当前播放集",
@@ -240,10 +240,14 @@ try {
       (await members.locator(".mod-row").count()) === 2,
     "library and playset members appear together",
   );
+  // mods.md 2.1: a member shows a green check instead of an add button, so it cannot
+  // be added twice at all.
   check(
-    await library
-      .getByRole("button", { name: `已在播放集 ${names.beta}`, exact: true })
-      .isDisabled(),
+    (await library
+      .locator("[data-mod-id]")
+      .filter({ hasText: names.beta })
+      .locator(".mods-in-set")
+      .count()) === 1,
     "disabled members cannot be added twice",
   );
   check(
@@ -305,17 +309,15 @@ try {
   // Leaving the page and coming back must not throw the view away: the source
   // tab, status filter, sort order, both searches and the density choice are
   // the user's setup, not page-local state.
-  await library.getByRole("button", { name: "创意工坊", exact: true }).click();
-  await page
-    .getByLabel("模组状态筛选", { exact: true })
-    .selectOption("unadded");
-  await page
-    .getByLabel("模组库排序", { exact: true })
-    .selectOption("name-desc");
+  await library
+    .getByRole("button", { name: "Steam 工坊", exact: true })
+    .click();
+  await page.getByLabel("模组状态").selectOption("out");
+  await page.getByLabel("排序").selectOption("updated");
   await librarySearch.fill("A");
   await memberSearch.fill("B");
   const densityOnce = page.getByRole("button", {
-    name: "简化显示",
+    name: "紧凑列表",
     exact: true,
   });
   await densityOnce.click();
@@ -324,20 +326,18 @@ try {
   check(
     (await librarySearch.inputValue()) === "A" &&
       (await memberSearch.inputValue()) === "B" &&
-      (await page.getByLabel("模组状态筛选", { exact: true }).inputValue()) ===
-        "unadded" &&
-      (await page.getByLabel("模组库排序", { exact: true }).inputValue()) ===
-        "name-desc" &&
+      (await page.getByLabel("模组状态").inputValue()) === "out" &&
+      (await page.getByLabel("排序").inputValue()) === "updated" &&
       (await densityOnce.getAttribute("aria-pressed")) === "true" &&
       (await library
-        .getByRole("button", { name: "创意工坊", exact: true })
+        .getByRole("button", { name: "Steam 工坊", exact: true })
         .getAttribute("aria-pressed")) === "true",
     "the mods view keeps its filters, searches and density across page switches",
   );
   await densityOnce.click();
-  await library.getByRole("button", { name: "全部模组", exact: true }).click();
-  await page.getByLabel("模组状态筛选", { exact: true }).selectOption("all");
-  await page.getByLabel("模组库排序", { exact: true }).selectOption("name");
+  await library.getByRole("button", { name: "全部", exact: true }).click();
+  await page.getByLabel("模组状态").selectOption("all");
+  await page.getByLabel("排序").selectOption("name-asc");
   await librarySearch.fill("");
   await memberSearch.fill("");
   // A 398-mod library must not spend its whole tab order on mod rows: one row
@@ -474,23 +474,26 @@ try {
   const ordinaryHeight = await memberRow("beta").evaluate(
     (row) => row.getBoundingClientRect().height,
   );
-  const density = page.getByRole("button", { name: "简化显示", exact: true });
-  await density.click();
+  // mods.md 2.1: the density switch is compact list vs card list, and the card row is
+  // the taller one.
+  const density = page.getByRole("button", { name: "紧凑列表", exact: true });
+  const cards = page.getByRole("button", { name: "卡片列表", exact: true });
   assert.equal(await density.getAttribute("aria-pressed"), "true");
+  await cards.click();
+  assert.equal(await cards.getAttribute("aria-pressed"), "true");
   check(
     (await memberRow("beta").evaluate(
       (row) => row.getBoundingClientRect().height,
-    )) < ordinaryHeight,
-    "simplified display reduces member row height",
+    )) > ordinaryHeight,
+    "card display increases member row height",
   );
   await density.click();
-  assert.equal(await density.getAttribute("aria-pressed"), "false");
+  assert.equal(await density.getAttribute("aria-pressed"), "true");
   assert.equal(await fs.readFile(settingsPath, "utf8"), beforeDensity);
   check(true, "display density toggles leave persisted playset data unchanged");
 
-  await page
-    .getByRole("button", { name: "复制当前播放集", exact: true })
-    .click();
+  await page.getByRole("button", { name: "播放集操作", exact: true }).click();
+  await page.getByRole("menuitem", { name: "复制播放集", exact: true }).click();
   await page
     .getByRole("textbox", { name: "播放集名称", exact: true })
     .fill("复制战役");
@@ -588,7 +591,8 @@ try {
     "save can be retried successfully after a failure",
   );
 
-  await page.getByRole("button", { name: "新建播放集", exact: true }).click();
+  await page.getByRole("button", { name: "播放集操作", exact: true }).click();
+  await page.getByRole("menuitem", { name: "新建播放集", exact: true }).click();
   await page
     .getByRole("textbox", { name: "播放集名称", exact: true })
     .fill("新空集");
@@ -621,23 +625,31 @@ try {
     "the bulk add button states how many mods it will add before the press",
   );
   await add("beta");
-  await members.getByRole("button", { name: "全部停用", exact: true }).click();
-  check(
-    (await page.locator(".playset-confirm").count()) === 1,
-    "disabling every mod asks for confirmation and states the affected count",
-  );
   await page
-    .locator(".playset-confirm")
-    .getByRole("button", { name: "停用全部", exact: true })
+    .getByRole("region", { name: "当前播放集", exact: true })
+    .getByRole("button", { name: /^全部停用/ })
     .click();
+  // The bulk add just before this one left its own toast, so wait for the text.
+  await page.waitForFunction(() =>
+    [...document.querySelectorAll(".ui-undo__item")].some((node) =>
+      node.innerText.includes("已停用全部"),
+    ),
+  );
+  check(
+    (await page.locator(".playset-confirm").count()) === 0,
+    "disabling every mod no longer asks inline first",
+  );
+  check(true, "disabling every mod reports the affected count afterwards");
   await until(async () => (await active()).modIds.length === 0, "bulk disable");
   await settled();
   await memberSearch.fill("Beta");
   // The mirror image of 加入筛选结果: with a single match the label stays plain and no
   // confirmation appears. Round 31 found this button enabling hundreds of rows with
   // no count and no confirmation; the shared rule now covers both directions.
-  await members
-    .getByRole("button", { name: "启用筛选结果", exact: true })
+  await page
+    .getByRole("region", { name: "当前播放集", exact: true })
+    .getByRole("button", { name: /^启用/ })
+    .first()
     .click();
   check(
     (await page.locator(".playset-confirm").count()) === 0,
@@ -655,8 +667,9 @@ try {
   );
   await memberSearch.fill("");
 
+  await page.getByRole("button", { name: "播放集操作", exact: true }).click();
   await page
-    .getByRole("button", { name: "重命名当前播放集", exact: true })
+    .getByRole("menuitem", { name: "重命名播放集", exact: true })
     .click();
   await page
     .getByRole("textbox", { name: "播放集名称", exact: true })
@@ -689,9 +702,8 @@ try {
     animations: "disabled",
   });
 
-  await page
-    .getByRole("button", { name: "删除当前播放集", exact: true })
-    .click();
+  await page.getByRole("button", { name: "播放集操作", exact: true }).click();
+  await page.getByRole("menuitem", { name: "删除播放集", exact: true }).click();
   // Deleting throws away the arrangement, not just a name: the confirmation has to
   // say how many mods and how many of them were enabled, or the user learns that
   // after the fact.

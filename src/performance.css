@@ -173,7 +173,8 @@
     sans-serif;
 }
 .performance-grid {
-  stroke: var(--line);
+  /* design-tokens.md: grid lines use --divider, axis text --faint. */
+  stroke: var(--divider);
   stroke-width: 0.7;
 }
 .performance-line {
@@ -184,21 +185,24 @@
   vector-effect: non-scaling-stroke;
 }
 .performance-line.secondary {
-  stroke: var(--muted);
+  /* CPU is gold, memory is green (pages/other-pages.md 3). */
+  stroke: var(--green);
   stroke-dasharray: 5 4;
   stroke-width: 1.6;
 }
 .performance-line.comparison {
-  stroke: #8abbd4;
+  stroke: var(--gold);
+  opacity: 0.55;
   stroke-dasharray: 8 3;
 }
 .performance-line.comparison.secondary {
-  stroke: #8abbd4;
+  stroke: var(--gold);
+  opacity: 0.55;
   stroke-dasharray: 2 4;
   opacity: 0.65;
 }
 .performance-legend i.comparison {
-  background: #8abbd4;
+  background: var(--gold);
 }
 .performance-legend i.comparison.secondary {
   opacity: 0.65;

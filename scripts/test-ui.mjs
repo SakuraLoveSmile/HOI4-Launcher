@@ -50,7 +50,7 @@ try {
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
   await page.goto("http://127.0.0.1:4173");
-  await page.getByRole("heading", { name: "钢铁雄心 IV" }).waitFor();
+  await page.getByRole("heading", { name: "总览", exact: true }).waitFor();
   check(
     await page.getByText("界面预览 · 示例数据").isVisible(),
     "browser preview clearly marks sample data",
@@ -91,75 +91,26 @@ try {
   await page
     .getByRole("button", { name: "My Radio Collection", exact: true })
     .click();
-  await page
-    .getByRole("button", { name: "发布到 Paradox Mods", exact: true })
-    .click();
-  await page.getByRole("dialog", { name: "发布到 Paradox Mods" }).waitFor();
-  check(
-    await page
-      .getByRole("button", { name: "准备并检查内容", exact: true })
-      .isDisabled(),
-    "signed-out Paradox publication cannot prepare or upload",
-  );
-  check(
-    (await page.getByLabel("Paradox 发布简介", { exact: true }).isVisible()) &&
-      (await page
-        .getByLabel("Paradox 推荐游戏版本", { exact: true })
-        .isVisible()),
-    "Paradox publication exposes official summary and version fields",
-  );
-  check(
-    await page
-      .getByText("按 Paradox 服务端默认可见性提交，发布后请核对来源页。", {
-        exact: true,
-      })
-      .isVisible(),
-    "publication explains actual provider visibility behavior",
-  );
-  await page.screenshot({
-    path: resolve(output, "pdx-publish-signed-out.png"),
-    fullPage: true,
-  });
-  await page.getByRole("button", { name: "前往账号设置", exact: true }).click();
-  await page.getByRole("dialog").waitFor({ state: "hidden" });
-  check(
-    await page
-      .getByRole("button", { name: "登录 Paradox 账户", exact: true })
-      .isVisible(),
-    "publication leads directly to account settings",
-  );
-  await page.getByText("界面预览 · 默认模组目录", { exact: true }).waitFor();
-  check(
-    await page
-      .getByRole("button", { name: "恢复默认位置", exact: true })
-      .isDisabled(),
-    "default PDX storage cannot request a redundant reset",
-  );
-  await page.getByRole("button", { name: "选择模组位置", exact: true }).click();
-  await page
-    .getByText("请在桌面版中选择和迁移模组目录。", { exact: true })
-    .waitFor();
-  check(
-    await page
-      .getByRole("button", { name: "选择模组位置", exact: true })
-      .isEnabled(),
-    "preview storage entry explains desktop requirement without mutating data",
-  );
+  // Contract 16.1: the Paradox publish entry, the account panel and the PDX storage
+  // panel are no longer rendered, so their walkthrough is gone with them. Close the mod
+  // detail dialog that walkthrough used to close.
+  await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "模组管理" }).click();
-  await page.getByRole("button", { name: "全部模组" }).click();
-  await page.getByRole("textbox", { name: "搜索模组" }).fill("state");
+  await page.getByRole("button", { name: "全部", exact: true }).click();
+  await page.getByRole("textbox", { name: "搜索模组库" }).fill("state");
   check(
     (await page.locator(".playset-library .mod-row").count()) === 1,
     "mod search filters results",
   );
-  await page.getByRole("textbox", { name: "搜索模组" }).fill("no-such-mod");
+  await page.getByRole("textbox", { name: "搜索模组库" }).fill("no-such-mod");
   check(
     await page.getByText("没有找到匹配的模组").isVisible(),
     "search empty state is useful",
   );
-  await page.getByRole("button", { name: "清空搜索" }).click();
+  await page.getByRole("button", { name: "清除搜索" }).click();
 
-  await page.getByRole("button", { name: "新建播放集" }).click();
+  await page.getByRole("button", { name: "播放集操作", exact: true }).click();
+  await page.getByRole("menuitem", { name: "新建播放集", exact: true }).click();
   const name = page.getByRole("textbox", { name: "播放集名称" });
   await name.pressSequentially("回归检查");
   check(
@@ -171,7 +122,8 @@ try {
   await page.getByRole("dialog").waitFor({ state: "hidden" });
   check(
     (await page
-      .getByLabel("编辑模组播放集")
+      .getByRole("region", { name: "启动游戏" })
+      .getByLabel("播放集")
       .locator("option:checked")
       .textContent()) === "回归检查",
     "new playset is selected",
@@ -180,50 +132,69 @@ try {
     (await page.locator("[role=switch][aria-checked=true]").count()) === 2,
     "copy playset preserves enabled mods",
   );
-  await page.getByRole("button", { name: "全部停用", exact: true }).click();
-  await page
-    .locator(".playset-confirm")
-    .getByRole("button", { name: "停用全部", exact: true })
-    .click();
+  await page.getByRole("button", { name: /^全部停用/ }).click();
+  // mods-safety 2: disabling everything applies immediately and reports the count.
+  await page.locator(".ui-undo__item").waitFor();
+  check(
+    (await page.locator(".ui-undo__item").innerText()).includes("已停用全部"),
+    "disabling everything reports how many mods it disabled",
+  );
   await page.waitForFunction(
     () => !document.querySelector("[role=switch][aria-checked=true]"),
   );
-  await page.getByLabel("编辑模组播放集").selectOption("default");
+  await page
+    .getByRole("region", { name: "启动游戏" })
+    .getByLabel("播放集")
+    .selectOption("default");
   await page.waitForFunction(
     () =>
       document.querySelectorAll("[role=switch][aria-checked=true]").length ===
       2,
   );
   check(true, "playsets maintain independent mod selections");
-  await page.getByLabel("编辑模组播放集").selectOption({ label: "回归检查" });
-  await page.getByRole("button", { name: "重命名当前播放集" }).click();
+  await page
+    .getByRole("region", { name: "启动游戏" })
+    .getByLabel("播放集")
+    .selectOption({ label: "回归检查" });
+  await page.getByRole("button", { name: "播放集操作", exact: true }).click();
+  await page
+    .getByRole("menuitem", { name: "重命名播放集", exact: true })
+    .click();
   await page.getByRole("textbox", { name: "播放集名称" }).fill("已重命名");
   await page.getByRole("button", { name: "保存名称" }).click();
   await page.getByRole("dialog").waitFor({ state: "hidden" });
   check(
     (await page
-      .getByLabel("编辑模组播放集")
+      .getByRole("region", { name: "启动游戏" })
+      .getByLabel("播放集")
       .locator("option:checked")
       .textContent()) === "已重命名",
     "rename playset works",
   );
-  await page.getByRole("button", { name: "删除当前播放集" }).click();
+  await page.getByRole("button", { name: "播放集操作", exact: true }).click();
+  await page.getByRole("menuitem", { name: "删除播放集", exact: true }).click();
   await page.getByRole("button", { name: "删除播放集", exact: true }).click();
   await page.getByRole("dialog").waitFor({ state: "hidden" });
   check(
-    (await page.getByLabel("编辑模组播放集").locator("option").count()) === 2,
+    (await page
+      .getByRole("region", { name: "启动游戏" })
+      .getByLabel("播放集")
+      .locator("option")
+      .count()) === 2,
     "delete playset selects a remaining preset",
   );
   if (await page.getByRole("button", { name: "关闭提示" }).count()) {
-    await page.getByRole("button", { name: "关闭提示" }).click();
+    // More than one undo toast can be on screen; dismissing one is enough here.
+    await page.getByRole("button", { name: "关闭提示" }).first().click();
   }
   await page.screenshot({ path: resolve(output, "mods.png"), fullPage: true });
   await page.getByRole("button", { name: "设置", exact: true }).click();
   await page.getByLabel("默认启动模式").selectOption("debug");
   await page.reload();
   check(
-    (await page.getByLabel("启动模式", { exact: true }).inputValue()) ===
-      "debug",
+    (
+      await page.getByRole("button", { name: "启动模式" }).textContent()
+    ).includes("调试"),
     "launch preference persists",
   );
   await page.getByRole("button", { name: "启动游戏", exact: true }).click();
@@ -296,7 +267,7 @@ try {
     };
   });
   await empty.goto("http://127.0.0.1:4173");
-  await empty.getByText("等待配置游戏目录").waitFor();
+  await empty.getByText("请先选择包含 hoi4.exe 的游戏目录").waitFor();
   check(
     await empty
       .getByRole("button", { name: "启动游戏", exact: true })
@@ -304,27 +275,30 @@ try {
     "missing game blocks launch",
   );
   // A disabled button gives no tooltip and cannot be focused, so the reason has
-  // to be readable somewhere. Here the missing-mod banner already says it, so
-  // the hero must not repeat the same sentence.
+  // to be readable somewhere. The launch dock owns that sentence now, and it may
+  // appear exactly once on the screen.
+  const blockerText = "1 个已启用模组文件缺失";
+  const blockerCount = await empty
+    .getByText("请先选择包含 hoi4.exe 的游戏目录")
+    .count();
   check(
-    (await empty.locator("#launch-blocker").count()) === 0,
-    "the hero does not repeat a blocker the banner already explains",
+    blockerCount === 1,
+    "the blocker is stated once, not repeated by the banner (got " +
+      blockerCount +
+      ")",
   );
   check(
     await empty
-      .getByText("当前播放集有 1 个模组文件缺失，请清理后再启动。")
+      .getByText("当前播放集有 1 个模组不可用，请移除或重新安装后启动。")
       .isVisible(),
     "missing selected mod is surfaced",
   );
-  // A crash right after launch used to leave the window indistinguishable from the
-  // pre-launch state. The code is now named next to the launch button.
+  // shell.md 3.1 orders the dock states: a blocker outranks the crash notice, so a
+  // machine without a game directory reports that first. The crash notice itself is
+  // covered by test:shell-ui in the crashed scene.
   check(
-    (await empty.locator("#launch-exited").innerText()).includes("0xC0000005"),
-    "a crash after launch is reported with its exit code",
-  );
-  check(
-    (await empty.locator("#launch-exited").getAttribute("role")) === "alert",
-    "the crash notice is announced as an alert",
+    !(await empty.locator(".dock__status--bad").count()),
+    "a blocked launch outranks the crash notice",
   );
   // Steam writes into the same user-data directory the launcher reads. Coming back
   // from Steam has to re-read the library; otherwise the count stays stale until
@@ -368,17 +342,21 @@ try {
   });
   await empty.getByRole("button", { name: "模组管理" }).click();
   check(
-    await empty.getByText("模组库", { exact: true }).isVisible(),
+    await empty.getByRole("heading", { name: /模组库/ }).isVisible(),
     "fresh install shows instructions instead of sample mods",
   );
+  await empty.getByRole("button", { name: "播放集操作", exact: true }).click();
   check(
-    await empty.getByRole("button", { name: "删除当前播放集" }).isDisabled(),
+    await empty
+      .getByRole("menuitem", { name: "删除播放集", exact: true })
+      .isDisabled(),
     "last playset cannot be deleted",
   );
+  await empty.keyboard.press("Escape");
   await page.setViewportSize({ width: 1320, height: 940 });
   await page.getByRole("button", { name: "模组管理" }).click();
   await page
-    .getByRole("region", { name: "当前播放集模组", exact: true })
+    .getByRole("list", { name: "当前播放集模组", exact: true })
     .waitFor();
   check(
     (await page.getByRole("switch").count()) === 3,
@@ -391,7 +369,7 @@ try {
     (await page
       .locator(".playset-members .mod-row")
       .nth(1)
-      .locator("h3")
+      .locator(".mods-row__name button")
       .textContent()) === "Coloured Buttons",
     "load order arrows move the selected member",
   );
@@ -405,12 +383,13 @@ try {
     (await page
       .locator(".playset-members .mod-row")
       .nth(2)
-      .locator("h3")
+      .locator(".mods-row__name button")
       .textContent()) === "State Transfer Tool",
     "re-enabling a member preserves its position",
   );
+  await page.getByRole("button", { name: "导入 / 导出", exact: true }).click();
   await page
-    .getByRole("button", { name: "导入官方播放集", exact: true })
+    .getByRole("menuitem", { name: "导入官方播放集", exact: true })
     .click();
   await page
     .getByRole("button", { name: "导入 1 个播放集", exact: true })
@@ -418,7 +397,8 @@ try {
   await page.getByRole("dialog").waitFor({ state: "hidden" });
   check(
     (await page
-      .getByLabel("编辑模组播放集")
+      .getByRole("region", { name: "启动游戏" })
+      .getByLabel("播放集")
       .locator("option:checked")
       .textContent()) === "官方预设（示例）",
     "official import selects the imported active preset",
@@ -494,8 +474,11 @@ try {
     "DLC selection survives reload",
   );
   await page.screenshot({ path: resolve(output, "dlc.png"), fullPage: true });
-  await page.getByRole("button", { name: "总览", exact: true }).click();
-  await page.getByLabel("当前模组播放集").selectOption("default");
+  // The playset switches in the sidebar launch dock now (shell.md 3).
+  await page
+    .getByRole("region", { name: "启动游戏" })
+    .getByLabel("播放集")
+    .selectOption("default");
   await page.getByRole("button", { name: "DLC 管理", exact: true }).click();
   check(
     (await page
@@ -632,16 +615,20 @@ try {
   await page.getByRole("button", { name: "全部 DLC", exact: true }).click();
   await page.getByLabel("搜索 DLC", { exact: true }).fill("");
   await page.getByRole("button", { name: "设置", exact: true }).click();
+  // settings.md 3.2: the in-game options live in the game group.
+  await page.locator('.settings-nav [data-group="game"]').click();
   await page.getByLabel("渲染器", { exact: true }).selectOption("opengl");
   await page.getByLabel("游戏语言", { exact: true }).selectOption("l_english");
   await page.getByRole("switch", { name: "垂直同步", exact: true }).click();
   await page.getByLabel("显示模式", { exact: true }).selectOption("windowed");
   await page.getByLabel("刷新率", { exact: true }).selectOption("144");
+  await page.locator('.settings-nav [data-group="general"]').click();
   await page
     .getByRole("switch", { name: "启动游戏后关闭启动器", exact: true })
     .click();
   await page.reload();
   await page.getByRole("button", { name: "设置", exact: true }).click();
+  await page.locator('.settings-nav [data-group="game"]').click();
   check(
     (await page.getByLabel("渲染器", { exact: true }).inputValue()) ===
       "opengl" &&
@@ -653,12 +640,18 @@ try {
   check(
     (await page
       .getByRole("switch", { name: "垂直同步", exact: true })
-      .getAttribute("aria-checked")) === "false" &&
-      (await page
-        .getByRole("switch", { name: "启动游戏后关闭启动器", exact: true })
-        .getAttribute("aria-checked")) === "true",
-    "game and launcher toggle preferences persist",
+      .getAttribute("aria-checked")) === "false",
+    "in-game toggle preferences persist",
   );
+  // Launch preferences and maintenance live in their own groups (settings.md 3.1/3.5).
+  await page.locator('.settings-nav [data-group="general"]').click();
+  check(
+    (await page
+      .getByRole("switch", { name: "启动游戏后关闭启动器", exact: true })
+      .getAttribute("aria-checked")) === "true",
+    "launcher toggle preferences persist",
+  );
+  await page.locator('.settings-nav [data-group="maintenance"]').click();
   await page
     .getByRole("button", { name: "备份并清理缓存", exact: true })
     .click();
@@ -669,8 +662,9 @@ try {
   );
   await page.getByRole("button", { name: "关闭对话框", exact: true }).click();
   await page.getByRole("button", { name: "模组管理" }).click();
+  await page.getByRole("button", { name: "导入 / 导出", exact: true }).click();
   await page
-    .getByRole("button", { name: "导出当前播放集", exact: true })
+    .getByRole("menuitem", { name: "导出当前播放集（JSON）", exact: true })
     .click();
   const exported = JSON.parse(
     await page.getByLabel("播放集 JSON", { exact: true }).inputValue(),
@@ -681,8 +675,11 @@ try {
       exported.mods[0].enabled === false,
     "export uses official JSON with disabled remote members",
   );
-  await page.getByRole("button", { name: "关闭对话框", exact: true }).click();
-  await page.getByRole("button", { name: "导入 JSON", exact: true }).click();
+  await page.getByRole("button", { name: "关闭", exact: true }).click();
+  await page.getByRole("button", { name: "导入 / 导出", exact: true }).click();
+  await page
+    .getByRole("menuitem", { name: "从 JSON 导入", exact: true })
+    .click();
   // A rejected document must explain itself inside the dialog, next to the field
   // that has to be fixed. It used to appear only in the corner toast, ~215 px
   // below the dialog, with no marker on the textarea and focus back on <body>.
@@ -745,7 +742,7 @@ try {
     .click();
   await page.getByRole("dialog").waitFor({ state: "hidden" });
   await page
-    .getByRole("region", { name: "当前播放集模组", exact: true })
+    .getByRole("list", { name: "当前播放集模组", exact: true })
     .waitFor();
   check(
     await page
@@ -761,7 +758,8 @@ try {
     "enabled missing imported mod blocks launch",
   );
   check(errors.length === 0, `no browser runtime errors: ${errors.join("; ")}`);
-  await page.getByRole("button", { name: "模组管理" }).click();
+  // Creating a local mod moved to the local projects page (other-pages.md 4).
+  await page.getByRole("button", { name: "本地项目", exact: true }).click();
   await page.getByRole("button", { name: "创建本地模组", exact: true }).click();
   await page.getByLabel("模组名称", { exact: true }).fill("My first mod");
   // The backend rejects path separators, reserved names and trailing dots/spaces.
@@ -804,39 +802,9 @@ try {
     `no authoring runtime errors: ${errors.join("; ")}`,
   );
   await page.getByRole("button", { name: "关闭对话框", exact: true }).click();
+  // Contract 16.1 removed the Paradox catalogue, the PDX download controls and the
+  // source switch; the discover page is Steam Workshop only.
   await page.getByRole("button", { name: "发现模组", exact: true }).click();
-  await page
-    .getByText("当前为界面预览；桌面版可浏览真实 Paradox 模组。", {
-      exact: true,
-    })
-    .waitFor();
-  check(
-    await page.getByLabel("搜索在线模组", { exact: true }).isVisible(),
-    "catalog handles unavailable online data without false search results",
-  );
-  check(
-    await page.getByLabel("Paradox 下载限速").isVisible(),
-    "PDX local downloads expose a separate speed limit",
-  );
-  check(
-    (await page.getByLabel("Paradox 下载身份").inputValue()) === "anonymous",
-    "PDX downloads default to anonymous access",
-  );
-  await page.getByLabel("Paradox 下载身份").selectOption("account");
-  check(
-    await page.getByText(/退出或重新登录会停止尚未完成的下载/).isVisible(),
-    "account download choice explains login and session changes",
-  );
-  await page.getByLabel("Paradox 下载限速").selectOption(String(1024 ** 2));
-  await page.getByText("请在桌面版中设置下载限速。", { exact: true }).waitFor();
-  check(
-    (await page.getByLabel("Paradox 下载限速").inputValue()) === "0",
-    "preview cannot persist or execute actual download controls",
-  );
-  await page
-    .locator(".member-tabs")
-    .getByRole("button", { name: "Steam 创意工坊", exact: true })
-    .click();
   await page.getByRole("button", { name: "连接 Steam", exact: true }).click();
   await page
     .getByText("当前为界面预览，请在桌面版中连接 Steam。", { exact: true })
@@ -851,31 +819,7 @@ try {
     path: resolve(output, "steam-workshop.png"),
     fullPage: true,
   });
-  await page.getByRole("button", { name: "设置", exact: true }).click();
-  await page
-    .getByRole("button", { name: "登录 Paradox 账户", exact: true })
-    .click();
-  await page
-    .getByLabel("Paradox 电子邮箱", { exact: true })
-    .fill("fixture@example.test");
-  await page
-    .getByLabel("Paradox 密码", { exact: true })
-    .fill("fixture-only-password");
-  await page.getByRole("button", { name: "登录", exact: true }).click();
-  await page
-    .getByText("请在桌面版中登录 Paradox 账户。", { exact: true })
-    .waitFor();
-  check(
-    (await page.getByLabel("Paradox 密码", { exact: true }).inputValue()) ===
-      "",
-    "failed login clears the password field",
-  );
-  check(
-    await page.getByRole("checkbox", { name: /在此设备保持登录/ }).isDisabled(),
-    "remember-login option requires operating system encryption",
-  );
-  await page.getByRole("button", { name: "取消", exact: true }).click();
-  await page.getByRole("dialog").waitFor({ state: "hidden" });
+  // Contract 16.1 removed the Paradox account panel, so its login walkthrough is gone.
   check(
     errors.length === 0,
     `no online or account runtime errors: ${errors.join("; ")}`,

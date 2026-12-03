@@ -113,21 +113,11 @@ async function main() {
     if (name === "getModProjectUpstream")
       return { job: null, available: [], warnings: [] };
     if (name === "getNews") return { items: [], error: "" };
-    if (name === "getPdxStorageState")
-      return {
-        storage: { location: "D:\\mods" },
-        busy: false,
-        recoveryRequired: false,
-        job: null,
-      };
     if (name === "getLauncherUpdate")
       return { status: "idle", currentVersion: "0.30.0", canInstall: false };
     if (name === "getDisplays") return { displays: [], modes: {} };
     if (name === "getSteamState")
       return { connected: false, account: null, items: [] };
-    if (name === "getPdxSubscriptions") return { accountId: null, items: [] };
-    if (name === "getPdxDownloads" || name === "getPdxDownloadsState")
-      return { job: null, installations: [], bytesPerSecond: 0 };
     if (name === "searchModCatalog")
       return { items: [], totalCount: 0, totalPages: 0, page: 0 };
     if (name === "listModTrash") return [];
@@ -159,13 +149,9 @@ async function main() {
     "exportModProject",
     "removeModProject",
     "getNews",
-    "getPdxStorageState",
     "getLauncherUpdate",
     "getDisplays",
     "getSteamState",
-    "getPdxSubscriptions",
-    "getPdxDownloads",
-    "getPdxDownloadsState",
     "searchModCatalog",
     "listModTrash",
     "getLaunchStatus",

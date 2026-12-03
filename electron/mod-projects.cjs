@@ -7,9 +7,9 @@ const yauzl = require("yauzl");
 const yazl = require("yazl");
 const { parseDescriptor } = require("./mod-authoring.cjs");
 const {
-  normalizePdxPatchPath,
-  pdxPatchPathKey,
-} = require("./pdx-patch-path.cjs");
+  normalizeRelativePath,
+  relativePathKey,
+} = require("./relative-path.cjs");
 const {
   createMergePlan,
   mergeTextBuffers,
@@ -148,7 +148,7 @@ async function chain(directory, create = false) {
 }
 function rel(value) {
   try {
-    return normalizePdxPatchPath(value);
+    return normalizeRelativePath(value);
   } catch {
     throw problem("项目包含不安全的相对路径。", "PROJECT_UNSAFE_PATH");
   }
@@ -157,7 +157,7 @@ function namespace(names, value, directory = false, explicit = true) {
   const parts = value.split("/");
   for (let n = 1; n <= parts.length; n++) {
     const name = parts.slice(0, n).join("/"),
-      key = pdxPatchPathKey(name),
+      key = relativePathKey(name),
       leaf = n === parts.length;
     const kind = leaf && !directory ? "file" : "directory",
       old = names.get(key);
@@ -1944,4 +1944,4 @@ function createModProjectService({
   };
 }
 
-module.exports = { createModProjectService, PROJECT_LIMITS: LIMITS };
+module.exports = { createModProjectService, PROJECT_LIMITS: LIMITS, unzip };

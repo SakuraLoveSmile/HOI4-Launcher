@@ -1,0 +1,65 @@
+/* 只换外观的三页 (docs/ui-refactor/pages/other-pages.md).
+
+   The shell already renders the page title, and the launch dock owns the single solid
+   gold button of a screen, so these pages contribute no second title and no second
+   solid gold call to action. */
+
+/* 1. No second page title ------------------------------------------------ */
+.projects-workspace > .section-heading h2,
+.performance-workspace > .section-heading h2,
+.campaign-header h2,
+.settings-card__head h2 + h2 {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.campaign-header h2 svg {
+  display: none;
+}
+
+/* 2. Solid gold belongs to the launch dock ------------------------------- */
+.projects-workspace .button.primary,
+.performance-workspace .button.primary,
+.campaign-stack .button.primary,
+.campaign-review .button.primary {
+  border: 1px solid var(--gold);
+  background: transparent;
+  color: var(--gold);
+}
+
+.projects-workspace .button.primary:hover:not(:disabled),
+.performance-workspace .button.primary:hover:not(:disabled),
+.campaign-stack .button.primary:hover:not(:disabled),
+.campaign-review .button.primary:hover:not(:disabled) {
+  background: var(--gold-soft);
+}
+
+/* 3. Cards and headings use the shared tokens ---------------------------- */
+.campaign-stack > .panel,
+.campaign-stack > .campaign-columns > *,
+.projects-workspace .project-layout > * {
+  border: 1px solid var(--card-line);
+  border-radius: 10px;
+  background: var(--panel);
+}
+
+.campaign-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px 20px;
+}
+
+.campaign-header .section-description,
+.projects-workspace .section-description,
+.performance-workspace .section-description {
+  color: var(--muted);
+  font-size: 13px;
+}

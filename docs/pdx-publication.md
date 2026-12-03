@@ -1,3 +1,5 @@
+> 2026-11-29 起不再支持 Paradox Mods，本文件保留作历史记录。
+
 # HOI4 Paradox Mods 发布 provider
 
 核对与实施日期：2026-10-28。实现为 `electron/pdx-publisher.cjs`，对齐 Windows Steam 版 HOI4 的 Paradox Launcher v2.2026.12。该模块在用户确认后打包已审核的文件快照、上传内容并新建或更新 Paradox Mods 项目；构造服务不登录、不访问网络、不上传。UI 与公共发布服务负责用户确认、预览图要求、审核快照和持久化记录。

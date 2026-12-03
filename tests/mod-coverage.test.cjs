@@ -12,7 +12,7 @@ const {
   COVERAGE_LIMITS,
 } = require("../electron/mod-coverage.cjs");
 const { inspectModScript } = require("../electron/mod-project-checks.cjs");
-const { zipFixture } = require("../scripts/pdx-fixture.cjs");
+const { zipFixture } = require("../scripts/zip-fixture.cjs");
 
 const ALPHA = "local:alpha.mod",
   BETA = "local:beta.mod";

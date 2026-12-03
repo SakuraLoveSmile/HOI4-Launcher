@@ -42,7 +42,12 @@ function loadPreload(invoke) {
               api = value;
             },
           },
-          ipcRenderer: { invoke },
+          ipcRenderer: {
+            invoke,
+            // Contract 13.3: the desktop-navigate subscription is the one listener.
+            on: () => undefined,
+            removeListener: () => undefined,
+          },
         };
       },
     },
@@ -301,8 +306,12 @@ test("all exposed preload methods use a fixed named channel and preserve normal 
   assert.equal(api.invoke, undefined);
   assert.equal(api.ipcRenderer, undefined);
   assert.equal(api.request, undefined);
-  for (const method of Object.values(api)) {
+  // getDroppedFilePath is the one bridge method that never reaches IPC: it resolves a
+  // File to a path with Electron's webUtils (contract 12.1), so it is not a channel.
+  const local = new Set(["getDroppedFilePath", "onDesktopNavigate"]);
+  for (const [name, method] of Object.entries(api)) {
     assert.equal(typeof method, "function");
+    if (local.has(name)) continue;
     const result = await method(
       "user-controlled:not-an-ipc-route",
       { path: "C:\\设置" },
@@ -311,7 +320,7 @@ test("all exposed preload methods use a fixed named channel and preserve normal 
     assert.equal(result.ok, true);
     assert.equal(result.error, "ordinary result field");
   }
-  assert.equal(calls.length, Object.keys(api).length);
+  assert.equal(calls.length, Object.keys(api).length - local.size);
   assert.equal(new Set(calls.map(({ channel }) => channel)).size, calls.length);
   for (const { channel } of calls) {
     assert.match(channel, /^[a-z][a-z-]*:[a-z][a-z-]*$/);

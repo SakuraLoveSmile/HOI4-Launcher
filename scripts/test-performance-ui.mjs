@@ -226,7 +226,6 @@ try {
     getModThumbnail: () => null,
     saveSettings: (patch) => launcher.saveSettings(patch),
     getNews: async () => ({ items: [], source: "fixture" }),
-    getPdxStorageState: async () => ({ storage: {}, busy: false, job: null }),
     getSteamMissingMods: async () => ({ job: null, plan: null }),
     getGamePerformance: async () => {
       performanceReads++;

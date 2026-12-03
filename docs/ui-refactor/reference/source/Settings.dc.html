@@ -1,0 +1,283 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>IRONCLAD · 设置</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0;background:#111419}
+*{box-sizing:border-box}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+button:disabled{opacity:.35;cursor:not-allowed}
+a{color:#dfc38c;text-decoration:none}
+a:hover{color:#efd6a8}
+:focus-visible{outline:2px solid #dfc38c;outline-offset:2px}
+::-webkit-scrollbar{width:8px;height:8px}
+::-webkit-scrollbar-thumb{background:#424c5b;border-radius:4px}
+::-webkit-scrollbar-track{background:transparent}
+@media (max-width:760px){.ic-root{height:auto!important}.ic-shell{flex-direction:column!important}.ic-side{width:auto!important;border-right:0!important}.ic-main{overflow:visible!important}}
+</style>
+</helmet>
+<div class="ic-root" style="height:100vh;min-height:640px;display:flex;flex-direction:column;background:#111419;color:#e9ebef;font-family:'Segoe UI','Microsoft YaHei UI','Microsoft YaHei',-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB',sans-serif;font-size:14px;line-height:1.5">
+
+<header style="height:36px;flex:0 0 auto;display:flex;align-items:center;gap:10px;padding-left:14px;background:#0e1116;border-bottom:1px solid #1d2128;font-size:12px;color:#9aa3b2">
+<span style="display:grid;place-items:center;width:20px;height:20px;border:1px solid #dfc38c40;border-radius:4px;color:#dfc38c;font-weight:700;line-height:1">IC</span>
+<span style="letter-spacing:.12em;color:#c5ccd7">IRONCLAD</span>
+<span style="margin-left:auto;padding:2px 8px;border:1px solid #dfc38c40;border-radius:4px;color:#dfc38c">布局原型 · 示例数据</span>
+<div style="display:flex">
+<button type="button" aria-label="最小化" style="width:46px;height:36px;display:grid;place-items:center;border:0;background:transparent;color:#9aa3b2"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" style="fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round"><path d="M5 12h14"></path></svg></button>
+<button type="button" aria-label="最大化或还原" style="width:46px;height:36px;display:grid;place-items:center;border:0;background:transparent;color:#9aa3b2"><svg width="12" height="12" viewBox="0 0 24 24" aria-hidden="true" style="fill:none;stroke:currentColor;stroke-width:1.8"><path d="M5 5h14v14H5z"></path></svg></button>
+<button type="button" aria-label="关闭启动器" style="width:46px;height:36px;display:grid;place-items:center;border:0;background:transparent;color:#9aa3b2"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" style="fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round"><path d="M18 6 6 18M6 6l12 12"></path></svg></button>
+</div>
+</header>
+
+<div class="ic-shell" style="flex:1;min-height:0;display:flex">
+
+<aside class="ic-side" style="width:224px;flex:0 0 auto;display:flex;flex-direction:column;padding:16px 12px 12px;background:#14171c;border-right:1px solid #232830;overflow-y:auto">
+<div style="display:flex;align-items:center;gap:10px;height:40px;padding:0 8px">
+<span aria-hidden="true" style="display:flex;align-items:flex-end;gap:3px;height:20px"><span style="width:4px;height:20px;border-radius:1px;background:#dfc38c;transform:skewX(-14deg)"></span><span style="width:4px;height:16px;border-radius:1px;background:#dfc38c;opacity:.75;transform:skewX(-14deg)"></span><span style="width:4px;height:12px;border-radius:1px;background:#dfc38c;opacity:.5;transform:skewX(-14deg)"></span></span>
+<strong style="font-size:16px;font-weight:700;letter-spacing:.14em">IRONCLAD</strong>
+</div>
+
+<nav aria-label="主导航" style="display:flex;flex-direction:column;gap:2px;margin-top:12px">
+<a href="Main.dc.html" style="display:flex;align-items:center;gap:12px;height:40px;padding:0 12px;border-radius:6px;color:#c5ccd7;font-size:14px"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" style="flex:0 0 auto;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round"><path d="M3 3h7v7H3zM14 3h7v7h-7zM14 14h7v7h-7zM3 14h7v7H3z"></path></svg><span style="flex:1">总览</span></a>
+<a href="Mods.dc.html" style="display:flex;align-items:center;gap:12px;height:40px;padding:0 12px;border-radius:6px;color:#c5ccd7;font-size:14px"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" style="flex:0 0 auto;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round"><path d="M12 2 2 7l10 5 10-5-10-5z"></path><path d="M2 17l10 5 10-5"></path><path d="M2 12l10 5 10-5"></path></svg><span style="flex:1">模组管理</span><span style="font-size:12px;color:#7f8b9c">26</span></a>
+<a href="Unchanged.dc.html" style="display:flex;align-items:center;gap:12px;height:40px;padding:0 12px;border-radius:6px;color:#c5ccd7;font-size:14px"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" style="flex:0 0 auto;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round"><path d="M16.5 9.4 7.55 4.24"></path><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path><path d="M3.27 6.96 12 12.01l8.73-5.05M12 22.08V12"></path></svg><span style="flex:1">DLC 管理</span></a>
+<a href="Discover.dc.html" style="display:flex;align-items:center;gap:12px;height:40px;padding:0 12px;border-radius:6px;color:#c5ccd7;font-size:14px"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" style="flex:0 0 auto;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round"><path d="M19 11a8 8 0 1 1-16 0 8 8 0 0 1 16 0z"></path><path d="M21 21l-4.35-4.35"></path></svg><span style="flex:1">发现模组</span></a>
+<hr style="height:1px;margin:8px 12px;border:0;background:#262b33">
+<a href="Campaigns.dc.html" style="display:flex;align-items:center;gap:12px;height:40px;padding:0 12px;border-radius:6px;color:#c5ccd7;font-size:14px"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" style="flex:0 0 auto;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><path d="M14 2v6h6"></path><path d="M16 13H8M16 17H8M10 9H8"></path></svg><span style="flex:1">战役档案</span></a>
+<a href="Unchanged.dc.html" style="display:flex;align-items:center;gap:12px;height:40px;padding:0 12px;border-radius:6px;color:#c5ccd7;font-size:14px"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" style="flex:0 0 auto;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round"><path d="M22 12h-4l-3 9L9 3l-3 9H2"></path></svg><span style="flex:1">游戏统计</span></a>
+<a href="Unchanged.dc.html" style="display:flex;align-items:center;gap:12px;height:40px;padding:0 12px;border-radius:6px;color:#c5ccd7;font-size:14px"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" style="flex:0 0 auto;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path></svg><span style="flex:1">本地项目</span></a>
+<hr style="height:1px;margin:8px 12px;border:0;background:#262b33">
+<a href="Settings.dc.html" aria-current="page" style="display:flex;align-items:center;gap:12px;height:40px;padding:0 12px;border-radius:6px;background:#232933;color:#e9ebef;font-size:14px"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" style="flex:0 0 auto;fill:none;stroke:#dfc38c;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round"><path d="M20 7h-9M14 17H5"></path><path d="M20 17a3 3 0 1 1-6 0 3 3 0 0 1 6 0z"></path><path d="M10 7a3 3 0 1 1-6 0 3 3 0 0 1 6 0z"></path></svg><span style="flex:1">设置</span></a>
+</nav>
+
+<div style="flex:1;min-height:8px"></div>
+
+<section aria-label="启动游戏" style="display:flex;flex-direction:column;gap:8px;padding:12px;border:1px solid #2a3039;border-radius:10px;background:#191d24">
+<label style="display:flex;flex-direction:column;gap:4px;font-size:12px;color:#9aa3b2">游戏版本
+<select style="height:32px;padding:0 8px;border:1px solid #303640;border-radius:6px;background:#12171f;color:#e9ebef;font-size:13px">
+<option>默认版本 · 1.17.1</option>
+<option>1.12 独立安装</option>
+</select>
+</label>
+<label style="display:flex;flex-direction:column;gap:4px;font-size:12px;color:#9aa3b2">播放集
+<select style="height:32px;padding:0 8px;border:1px solid #303640;border-radius:6px;background:#12171f;color:#e9ebef;font-size:13px">
+<option>我的 1936</option>
+<option>原版战役</option>
+<option>Kaiserreich 联机</option>
+</select>
+</label>
+<a href="Mods.dc.html" style="font-size:12px;color:#9aa3b2">12 个模组 · 3 个 DLC</a>
+<div style="display:flex">
+<button type="button" style="flex:1;height:44px;display:flex;align-items:center;justify-content:center;gap:8px;border:0;border-radius:6px 0 0 6px;background:#dfc38c;color:#25221d;font-size:16px;font-weight:600"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" style="fill:currentColor"><path d="M6 4l14 8-14 8z"></path></svg>启动游戏</button>
+<button type="button" aria-label="启动模式" style="width:56px;height:44px;display:flex;align-items:center;justify-content:center;gap:2px;border:0;border-left:1px solid #b49e72;border-radius:0 6px 6px 0;background:#dfc38c;color:#25221d;font-size:12px">标准<svg width="12" height="12" viewBox="0 0 24 24" aria-hidden="true" style="fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round"><path d="M6 9l6 6 6-6"></path></svg></button>
+</div>
+<p style="margin:0;display:flex;align-items:center;gap:6px;font-size:12px;color:#9aa3b2"><span style="width:6px;height:6px;flex:0 0 auto;border-radius:50%;background:#91c8ad"></span>游戏已就绪</p>
+</section>
+</aside>
+
+<main class="ic-main" style="flex:1;min-width:0;overflow-y:auto;padding:24px 28px 32px">
+<div style="max-width:1080px;display:flex;flex-direction:column;gap:16px">
+<h1 style="margin:0;font-size:20px;font-weight:600;line-height:1.3">设置</h1>
+
+<div style="display:flex;flex-wrap:wrap;align-items:flex-start;gap:24px">
+
+<nav aria-label="设置分组" style="flex:1 1 190px;max-width:210px;display:flex;flex-direction:column;gap:2px">
+<sc-for list="{{groups}}" as="g" hint-placeholder-count="5">
+<button type="button" aria-current="{{g.current}}" onClick="{{g.pick}}" style="display:flex;align-items:flex-start;gap:10px;padding:9px 12px;border:0;border-radius:6px;background:{{g.bg}};color:{{g.fg}};text-align:left">
+<svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" style="flex:0 0 auto;margin-top:2px;fill:none;stroke:{{g.iconColor}};stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round"><path d="{{g.p1}}"></path><path d="{{g.p2}}"></path><path d="{{g.p3}}"></path></svg>
+<span style="display:flex;flex-direction:column;gap:1px;min-width:0"><span style="font-size:14px">{{g.label}}</span><span style="font-size:12px;color:#7f8b9c">{{g.hint}}</span></span>
+</button>
+</sc-for>
+</nav>
+
+<div style="flex:999 1 560px;min-width:0;max-width:820px;display:flex;flex-direction:column;gap:16px">
+
+<sc-if value="{{isGeneral}}" hint-placeholder-val="{{ true }}">
+<section aria-labelledby="lang-title" style="border:1px solid #2a3039;border-radius:10px;background:#191d24">
+<div style="padding:16px 20px;border-bottom:1px solid #262b33"><h2 id="lang-title" style="margin:0;font-size:16px;font-weight:600">启动器语言</h2></div>
+<div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:16px;padding:14px 20px">
+<div style="min-width:0;flex:1 1 320px"><label for="opt-lang" style="font-size:14px;font-weight:600">界面语言</label><p style="margin:2px 0 0;font-size:13px;color:#9aa3b2">只改变启动器界面，不改变游戏语言、模组名称和远端内容。</p></div>
+<select id="opt-lang" style="height:34px;min-width:180px;padding:0 8px;border:1px solid #303640;border-radius:6px;background:#12171f;color:#e9ebef;font-size:13px">
+<option>简体中文</option><option>繁體中文</option><option>English</option><option>Deutsch</option><option>Français</option><option>Español</option><option>日本語</option><option>한국어</option><option>Polski</option><option>Português</option><option>Русский</option><option>Türkçe</option>
+</select>
+</div>
+</section>
+<section aria-labelledby="pref-title" style="border:1px solid #2a3039;border-radius:10px;background:#191d24">
+<div style="padding:16px 20px;border-bottom:1px solid #262b33"><h2 id="pref-title" style="margin:0;font-size:16px;font-weight:600">启动偏好</h2></div>
+<div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:16px;padding:14px 20px;border-bottom:1px solid #20252d">
+<div style="min-width:0;flex:1 1 320px"><label for="opt-mode" style="font-size:14px;font-weight:600">默认启动模式</label><p style="margin:2px 0 0;font-size:13px;color:#9aa3b2">使用此游戏版本在官方配置中定义的启动参数。</p></div>
+<select id="opt-mode" style="height:34px;min-width:180px;padding:0 8px;border:1px solid #303640;border-radius:6px;background:#12171f;color:#e9ebef;font-size:13px"><option>标准模式</option><option>调试模式</option></select>
+</div>
+<div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:16px;padding:14px 20px;border-bottom:1px solid #20252d">
+<div style="min-width:0;flex:1 1 320px"><span id="close-label" style="font-size:14px;font-weight:600">启动游戏后关闭启动器</span><p style="margin:2px 0 0;font-size:13px;color:#9aa3b2">游戏进程创建成功后，自动关闭此窗口。</p></div>
+<button type="button" role="switch" aria-labelledby="close-label" aria-checked="{{closeChecked}}" onClick="{{toggleClose}}" style="position:relative;width:40px;height:22px;flex:0 0 auto;padding:0;border:0;border-radius:999px;background:{{closeBg}}"><span style="position:absolute;top:3px;left:{{closeKnob}};width:16px;height:16px;border-radius:50%;background:{{closeKnobBg}}"></span></button>
+</div>
+<div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:16px;padding:14px 20px">
+<div style="min-width:0;flex:1 1 320px"><span style="font-size:14px;font-weight:600">模组配置备份</span><p style="margin:2px 0 0;font-size:13px;color:#9aa3b2">应用模组、DLC 和游戏设置前自动备份，启动失败时恢复。</p></div>
+<span style="display:flex;align-items:center;gap:6px;font-size:13px;color:#91c8ad"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" style="fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path><path d="M9 12l2 2 4-4"></path></svg>始终开启</span>
+</div>
+</section>
+</sc-if>
+
+<sc-if value="{{isGame}}" hint-placeholder-val="{{ false }}">
+<section aria-labelledby="install-title" style="border:1px solid #2a3039;border-radius:10px;background:#191d24">
+<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px 20px;border-bottom:1px solid #262b33">
+<h2 id="install-title" style="margin:0;font-size:16px;font-weight:600">游戏安装</h2>
+<span style="display:flex;align-items:center;gap:6px;padding:2px 8px;border:1px solid #91c8ad40;border-radius:999px;font-size:12px;color:#91c8ad"><span style="width:6px;height:6px;border-radius:50%;background:#91c8ad"></span>已找到游戏</span>
+</div>
+<div style="display:flex;flex-direction:column;gap:12px;padding:16px 20px">
+<p style="margin:0;font-size:13px;color:#9aa3b2">选择包含 hoi4.exe 的钢铁雄心 IV 安装目录。</p>
+<div style="display:flex;flex-wrap:wrap;gap:8px">
+<code style="flex:1 1 320px;min-width:0;height:36px;display:flex;align-items:center;padding:0 12px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;border:1px solid #262b33;border-radius:6px;background:#15191f;font-family:Consolas,'SF Mono',Menlo,monospace;font-size:12px;color:#c5ccd7">D:\SteamLibrary\steamapps\common\Hearts of Iron IV</code>
+<button type="button" style="height:36px;padding:0 12px;border:1px solid #303640;border-radius:6px;background:transparent;color:#e9ebef;font-size:13px">选择目录</button>
+<button type="button" style="height:36px;padding:0 12px;border:1px solid #303640;border-radius:6px;background:transparent;color:#e9ebef;font-size:13px">自动检测</button>
+</div>
+</div>
+</section>
+<section aria-labelledby="inst-title" style="border:1px solid #2a3039;border-radius:10px;background:#191d24">
+<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px 20px;border-bottom:1px solid #262b33">
+<h2 id="inst-title" style="margin:0;font-size:16px;font-weight:600">版本隔离</h2>
+<button type="button" style="height:32px;display:flex;align-items:center;gap:6px;padding:0 12px;border:1px solid #303640;border-radius:6px;background:transparent;color:#e9ebef;font-size:13px"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" style="fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round"><path d="M12 5v14M5 12h14"></path></svg>添加独立版本</button>
+</div>
+<div style="display:flex;flex-direction:column;gap:8px;padding:14px 20px 16px">
+<p style="margin:0;font-size:13px;color:#9aa3b2">每个版本各自保存播放集、DLC 选择和游戏设置；Steam 创意工坊内容仍然共享。</p>
+<ul style="margin:0;padding:0;list-style:none;display:flex;flex-direction:column">
+<li style="display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:10px 0;border-bottom:1px solid #20252d"><span style="flex:1 1 240px;min-width:0;display:flex;flex-direction:column"><span style="display:flex;align-items:center;gap:8px;font-size:14px">默认版本<span style="padding:0 6px;border:1px solid #dfc38c40;border-radius:4px;font-size:12px;line-height:18px;color:#dfc38c">当前</span></span><span style="font-size:12px;color:#9aa3b2">1.17.1 · 沿用原用户目录</span></span><button type="button" style="height:30px;padding:0 10px;border:1px solid #303640;border-radius:6px;background:transparent;color:#c5ccd7;font-size:12px">重命名版本</button></li>
+<li style="display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:10px 0"><span style="flex:1 1 240px;min-width:0;display:flex;flex-direction:column"><span style="font-size:14px">1.12 独立安装</span><span style="font-size:12px;color:#9aa3b2">1.12.14 · 独立用户目录</span></span><button type="button" style="height:30px;padding:0 10px;border:1px solid #303640;border-radius:6px;background:transparent;color:#c5ccd7;font-size:12px">重命名版本</button><button type="button" style="height:30px;padding:0 10px;border:1px solid #303640;border-radius:6px;background:transparent;color:#efb2a8;font-size:12px">移除版本</button></li>
+</ul>
+</div>
+</section>
+<section aria-labelledby="gopt-title" style="border:1px solid #2a3039;border-radius:10px;background:#191d24">
+<div style="padding:16px 20px;border-bottom:1px solid #262b33"><h2 id="gopt-title" style="margin:0;font-size:16px;font-weight:600">游戏内设置</h2><p style="margin:2px 0 0;font-size:13px;color:#9aa3b2">点击启动时写入 pdx_settings：只改你动过的项，原文件先备份。</p></div>
+<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:16px;padding:16px 20px 20px">
+<label style="display:flex;flex-direction:column;gap:6px;font-size:13px;color:#c5ccd7">显示模式<select style="height:34px;padding:0 8px;border:1px solid #303640;border-radius:6px;background:#12171f;color:#e9ebef;font-size:13px"><option>无边框全屏</option><option>全屏</option><option>窗口</option></select></label>
+<label style="display:flex;flex-direction:column;gap:6px;font-size:13px;color:#c5ccd7">显示器<select style="height:34px;padding:0 8px;border:1px solid #303640;border-radius:6px;background:#12171f;color:#e9ebef;font-size:13px"><option>示例显示器</option></select></label>
+<label style="display:flex;flex-direction:column;gap:6px;font-size:13px;color:#c5ccd7">渲染器<select style="height:34px;padding:0 8px;border:1px solid #303640;border-radius:6px;background:#12171f;color:#e9ebef;font-size:13px"><option>DirectX 11</option><option>DirectX 9</option><option>OpenGL</option></select></label>
+<label style="display:flex;flex-direction:column;gap:6px;font-size:13px;color:#c5ccd7">全屏分辨率<select style="height:34px;padding:0 8px;border:1px solid #303640;border-radius:6px;background:#12171f;color:#e9ebef;font-size:13px"><option>2560 × 1440</option><option>1920 × 1080</option></select></label>
+<label style="display:flex;flex-direction:column;gap:6px;font-size:13px;color:#c5ccd7">窗口分辨率<select style="height:34px;padding:0 8px;border:1px solid #303640;border-radius:6px;background:#12171f;color:#e9ebef;font-size:13px"><option>1920 × 1080</option><option>1600 × 900</option></select></label>
+<label style="display:flex;flex-direction:column;gap:6px;font-size:13px;color:#c5ccd7">刷新率<select style="height:34px;padding:0 8px;border:1px solid #303640;border-radius:6px;background:#12171f;color:#e9ebef;font-size:13px"><option>144 Hz</option><option>60 Hz</option></select></label>
+<label style="display:flex;flex-direction:column;gap:6px;font-size:13px;color:#c5ccd7">游戏语言<select style="height:34px;padding:0 8px;border:1px solid #303640;border-radius:6px;background:#12171f;color:#e9ebef;font-size:13px"><option>中文</option><option>English</option></select></label>
+<div style="display:flex;flex-direction:column;gap:6px;font-size:13px;color:#c5ccd7"><span id="vsync-label">垂直同步</span><button type="button" role="switch" aria-labelledby="vsync-label" aria-checked="{{vsyncChecked}}" onClick="{{toggleVsync}}" style="position:relative;width:40px;height:22px;margin-top:6px;padding:0;border:0;border-radius:999px;background:{{vsyncBg}}"><span style="position:absolute;top:3px;left:{{vsyncKnob}};width:16px;height:16px;border-radius:50%;background:{{vsyncKnobBg}}"></span></button></div>
+</div>
+</section>
+</sc-if>
+
+<sc-if value="{{isAccount}}" hint-placeholder-val="{{ false }}">
+<section aria-labelledby="steam-title" style="border:1px solid #2a3039;border-radius:10px;background:#191d24">
+<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px 20px;border-bottom:1px solid #262b33">
+<h2 id="steam-title" style="margin:0;font-size:16px;font-weight:600">Steam 客户端</h2>
+<span style="padding:2px 8px;border:1px solid #303640;border-radius:999px;font-size:12px;color:#9aa3b2">未连接</span>
+</div>
+<div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:16px;padding:16px 20px">
+<p style="margin:0;flex:1 1 320px;font-size:13px;color:#9aa3b2">连接正在运行的 Steam 客户端后，可以浏览、订阅和更新创意工坊模组。</p>
+<button type="button" style="height:36px;padding:0 14px;border:1px solid #303640;border-radius:6px;background:transparent;color:#e9ebef;font-size:13px">连接 Steam</button>
+</div>
+</section>
+</sc-if>
+
+<sc-if value="{{isStorage}}" hint-placeholder-val="{{ false }}">
+<section aria-labelledby="data-title" style="border:1px solid #2a3039;border-radius:10px;background:#191d24">
+<div style="padding:16px 20px;border-bottom:1px solid #262b33"><h2 id="data-title" style="margin:0;font-size:16px;font-weight:600">本地资料</h2></div>
+<dl style="margin:0;display:flex;flex-direction:column;padding:6px 20px 12px">
+<div style="display:flex;flex-direction:column;gap:4px;padding:10px 0;border-bottom:1px solid #20252d"><dt style="font-size:13px;color:#9aa3b2">游戏用户目录 / 本地模组</dt><dd style="margin:0"><code style="font-family:Consolas,'SF Mono',Menlo,monospace;font-size:12px;color:#c5ccd7">示例文档目录\Paradox Interactive\Hearts of Iron IV</code></dd></div>
+<div style="display:flex;flex-direction:column;gap:4px;padding:10px 0;border-bottom:1px solid #20252d"><dt style="font-size:13px;color:#9aa3b2">Steam 创意工坊模组</dt><dd style="margin:0"><code style="font-family:Consolas,'SF Mono',Menlo,monospace;font-size:12px;color:#c5ccd7">示例 Steam 库\steamapps\workshop\content\394360</code></dd></div>
+<div style="display:flex;flex-direction:column;gap:4px;padding:10px 0"><dt style="font-size:13px;color:#9aa3b2">启动器设置 / 播放集</dt><dd style="margin:0"><code style="font-family:Consolas,'SF Mono',Menlo,monospace;font-size:12px;color:#c5ccd7">%APPDATA%\IRONCLAD\settings.json</code></dd></div>
+</dl>
+</section>
+</sc-if>
+
+<sc-if value="{{isMaintenance}}" hint-placeholder-val="{{ false }}">
+<section aria-labelledby="upd-title" style="border:1px solid #2a3039;border-radius:10px;background:#191d24">
+<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px 20px;border-bottom:1px solid #262b33">
+<h2 id="upd-title" style="margin:0;font-size:16px;font-weight:600">启动器更新</h2>
+<span style="font-size:13px;color:#9aa3b2">当前版本 0.30.0</span>
+</div>
+<div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:16px;padding:16px 20px">
+<p style="margin:0;flex:1 1 320px;font-size:13px;color:#9aa3b2">从 GitHub 正式版检查更新，下载后先校验再安装。</p>
+<span style="display:flex;gap:8px">
+<button type="button" style="height:36px;padding:0 12px;border:1px solid #303640;border-radius:6px;background:transparent;color:#e9ebef;font-size:13px">检查更新</button>
+<button type="button" style="height:36px;padding:0 12px;border:1px solid #303640;border-radius:6px;background:transparent;color:#c5ccd7;font-size:13px">打开 GitHub 发布页</button>
+</span>
+</div>
+</section>
+<section aria-labelledby="diag-title" style="border:1px solid #2a3039;border-radius:10px;background:#191d24">
+<div style="padding:16px 20px;border-bottom:1px solid #262b33"><h2 id="diag-title" style="margin:0;font-size:16px;font-weight:600">维护与诊断</h2></div>
+<div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:16px;padding:14px 20px;border-bottom:1px solid #20252d">
+<div style="min-width:0;flex:1 1 320px"><span style="font-size:14px;font-weight:600">缓存备份</span><p style="margin:2px 0 0;font-size:13px;color:#9aa3b2">清理前先将选中内容移入备份。游戏运行时暂不执行清理或恢复。</p></div>
+<button type="button" style="height:34px;padding:0 12px;border:1px solid #303640;border-radius:6px;background:transparent;color:#e9ebef;font-size:13px">备份并清理缓存</button>
+</div>
+<div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:16px;padding:14px 20px;border-bottom:1px solid #20252d">
+<div style="min-width:0;flex:1 1 320px"><span style="font-size:14px;font-weight:600">已删除的本地模组</span><p style="margin:2px 0 0;font-size:13px;color:#9aa3b2">删除本地模组时会把文件移到这里，可以恢复或彻底删除。</p></div>
+<button type="button" style="height:34px;padding:0 12px;border:1px solid #303640;border-radius:6px;background:transparent;color:#e9ebef;font-size:13px">查看（2）</button>
+</div>
+<div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:16px;padding:14px 20px">
+<div style="min-width:0;flex:1 1 320px"><span style="font-size:14px;font-weight:600">导出诊断</span><p style="margin:2px 0 0;font-size:13px;color:#9aa3b2">生成脱敏的诊断 ZIP，包含报告和最近的日志。</p></div>
+<button type="button" style="height:34px;padding:0 12px;border:1px solid #303640;border-radius:6px;background:transparent;color:#e9ebef;font-size:13px">导出诊断</button>
+</div>
+</section>
+<p style="margin:0;font-size:12px;color:#7f8b9c">IRONCLAD 0.30.0 · 与 Paradox Interactive 无关联。游戏及模组版权归各自所有者所有。</p>
+</sc-if>
+
+</div>
+</div>
+</div>
+</main>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1320,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const s = this.state || {};
+    const group = s.group || 'general';
+    const closeOn = !!s.closeOnLaunch;
+    const vsync = s.vsync === undefined ? true : !!s.vsync;
+    const GROUPS = [
+      ['general', '常规', '语言、启动偏好', ['M20 7h-9M14 17H5', 'M20 17a3 3 0 1 1-6 0 3 3 0 0 1 6 0z', 'M10 7a3 3 0 1 1-6 0 3 3 0 0 1 6 0z']],
+      ['game', '游戏', '安装目录、版本隔离、游戏内设置', ['M6 12h4M8 10v4M15 13h.01M18 11h.01', 'M17.32 5H6.68a4 4 0 0 0-3.978 3.59l-.9 7.2A3 3 0 0 0 4.78 19c.89 0 1.72-.4 2.28-1.08L8.5 16h7l1.44 1.92A3 3 0 0 0 19.22 19a3 3 0 0 0 2.98-3.21l-.9-7.2A4 4 0 0 0 17.32 5z', '']],
+      ['account', 'Steam', '客户端连接、创意工坊', ['M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2', 'M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0z', '']],
+      ['storage', '存储', '本地资料与目录', ['M22 12H2', 'M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z', 'M6 16h.01M10 16h.01']],
+      ['maintenance', '维护', '更新、缓存、诊断', ['M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z', '', '']]
+    ];
+    const groups = GROUPS.map((g) => ({
+      label: g[1],
+      hint: g[2],
+      p1: g[3][0],
+      p2: g[3][1],
+      p3: g[3][2],
+      current: group === g[0] ? 'true' : null,
+      bg: group === g[0] ? '#232933' : 'transparent',
+      fg: group === g[0] ? '#e9ebef' : '#c5ccd7',
+      iconColor: group === g[0] ? '#dfc38c' : '#9aa3b2',
+      pick: () => this.setState({ group: g[0] })
+    }));
+    return {
+      groups: groups,
+      isGeneral: group === 'general',
+      isGame: group === 'game',
+      isAccount: group === 'account',
+      isStorage: group === 'storage',
+      isMaintenance: group === 'maintenance',
+      closeChecked: closeOn ? 'true' : 'false',
+      closeBg: closeOn ? '#dfc38c' : '#303640',
+      closeKnob: closeOn ? '21px' : '3px',
+      closeKnobBg: closeOn ? '#25221d' : '#9aa3b2',
+      toggleClose: () => this.setState({ closeOnLaunch: !closeOn }),
+      vsyncChecked: vsync ? 'true' : 'false',
+      vsyncBg: vsync ? '#dfc38c' : '#303640',
+      vsyncKnob: vsync ? '21px' : '3px',
+      vsyncKnobBg: vsync ? '#25221d' : '#9aa3b2',
+      toggleVsync: () => this.setState({ vsync: !vsync })
+    };
+  }
+}
+</script>
+</body>
+</html>

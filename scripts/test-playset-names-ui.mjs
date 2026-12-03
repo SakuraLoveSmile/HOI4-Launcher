@@ -120,21 +120,11 @@ async function main() {
       return structuredClone(state.settings);
     }
     if (name === "getNews") return { items: [], error: "" };
-    if (name === "getPdxStorageState")
-      return {
-        storage: { location: "D:\\mods" },
-        busy: false,
-        recoveryRequired: false,
-        job: null,
-      };
     if (name === "getLauncherUpdate")
       return { status: "idle", currentVersion: "0.30.0", canInstall: false };
     if (name === "getDisplays") return { displays: [], modes: {} };
     if (name === "getSteamState")
       return { connected: false, account: null, items: [] };
-    if (name === "getPdxSubscriptions") return { accountId: null, items: [] };
-    if (name === "getPdxDownloads" || name === "getPdxDownloadsState")
-      return { job: null, installations: [], bytesPerSecond: 0 };
     if (name === "searchModCatalog")
       return { items: [], totalCount: 0, totalPages: 0, page: 0 };
     if (name === "listModTrash") return [];
@@ -147,13 +137,9 @@ async function main() {
     "detectGame",
     "saveSettings",
     "getNews",
-    "getPdxStorageState",
     "getLauncherUpdate",
     "getDisplays",
     "getSteamState",
-    "getPdxSubscriptions",
-    "getPdxDownloads",
-    "getPdxDownloadsState",
     "searchModCatalog",
     "listModTrash",
     "getLaunchStatus",
@@ -174,11 +160,14 @@ async function main() {
     .getByRole("button", { name: /模组管理/ })
     .first()
     .click();
-  await page.locator("#active-playset").waitFor();
+  await page
+    .getByRole("region", { name: "启动游戏" })
+    .getByLabel("播放集")
+    .waitFor();
 
   const options = () =>
     page.evaluate(() =>
-      [...document.querySelectorAll("#active-playset option")].map(
+      [...document.querySelectorAll('[aria-label="播放集"] option')].map(
         (node) => node.textContent,
       ),
     );
@@ -191,9 +180,8 @@ async function main() {
     });
 
   // 1) Copying proposes a free name, so one press cannot create a duplicate.
-  await page
-    .getByRole("button", { name: "复制当前播放集", exact: true })
-    .click();
+  await page.getByRole("button", { name: "播放集操作", exact: true }).click();
+  await page.getByRole("menuitem", { name: "复制播放集", exact: true }).click();
   await page.locator("#playset-name").waitFor();
   const proposed = await page.locator("#playset-name").inputValue();
   check(
@@ -218,8 +206,9 @@ async function main() {
   check(writes.length === 1, "copying wrote exactly once");
 
   // 2) Renaming to a name that is already taken is refused, in the dialog.
+  await page.getByRole("button", { name: "播放集操作", exact: true }).click();
   await page
-    .getByRole("button", { name: "重命名当前播放集", exact: true })
+    .getByRole("menuitem", { name: "重命名播放集", exact: true })
     .click();
   await page.locator("#playset-name").waitFor();
   await page.locator("#playset-name").fill("原版");
@@ -247,7 +236,8 @@ async function main() {
   // 4) Creating with an existing name is refused too.
   await page.getByRole("button", { name: "取消", exact: true }).click();
   await page.waitForTimeout(500);
-  await page.getByRole("button", { name: "新建播放集", exact: true }).click();
+  await page.getByRole("button", { name: "播放集操作", exact: true }).click();
+  await page.getByRole("menuitem", { name: "新建播放集", exact: true }).click();
   await page.locator("#playset-name").waitFor();
   await page.locator("#playset-name").fill("默认预设");
   await page.waitForTimeout(500);

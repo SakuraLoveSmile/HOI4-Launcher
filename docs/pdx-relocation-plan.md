@@ -1,3 +1,5 @@
+> 2026-11-29 起不再支持 Paradox Mods，本文件保留作历史记录。
+
 # PDX 内容目录迁移与恢复
 
 2026-10-29，已实现于 0.5.0。官方依据见 [在线调查](online-integration-research.md)。本实现使用“所选父目录/hoi4/ironclad”存放受管内容，通过外部 .mod 的绝对路径注册。

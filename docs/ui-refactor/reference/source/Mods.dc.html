@@ -1,0 +1,473 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>IRONCLAD · 模组管理</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0;background:#111419}
+*{box-sizing:border-box}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+button:disabled{opacity:.35;cursor:not-allowed}
+a{color:#dfc38c;text-decoration:none}
+a:hover{color:#efd6a8}
+:focus-visible{outline:2px solid #dfc38c;outline-offset:2px}
+::-webkit-scrollbar{width:8px;height:8px}
+::-webkit-scrollbar-thumb{background:#424c5b;border-radius:4px}
+::-webkit-scrollbar-track{background:transparent}
+input::placeholder{color:#7f8b9c}
+@media (max-width:760px){.ic-root{height:auto!important}.ic-shell{flex-direction:column!important}.ic-side{width:auto!important;border-right:0!important}.ic-main{overflow:visible!important}}
+</style>
+</helmet>
+<div class="ic-root" style="height:100vh;min-height:640px;display:flex;flex-direction:column;background:#111419;color:#e9ebef;font-family:'Segoe UI','Microsoft YaHei UI','Microsoft YaHei',-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB',sans-serif;font-size:14px;line-height:1.5">
+
+<header style="height:36px;flex:0 0 auto;display:flex;align-items:center;gap:10px;padding-left:14px;background:#0e1116;border-bottom:1px solid #1d2128;font-size:12px;color:#9aa3b2">
+<span style="display:grid;place-items:center;width:20px;height:20px;border:1px solid #dfc38c40;border-radius:4px;color:#dfc38c;font-weight:700;line-height:1">IC</span>
+<span style="letter-spacing:.12em;color:#c5ccd7">IRONCLAD</span>
+<span style="margin-left:auto;padding:2px 8px;border:1px solid #dfc38c40;border-radius:4px;color:#dfc38c">布局原型 · 示例数据</span>
+<div style="display:flex">
+<button type="button" aria-label="最小化" style="width:46px;height:36px;display:grid;place-items:center;border:0;background:transparent;color:#9aa3b2"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" style="fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round"><path d="M5 12h14"></path></svg></button>
+<button type="button" aria-label="最大化或还原" style="width:46px;height:36px;display:grid;place-items:center;border:0;background:transparent;color:#9aa3b2"><svg width="12" height="12" viewBox="0 0 24 24" aria-hidden="true" style="fill:none;stroke:currentColor;stroke-width:1.8"><path d="M5 5h14v14H5z"></path></svg></button>
+<button type="button" aria-label="关闭启动器" style="width:46px;height:36px;display:grid;place-items:center;border:0;background:transparent;color:#9aa3b2"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" style="fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round"><path d="M18 6 6 18M6 6l12 12"></path></svg></button>
+</div>
+</header>
+
+<div class="ic-shell" style="flex:1;min-height:0;display:flex">
+
+<aside class="ic-side" style="width:224px;flex:0 0 auto;display:flex;flex-direction:column;padding:16px 12px 12px;background:#14171c;border-right:1px solid #232830;overflow-y:auto">
+<div style="display:flex;align-items:center;gap:10px;height:40px;padding:0 8px">
+<span aria-hidden="true" style="display:flex;align-items:flex-end;gap:3px;height:20px"><span style="width:4px;height:20px;border-radius:1px;background:#dfc38c;transform:skewX(-14deg)"></span><span style="width:4px;height:16px;border-radius:1px;background:#dfc38c;opacity:.75;transform:skewX(-14deg)"></span><span style="width:4px;height:12px;border-radius:1px;background:#dfc38c;opacity:.5;transform:skewX(-14deg)"></span></span>
+<strong style="font-size:16px;font-weight:700;letter-spacing:.14em">IRONCLAD</strong>
+</div>
+
+<nav aria-label="主导航" style="display:flex;flex-direction:column;gap:2px;margin-top:12px">
+<a href="Main.dc.html" style="display:flex;align-items:center;gap:12px;height:40px;padding:0 12px;border-radius:6px;color:#c5ccd7;font-size:14px"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" style="flex:0 0 auto;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round"><path d="M3 3h7v7H3zM14 3h7v7h-7zM14 14h7v7h-7zM3 14h7v7H3z"></path></svg><span style="flex:1">总览</span></a>
+<a href="Mods.dc.html" aria-current="page" style="display:flex;align-items:center;gap:12px;height:40px;padding:0 12px;border-radius:6px;background:#232933;color:#e9ebef;font-size:14px"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" style="flex:0 0 auto;fill:none;stroke:#dfc38c;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round"><path d="M12 2 2 7l10 5 10-5-10-5z"></path><path d="M2 17l10 5 10-5"></path><path d="M2 12l10 5 10-5"></path></svg><span style="flex:1">模组管理</span><span style="font-size:12px;color:#9aa3b2">26</span></a>
+<a href="Unchanged.dc.html" style="display:flex;align-items:center;gap:12px;height:40px;padding:0 12px;border-radius:6px;color:#c5ccd7;font-size:14px"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" style="flex:0 0 auto;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round"><path d="M16.5 9.4 7.55 4.24"></path><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path><path d="M3.27 6.96 12 12.01l8.73-5.05M12 22.08V12"></path></svg><span style="flex:1">DLC 管理</span></a>
+<a href="Discover.dc.html" style="display:flex;align-items:center;gap:12px;height:40px;padding:0 12px;border-radius:6px;color:#c5ccd7;font-size:14px"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" style="flex:0 0 auto;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round"><path d="M19 11a8 8 0 1 1-16 0 8 8 0 0 1 16 0z"></path><path d="M21 21l-4.35-4.35"></path></svg><span style="flex:1">发现模组</span></a>
+<hr style="height:1px;margin:8px 12px;border:0;background:#262b33">
+<a href="Campaigns.dc.html" style="display:flex;align-items:center;gap:12px;height:40px;padding:0 12px;border-radius:6px;color:#c5ccd7;font-size:14px"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" style="flex:0 0 auto;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><path d="M14 2v6h6"></path><path d="M16 13H8M16 17H8M10 9H8"></path></svg><span style="flex:1">战役档案</span></a>
+<a href="Unchanged.dc.html" style="display:flex;align-items:center;gap:12px;height:40px;padding:0 12px;border-radius:6px;color:#c5ccd7;font-size:14px"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" style="flex:0 0 auto;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round"><path d="M22 12h-4l-3 9L9 3l-3 9H2"></path></svg><span style="flex:1">游戏统计</span></a>
+<a href="Unchanged.dc.html" style="display:flex;align-items:center;gap:12px;height:40px;padding:0 12px;border-radius:6px;color:#c5ccd7;font-size:14px"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" style="flex:0 0 auto;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path></svg><span style="flex:1">本地项目</span></a>
+<hr style="height:1px;margin:8px 12px;border:0;background:#262b33">
+<a href="Settings.dc.html" style="display:flex;align-items:center;gap:12px;height:40px;padding:0 12px;border-radius:6px;color:#c5ccd7;font-size:14px"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" style="flex:0 0 auto;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round"><path d="M20 7h-9M14 17H5"></path><path d="M20 17a3 3 0 1 1-6 0 3 3 0 0 1 6 0z"></path><path d="M10 7a3 3 0 1 1-6 0 3 3 0 0 1 6 0z"></path></svg><span style="flex:1">设置</span></a>
+</nav>
+
+<div style="flex:1;min-height:8px"></div>
+
+<section aria-label="启动游戏" style="display:flex;flex-direction:column;gap:8px;padding:12px;border:1px solid #2a3039;border-radius:10px;background:#191d24">
+<label style="display:flex;flex-direction:column;gap:4px;font-size:12px;color:#9aa3b2">游戏版本
+<select style="height:32px;padding:0 8px;border:1px solid #303640;border-radius:6px;background:#12171f;color:#e9ebef;font-size:13px">
+<option>默认版本 · 1.17.1</option>
+<option>1.12 独立安装</option>
+</select>
+</label>
+<label style="display:flex;flex-direction:column;gap:4px;font-size:12px;color:#9aa3b2">播放集
+<select style="height:32px;padding:0 8px;border:1px solid #303640;border-radius:6px;background:#12171f;color:#e9ebef;font-size:13px">
+<option>我的 1936</option>
+<option>原版战役</option>
+<option>Kaiserreich 联机</option>
+</select>
+</label>
+<span style="font-size:12px;color:#9aa3b2">{{enabledCount}} 个模组 · 3 个 DLC</span>
+<div style="display:flex">
+<button type="button" style="flex:1;height:44px;display:flex;align-items:center;justify-content:center;gap:8px;border:0;border-radius:6px 0 0 6px;background:#dfc38c;color:#25221d;font-size:16px;font-weight:600"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" style="fill:currentColor"><path d="M6 4l14 8-14 8z"></path></svg>启动游戏</button>
+<button type="button" aria-label="启动模式" style="width:56px;height:44px;display:flex;align-items:center;justify-content:center;gap:2px;border:0;border-left:1px solid #b49e72;border-radius:0 6px 6px 0;background:#dfc38c;color:#25221d;font-size:12px">标准<svg width="12" height="12" viewBox="0 0 24 24" aria-hidden="true" style="fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round"><path d="M6 9l6 6 6-6"></path></svg></button>
+</div>
+<p style="margin:0;display:flex;align-items:center;gap:6px;font-size:12px;color:#9aa3b2"><span style="width:6px;height:6px;flex:0 0 auto;border-radius:50%;background:#91c8ad"></span>游戏已就绪</p>
+</section>
+</aside>
+
+<main class="ic-main" style="position:relative;flex:1;min-width:0;display:flex;flex-direction:column;gap:16px;overflow:hidden;padding:24px 28px 20px">
+
+<header style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+<h1 style="margin:0 auto 0 0;font-size:20px;font-weight:600;line-height:1.3">模组管理</h1>
+<div style="position:relative">
+<button type="button" aria-haspopup="menu" aria-expanded="{{ioExpanded}}" onClick="{{toggleIo}}" style="height:32px;display:flex;align-items:center;gap:6px;padding:0 10px 0 12px;border:1px solid #303640;border-radius:6px;background:transparent;color:#c5ccd7;font-size:13px"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" style="fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round"><path d="M7 3v18M3 7l4-4 4 4M17 21V3M13 17l4 4 4-4"></path></svg>导入 / 导出<svg width="12" height="12" viewBox="0 0 24 24" aria-hidden="true" style="fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round"><path d="M6 9l6 6 6-6"></path></svg></button>
+<sc-if value="{{ioOpen}}" hint-placeholder-val="{{ false }}">
+<div role="menu" aria-label="导入 / 导出" style="position:absolute;right:0;top:38px;z-index:8;min-width:208px;display:flex;flex-direction:column;padding:4px;border:1px solid #424c5b;border-radius:6px;background:#20252d;box-shadow:0 8px 24px rgba(0,0,0,.45)">
+<button type="button" role="menuitem" onClick="{{closeIo}}" style="height:34px;padding:0 10px;border:0;border-radius:4px;background:transparent;color:#e9ebef;font-size:13px;text-align:left">导入官方播放集</button>
+<button type="button" role="menuitem" onClick="{{closeIo}}" style="height:34px;padding:0 10px;border:0;border-radius:4px;background:transparent;color:#e9ebef;font-size:13px;text-align:left">从 JSON 导入</button>
+<hr style="height:1px;margin:4px 6px;border:0;background:#303640">
+<button type="button" role="menuitem" onClick="{{closeIo}}" style="height:34px;padding:0 10px;border:0;border-radius:4px;background:transparent;color:#e9ebef;font-size:13px;text-align:left">导出当前播放集（JSON）</button>
+</div>
+</sc-if>
+</div>
+<button type="button" onClick="{{openSnapshot}}" style="height:32px;display:flex;align-items:center;gap:6px;padding:0 12px;border:1px solid #303640;border-radius:6px;background:transparent;color:#c5ccd7;font-size:13px"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" style="fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round"><path d="M3 4h18v4H3zM5 8v12h14V8M10 12h4"></path></svg>组合快照</button>
+<button type="button" onClick="{{openCoverage}}" style="height:32px;display:flex;align-items:center;gap:6px;padding:0 12px;border:1px solid #303640;border-radius:6px;background:transparent;color:#c5ccd7;font-size:13px"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" style="fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"></path><path d="M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0z"></path><path d="M16 16l-1.9-1.9"></path></svg>覆盖检查</button>
+</header>
+
+<div style="flex:1;min-height:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));grid-auto-rows:minmax(320px,1fr);gap:16px;overflow-y:auto">
+
+<section aria-labelledby="lib-title" style="min-height:0;display:flex;flex-direction:column;overflow:hidden;border:1px solid #2a3039;border-radius:10px;background:#191d24">
+<div style="display:flex;flex-direction:column;gap:10px;padding:14px 14px 10px;border-bottom:1px solid #262b33">
+<div style="display:flex;align-items:center;gap:8px">
+<h2 id="lib-title" style="margin:0;font-size:16px;font-weight:600">模组库</h2>
+<span style="padding:0 7px;border-radius:999px;background:#20252d;font-size:12px;line-height:20px;color:#9aa3b2">26</span>
+<div role="group" aria-label="显示密度" style="margin-left:auto;display:flex;padding:2px;border:1px solid #303640;border-radius:6px">
+<button type="button" aria-label="紧凑列表" aria-pressed="{{compactPressed}}" onClick="{{setCompact}}" style="width:28px;height:24px;display:grid;place-items:center;border:0;border-radius:4px;background:{{compactBg}};color:{{compactFg}}"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" style="fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"></path></svg></button>
+<button type="button" aria-label="卡片列表" aria-pressed="{{cardPressed}}" onClick="{{setCard}}" style="width:28px;height:24px;display:grid;place-items:center;border:0;border-radius:4px;background:{{cardBg}};color:{{cardFg}}"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" style="fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round"><path d="M3 4h18v7H3zM3 13h18v7H3z"></path></svg></button>
+</div>
+</div>
+<label style="position:relative;display:block">
+<svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" style="position:absolute;left:11px;top:10px;fill:none;stroke:#7f8b9c;stroke-width:2;stroke-linecap:round;stroke-linejoin:round"><path d="M19 11a8 8 0 1 1-16 0 8 8 0 0 1 16 0z"></path><path d="M21 21l-4.35-4.35"></path></svg>
+<input type="search" aria-label="搜索模组库" placeholder="搜索名称或标签" value="{{query}}" onChange="{{onQuery}}" style="width:100%;height:34px;padding:0 10px 0 32px;border:1px solid #303640;border-radius:6px;background:#12171f;color:#e9ebef;font-size:13px">
+</label>
+<div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px">
+<div role="group" aria-label="模组来源" style="display:flex;padding:2px;border:1px solid #303640;border-radius:6px;background:#12171f">
+<sc-for list="{{sources}}" as="t" hint-placeholder-count="4">
+<button type="button" aria-pressed="{{t.pressed}}" onClick="{{t.pick}}" style="height:28px;padding:0 10px;border:0;border-radius:4px;background:{{t.bg}};color:{{t.fg}};font-size:13px;white-space:nowrap">{{t.label}}</button>
+</sc-for>
+</div>
+<select aria-label="模组状态" value="{{status}}" onChange="{{onStatus}}" style="height:34px;padding:0 8px;border:1px solid #303640;border-radius:6px;background:#12171f;color:#c5ccd7;font-size:13px">
+<option value="all">所有状态</option>
+<option value="in">已在播放集</option>
+<option value="out">未加入</option>
+<option value="issue">有问题</option>
+</select>
+<select aria-label="排序" style="height:34px;padding:0 8px;border:1px solid #303640;border-radius:6px;background:#12171f;color:#c5ccd7;font-size:13px">
+<option>名称 A → Z</option>
+<option>最近更新</option>
+</select>
+</div>
+<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12px;color:#9aa3b2">
+<span>显示 {{libShown}} / 26 项</span>
+<button type="button" onClick="{{addFiltered}}" disabled="{{noneToAdd}}" style="height:24px;display:inline-flex;align-items:center;gap:4px;padding:0 6px;border:0;border-radius:4px;background:transparent;color:#dfc38c;font-size:12px"><svg width="12" height="12" viewBox="0 0 24 24" aria-hidden="true" style="fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round"><path d="M12 5v14M5 12h14"></path></svg>{{addFilteredLabel}}</button>
+</div>
+</div>
+
+<ul aria-label="模组库列表" style="flex:1;min-height:0;margin:0;padding:0;list-style:none;overflow-y:auto">
+<sc-for list="{{libRows}}" as="m" hint-placeholder-count="12">
+<sc-if value="{{m.compact}}" hint-placeholder-val="{{ true }}">
+<li style="display:flex;align-items:center;gap:10px;height:44px;padding:0 8px 0 10px;border-bottom:1px solid #20252d">
+<span aria-hidden="true" style="width:28px;height:28px;flex:0 0 auto;display:grid;place-items:center;border-radius:4px;background:#20252d;color:#9aa3b2"><svg width="16" height="16" viewBox="0 0 24 24" style="fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round"><path d="{{m.e1}}"></path><path d="{{m.e2}}"></path><path d="{{m.e3}}"></path></svg></span>
+<span style="flex:1;min-width:0;display:flex;align-items:center;gap:8px">
+<span title="{{m.name}}" style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px">{{m.name}}</span>
+<sc-if value="{{m.mismatch}}" hint-placeholder-val="{{ false }}"><span style="flex:0 0 auto;padding:0 6px;border:1px solid #dfc38c40;border-radius:4px;font-size:12px;line-height:18px;color:#e3c38b">版本不匹配</span></sc-if>
+<sc-if value="{{m.missing}}" hint-placeholder-val="{{ false }}"><span style="flex:0 0 auto;padding:0 6px;border:1px solid #85534f;border-radius:4px;font-size:12px;line-height:18px;color:#efb2a8">文件缺失</span></sc-if>
+</span>
+<span style="flex:0 0 auto;font-size:12px;color:#9aa3b2;white-space:nowrap">{{m.srcLabel}} · {{m.ver}}</span>
+<sc-if value="{{m.inSet}}" hint-placeholder-val="{{ false }}"><span style="width:32px;height:32px;flex:0 0 auto;display:grid;place-items:center;color:#91c8ad"><svg role="img" aria-label="已在播放集" width="16" height="16" viewBox="0 0 24 24" style="fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round"><path d="M20 6 9 17l-5-5"></path></svg></span></sc-if>
+<sc-if value="{{m.notInSet}}" hint-placeholder-val="{{ true }}"><button type="button" aria-label="{{m.addLabel}}" onClick="{{m.add}}" disabled="{{m.missing}}" style="width:32px;height:32px;flex:0 0 auto;display:grid;place-items:center;border:1px solid #303640;border-radius:6px;background:transparent;color:#dfc38c"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" style="fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round"><path d="M12 5v14M5 12h14"></path></svg></button></sc-if>
+</li>
+</sc-if>
+<sc-if value="{{m.card}}" hint-placeholder-val="{{ false }}">
+<li style="display:flex;align-items:center;gap:12px;min-height:68px;padding:10px 8px 10px 10px;border-bottom:1px solid #20252d">
+<span aria-hidden="true" style="width:46px;height:46px;flex:0 0 auto;display:grid;place-items:center;border-radius:6px;background:#20252d;color:#9aa3b2"><svg width="22" height="22" viewBox="0 0 24 24" style="fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round"><path d="{{m.e1}}"></path><path d="{{m.e2}}"></path><path d="{{m.e3}}"></path></svg></span>
+<span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px">
+<span style="display:flex;align-items:center;gap:8px;min-width:0">
+<span title="{{m.name}}" style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px;font-weight:600">{{m.name}}</span>
+<sc-if value="{{m.mismatch}}" hint-placeholder-val="{{ false }}"><span style="flex:0 0 auto;padding:0 6px;border:1px solid #dfc38c40;border-radius:4px;font-size:12px;line-height:18px;color:#e3c38b">版本不匹配</span></sc-if>
+<sc-if value="{{m.missing}}" hint-placeholder-val="{{ false }}"><span style="flex:0 0 auto;padding:0 6px;border:1px solid #85534f;border-radius:4px;font-size:12px;line-height:18px;color:#efb2a8">文件缺失</span></sc-if>
+</span>
+<span style="font-size:12px;color:#9aa3b2;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{m.srcLabel}} · {{m.ver}} · {{m.tags}}</span>
+</span>
+<sc-if value="{{m.inSet}}" hint-placeholder-val="{{ false }}"><span style="width:32px;height:32px;flex:0 0 auto;display:grid;place-items:center;color:#91c8ad"><svg role="img" aria-label="已在播放集" width="16" height="16" viewBox="0 0 24 24" style="fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round"><path d="M20 6 9 17l-5-5"></path></svg></span></sc-if>
+<sc-if value="{{m.notInSet}}" hint-placeholder-val="{{ true }}"><button type="button" aria-label="{{m.addLabel}}" onClick="{{m.add}}" disabled="{{m.missing}}" style="width:32px;height:32px;flex:0 0 auto;display:grid;place-items:center;border:1px solid #303640;border-radius:6px;background:transparent;color:#dfc38c"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" style="fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round"><path d="M12 5v14M5 12h14"></path></svg></button></sc-if>
+</li>
+</sc-if>
+</sc-for>
+<sc-if value="{{libEmpty}}" hint-placeholder-val="{{ false }}">
+<li style="display:flex;flex-direction:column;align-items:center;gap:8px;padding:32px 16px;font-size:13px;color:#9aa3b2;text-align:center">没有符合筛选条件的模组。<button type="button" onClick="{{clearFilters}}" style="height:28px;padding:0 10px;border:1px solid #303640;border-radius:6px;background:transparent;color:#dfc38c;font-size:13px">清除筛选</button></li>
+</sc-if>
+</ul>
+</section>
+
+<section aria-labelledby="set-title" style="min-height:0;display:flex;flex-direction:column;overflow:hidden;border:1px solid #2a3039;border-radius:10px;background:#191d24">
+<div style="display:flex;flex-direction:column;gap:10px;padding:14px 14px 10px;border-bottom:1px solid #262b33">
+<div style="display:flex;align-items:center;gap:8px">
+<h2 id="set-title" style="margin:0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:16px;font-weight:600">我的 1936</h2>
+<span style="font-size:12px;color:#9aa3b2;white-space:nowrap">{{enabledCount}} / {{memberCount}} 已启用</span>
+<div style="position:relative;margin-left:auto">
+<button type="button" aria-label="播放集操作" aria-haspopup="menu" aria-expanded="{{setMenuExpanded}}" onClick="{{toggleSetMenu}}" style="width:32px;height:28px;display:grid;place-items:center;border:1px solid #303640;border-radius:6px;background:transparent;color:#c5ccd7"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" style="fill:none;stroke:currentColor;stroke-width:3;stroke-linecap:round"><path d="M5 12h.01M12 12h.01M19 12h.01"></path></svg></button>
+<sc-if value="{{setMenuOpen}}" hint-placeholder-val="{{ false }}">
+<div role="menu" aria-label="播放集操作" style="position:absolute;right:0;top:34px;z-index:8;min-width:168px;display:flex;flex-direction:column;padding:4px;border:1px solid #424c5b;border-radius:6px;background:#20252d;box-shadow:0 8px 24px rgba(0,0,0,.45)">
+<button type="button" role="menuitem" onClick="{{closeSetMenu}}" style="height:34px;padding:0 10px;border:0;border-radius:4px;background:transparent;color:#e9ebef;font-size:13px;text-align:left">新建播放集</button>
+<button type="button" role="menuitem" onClick="{{closeSetMenu}}" style="height:34px;padding:0 10px;border:0;border-radius:4px;background:transparent;color:#e9ebef;font-size:13px;text-align:left">复制</button>
+<button type="button" role="menuitem" onClick="{{closeSetMenu}}" style="height:34px;padding:0 10px;border:0;border-radius:4px;background:transparent;color:#e9ebef;font-size:13px;text-align:left">重命名</button>
+<hr style="height:1px;margin:4px 6px;border:0;background:#303640">
+<button type="button" role="menuitem" onClick="{{closeSetMenu}}" style="height:34px;padding:0 10px;border:0;border-radius:4px;background:transparent;color:#efb2a8;font-size:13px;text-align:left">删除播放集</button>
+</div>
+</sc-if>
+</div>
+</div>
+<label style="position:relative;display:block">
+<svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" style="position:absolute;left:11px;top:10px;fill:none;stroke:#7f8b9c;stroke-width:2;stroke-linecap:round;stroke-linejoin:round"><path d="M19 11a8 8 0 1 1-16 0 8 8 0 0 1 16 0z"></path><path d="M21 21l-4.35-4.35"></path></svg>
+<input type="search" aria-label="搜索当前播放集" placeholder="搜索当前播放集" value="{{memberQuery}}" onChange="{{onMemberQuery}}" style="width:100%;height:34px;padding:0 10px 0 32px;border:1px solid #303640;border-radius:6px;background:#12171f;color:#e9ebef;font-size:13px">
+</label>
+<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12px;color:#9aa3b2">
+<span>加载顺序：拖动把手，或用 ↑ ↓ 调整</span>
+<button type="button" onClick="{{disableAll}}" disabled="{{noneEnabled}}" style="height:24px;padding:0 6px;border:0;border-radius:4px;background:transparent;color:#c5ccd7;font-size:12px;white-space:nowrap">{{disableAllLabel}}</button>
+</div>
+</div>
+
+<ol aria-label="当前播放集模组" style="flex:1;min-height:0;margin:0;padding:0;list-style:none;overflow-y:auto">
+<sc-for list="{{memberRows}}" as="r" hint-placeholder-count="12">
+<sc-if value="{{r.compact}}" hint-placeholder-val="{{ true }}">
+<li style="display:flex;align-items:center;gap:8px;height:44px;padding:0 8px 0 6px;border-bottom:1px solid #20252d">
+<span aria-hidden="true" style="width:14px;flex:0 0 auto;display:grid;place-items:center;color:#5d6675;cursor:grab"><svg width="14" height="14" viewBox="0 0 24 24" style="fill:none;stroke:currentColor;stroke-width:3;stroke-linecap:round"><path d="M9 5h.01M9 12h.01M9 19h.01M15 5h.01M15 12h.01M15 19h.01"></path></svg></span>
+<span style="width:20px;flex:0 0 auto;font-size:12px;color:#7f8b9c;text-align:right;font-variant-numeric:tabular-nums">{{r.pos}}</span>
+<span aria-hidden="true" style="width:28px;height:28px;flex:0 0 auto;display:grid;place-items:center;border-radius:4px;background:#20252d;color:#9aa3b2"><svg width="16" height="16" viewBox="0 0 24 24" style="fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round"><path d="{{r.e1}}"></path><path d="{{r.e2}}"></path><path d="{{r.e3}}"></path></svg></span>
+<span style="flex:1;min-width:0;display:flex;align-items:center;gap:8px">
+<span title="{{r.name}}" style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px;color:{{r.nameColor}}">{{r.name}}</span>
+<sc-if value="{{r.mismatch}}" hint-placeholder-val="{{ false }}"><span style="flex:0 0 auto;padding:0 6px;border:1px solid #dfc38c40;border-radius:4px;font-size:12px;line-height:18px;color:#e3c38b">版本不匹配</span></sc-if>
+</span>
+<button type="button" aria-label="{{r.upLabel}}" onClick="{{r.up}}" disabled="{{r.isFirst}}" style="width:24px;height:24px;flex:0 0 auto;display:grid;place-items:center;border:0;border-radius:4px;background:transparent;color:#9aa3b2"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" style="fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round"><path d="M12 19V5M5 12l7-7 7 7"></path></svg></button>
+<button type="button" aria-label="{{r.downLabel}}" onClick="{{r.down}}" disabled="{{r.isLast}}" style="width:24px;height:24px;flex:0 0 auto;display:grid;place-items:center;border:0;border-radius:4px;background:transparent;color:#9aa3b2"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" style="fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round"><path d="M12 5v14M19 12l-7 7-7-7"></path></svg></button>
+<button type="button" role="switch" aria-checked="{{r.checked}}" aria-label="{{r.switchLabel}}" onClick="{{r.toggle}}" style="position:relative;width:36px;height:20px;flex:0 0 auto;padding:0;border:0;border-radius:999px;background:{{r.switchBg}}"><span style="position:absolute;top:2px;left:{{r.knobLeft}};width:16px;height:16px;border-radius:50%;background:{{r.knobBg}}"></span></button>
+<button type="button" aria-label="{{r.removeLabel}}" onClick="{{r.remove}}" style="width:28px;height:28px;flex:0 0 auto;display:grid;place-items:center;border:0;border-radius:4px;background:transparent;color:#9aa3b2"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" style="fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round"><path d="M18 6 6 18M6 6l12 12"></path></svg></button>
+</li>
+</sc-if>
+<sc-if value="{{r.card}}" hint-placeholder-val="{{ false }}">
+<li style="display:flex;align-items:center;gap:8px;min-height:68px;padding:10px 8px 10px 6px;border-bottom:1px solid #20252d">
+<span aria-hidden="true" style="width:14px;flex:0 0 auto;display:grid;place-items:center;color:#5d6675;cursor:grab"><svg width="14" height="14" viewBox="0 0 24 24" style="fill:none;stroke:currentColor;stroke-width:3;stroke-linecap:round"><path d="M9 5h.01M9 12h.01M9 19h.01M15 5h.01M15 12h.01M15 19h.01"></path></svg></span>
+<span style="width:20px;flex:0 0 auto;font-size:12px;color:#7f8b9c;text-align:right;font-variant-numeric:tabular-nums">{{r.pos}}</span>
+<span aria-hidden="true" style="width:46px;height:46px;flex:0 0 auto;display:grid;place-items:center;border-radius:6px;background:#20252d;color:#9aa3b2"><svg width="22" height="22" viewBox="0 0 24 24" style="fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round"><path d="{{r.e1}}"></path><path d="{{r.e2}}"></path><path d="{{r.e3}}"></path></svg></span>
+<span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px">
+<span style="display:flex;align-items:center;gap:8px;min-width:0">
+<span title="{{r.name}}" style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px;font-weight:600;color:{{r.nameColor}}">{{r.name}}</span>
+<sc-if value="{{r.mismatch}}" hint-placeholder-val="{{ false }}"><span style="flex:0 0 auto;padding:0 6px;border:1px solid #dfc38c40;border-radius:4px;font-size:12px;line-height:18px;color:#e3c38b">版本不匹配</span></sc-if>
+</span>
+<span style="font-size:12px;color:#9aa3b2;white-space:nowrap">{{r.srcLabel}} · {{r.ver}}</span>
+</span>
+<button type="button" aria-label="{{r.upLabel}}" onClick="{{r.up}}" disabled="{{r.isFirst}}" style="width:24px;height:24px;flex:0 0 auto;display:grid;place-items:center;border:0;border-radius:4px;background:transparent;color:#9aa3b2"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" style="fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round"><path d="M12 19V5M5 12l7-7 7 7"></path></svg></button>
+<button type="button" aria-label="{{r.downLabel}}" onClick="{{r.down}}" disabled="{{r.isLast}}" style="width:24px;height:24px;flex:0 0 auto;display:grid;place-items:center;border:0;border-radius:4px;background:transparent;color:#9aa3b2"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" style="fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round"><path d="M12 5v14M19 12l-7 7-7-7"></path></svg></button>
+<button type="button" role="switch" aria-checked="{{r.checked}}" aria-label="{{r.switchLabel}}" onClick="{{r.toggle}}" style="position:relative;width:36px;height:20px;flex:0 0 auto;padding:0;border:0;border-radius:999px;background:{{r.switchBg}}"><span style="position:absolute;top:2px;left:{{r.knobLeft}};width:16px;height:16px;border-radius:50%;background:{{r.knobBg}}"></span></button>
+<button type="button" aria-label="{{r.removeLabel}}" onClick="{{r.remove}}" style="width:28px;height:28px;flex:0 0 auto;display:grid;place-items:center;border:0;border-radius:4px;background:transparent;color:#9aa3b2"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" style="fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round"><path d="M18 6 6 18M6 6l12 12"></path></svg></button>
+</li>
+</sc-if>
+</sc-for>
+<sc-if value="{{membersEmpty}}" hint-placeholder-val="{{ false }}">
+<li style="padding:32px 16px;font-size:13px;color:#9aa3b2;text-align:center">没有符合条件的成员。播放集为空时，从左侧加号添加模组。</li>
+</sc-if>
+</ol>
+</section>
+
+</div>
+
+<sc-if value="{{coverageOpen}}" hint-placeholder-val="{{ false }}">
+<aside aria-labelledby="cov-title" style="position:absolute;top:0;right:0;bottom:0;z-index:10;width:440px;max-width:100%;display:flex;flex-direction:column;background:#191d24;border-left:1px solid #303640;box-shadow:-16px 0 40px rgba(0,0,0,.45)">
+<div style="display:flex;align-items:center;gap:10px;padding:16px 20px;border-bottom:1px solid #262b33">
+<h2 id="cov-title" style="margin:0;font-size:16px;font-weight:600">覆盖检查</h2>
+<span style="font-size:12px;color:#9aa3b2">我的 1936 · {{enabledCount}} 个已启用模组</span>
+<button type="button" aria-label="关闭覆盖检查" onClick="{{closeDrawer}}" style="margin-left:auto;width:32px;height:32px;display:grid;place-items:center;border:0;border-radius:6px;background:transparent;color:#9aa3b2"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" style="fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round"><path d="M18 6 6 18M6 6l12 12"></path></svg></button>
+</div>
+<div style="flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:16px;padding:16px 20px">
+<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px">
+<div style="display:flex;flex-direction:column;gap:2px;padding:12px;border:1px solid #2a3039;border-radius:6px;background:#15191f"><strong style="font-size:20px;font-weight:600">14</strong><span style="font-size:12px;color:#9aa3b2">同路径文件</span></div>
+<div style="display:flex;flex-direction:column;gap:2px;padding:12px;border:1px solid #2a3039;border-radius:6px;background:#15191f"><strong style="font-size:20px;font-weight:600">2</strong><span style="font-size:12px;color:#9aa3b2">replace_path</span></div>
+<div style="display:flex;flex-direction:column;gap:2px;padding:12px;border:1px solid #2a3039;border-radius:6px;background:#15191f"><strong style="font-size:20px;font-weight:600">3</strong><span style="font-size:12px;color:#9aa3b2">重复事件 / 国策 ID</span></div>
+</div>
+<p style="margin:0;font-size:12px;color:#9aa3b2">覆盖提示不能证明必然不兼容，请结合作者说明判断。</p>
+<ul style="margin:0;padding:0;list-style:none;display:flex;flex-direction:column;border-top:1px solid #262b33">
+<li style="display:flex;flex-direction:column;gap:4px;padding:10px 0;border-bottom:1px solid #262b33"><code style="font-family:Consolas,'SF Mono',Menlo,monospace;font-size:12px;color:#c5ccd7">common/national_focus/germany.txt</code><span style="font-size:13px">Kaiserreich ← 自用平衡调整<span style="color:#9aa3b2">（后加载，生效）</span></span></li>
+<li style="display:flex;flex-direction:column;gap:4px;padding:10px 0;border-bottom:1px solid #262b33"><code style="font-family:Consolas,'SF Mono',Menlo,monospace;font-size:12px;color:#c5ccd7">interface/topbar.gui</code><span style="font-size:13px">Coloured Buttons ← Cleaner GUI</span></li>
+<li style="display:flex;flex-direction:column;gap:4px;padding:10px 0;border-bottom:1px solid #262b33"><code style="font-family:Consolas,'SF Mono',Menlo,monospace;font-size:12px;color:#c5ccd7">replace_path = "history/states"</code><span style="font-size:13px">Kaiserreich</span></li>
+<li style="display:flex;flex-direction:column;gap:4px;padding:10px 0;border-bottom:1px solid #262b33"><code style="font-family:Consolas,'SF Mono',Menlo,monospace;font-size:12px;color:#c5ccd7">事件 ID news.112</code><span style="font-size:13px">Kaiserreich · Historical Portraits</span></li>
+</ul>
+</div>
+<div style="display:flex;justify-content:flex-end;gap:8px;padding:12px 20px;border-top:1px solid #262b33">
+<button type="button" style="height:34px;padding:0 12px;border:1px solid #303640;border-radius:6px;background:transparent;color:#c5ccd7;font-size:13px">复制结果</button>
+<button type="button" style="height:34px;padding:0 14px;border:1px solid #dfc38c;border-radius:6px;background:transparent;color:#dfc38c;font-size:13px;font-weight:600">重新检查</button>
+</div>
+</aside>
+</sc-if>
+
+<sc-if value="{{snapshotOpen}}" hint-placeholder-val="{{ false }}">
+<aside aria-labelledby="snap-title" style="position:absolute;top:0;right:0;bottom:0;z-index:10;width:440px;max-width:100%;display:flex;flex-direction:column;background:#191d24;border-left:1px solid #303640;box-shadow:-16px 0 40px rgba(0,0,0,.45)">
+<div style="display:flex;align-items:center;gap:10px;padding:16px 20px;border-bottom:1px solid #262b33">
+<h2 id="snap-title" style="margin:0;font-size:16px;font-weight:600">组合快照</h2>
+<span style="font-size:12px;color:#9aa3b2">我的 1936</span>
+<button type="button" aria-label="关闭组合快照" onClick="{{closeDrawer}}" style="margin-left:auto;width:32px;height:32px;display:grid;place-items:center;border:0;border-radius:6px;background:transparent;color:#9aa3b2"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" style="fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round"><path d="M18 6 6 18M6 6l12 12"></path></svg></button>
+</div>
+<div style="flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:16px;padding:16px 20px">
+<p style="margin:0;font-size:13px;color:#c5ccd7">保存当前启用模组的实际文件，之后可以恢复成独立的本地项目和播放集。</p>
+<ul style="margin:0;padding:0;list-style:none;display:flex;flex-direction:column;border-top:1px solid #262b33">
+<li style="display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid #262b33"><span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px"><span style="font-size:14px">开战前 · 1936 存档</span><span style="font-size:12px;color:#9aa3b2">2026/11/20 21:40 · 12 个模组 · 1.8 GB</span></span><button type="button" style="height:30px;padding:0 10px;border:1px solid #303640;border-radius:6px;background:transparent;color:#c5ccd7;font-size:12px;white-space:nowrap">恢复为播放集</button></li>
+<li style="display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid #262b33"><span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px"><span style="font-size:14px">加汉化之前</span><span style="font-size:12px;color:#9aa3b2">2026/11/02 19:05 · 10 个模组 · 1.6 GB</span></span><button type="button" style="height:30px;padding:0 10px;border:1px solid #303640;border-radius:6px;background:transparent;color:#c5ccd7;font-size:12px;white-space:nowrap">恢复为播放集</button></li>
+</ul>
+</div>
+<div style="display:flex;justify-content:flex-end;gap:8px;padding:12px 20px;border-top:1px solid #262b33">
+<button type="button" style="height:34px;padding:0 14px;border:1px solid #dfc38c;border-radius:6px;background:transparent;color:#dfc38c;font-size:13px;font-weight:600">新建快照</button>
+</div>
+</aside>
+</sc-if>
+
+</main>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1320,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const s = this.state || {};
+    const EMB = {
+      map: ['M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3z', 'M9 3v15M15 6v15', ''],
+      sliders: ['M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3', 'M1 14h6M9 8h6M17 16h6', ''],
+      text: ['M4 7V4h16v3', 'M9 20h6M12 4v16', ''],
+      image: ['M3 5h18v14H3z', 'M10 10a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0z', 'M21 15l-5-5L5 19'],
+      music: ['M9 18V5l12-2v13', 'M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0z', 'M21 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0z'],
+      layers: ['M12 2 2 7l10 5 10-5-10-5z', 'M2 17l10 5 10-5', 'M2 12l10 5 10-5']
+    };
+    const SRC = { steam: 'Steam', local: '本地' };
+    const LIB = [
+      { id: 'kr', name: 'Kaiserreich', src: 'steam', ver: '1.17.*', emb: 'map', tags: '架空历史 全面转化' },
+      { id: 'krzh', name: 'Kaiserreich 简体中文汉化', src: 'steam', ver: '1.17.*', emb: 'text', tags: '汉化' },
+      { id: 'r56', name: 'The Road to 56', src: 'steam', ver: '1.17.*', emb: 'map', tags: '扩展内容' },
+      { id: 'md', name: 'Millennium Dawn', src: 'steam', ver: '1.17.*', emb: 'map', tags: '现代 全面转化' },
+      { id: 'tno', name: 'The New Order: Last Days of Europe', src: 'steam', ver: '1.17.*', emb: 'map', tags: '架空历史 全面转化' },
+      { id: 'tnozh', name: 'TNO 汉化补丁', src: 'steam', ver: '1.17.*', emb: 'text', tags: '汉化' },
+      { id: 'eaw', name: 'Equestria at War', src: 'steam', ver: '1.17.*', emb: 'map', tags: '全面转化' },
+      { id: 'owb', name: 'Old World Blues', src: 'steam', ver: '1.17.*', emb: 'map', tags: '全面转化' },
+      { id: 'bice', name: 'Black ICE', src: 'steam', ver: '1.16.*', emb: 'sliders', tags: '平衡调整', mismatch: true },
+      { id: 'plpc', name: 'Player-Led Peace Conferences', src: 'steam', ver: '1.17.*', emb: 'sliders', tags: '游戏机制' },
+      { id: 'stt', name: 'State Transfer Tool', src: 'steam', ver: '1.17.*', emb: 'sliders', tags: '实用工具' },
+      { id: 'cb', name: 'Coloured Buttons', src: 'steam', ver: '1.16.*', emb: 'sliders', tags: '界面', mismatch: true },
+      { id: 'eui', name: 'Expanded Unit Info', src: 'steam', ver: '1.17.*', emb: 'sliders', tags: '界面' },
+      { id: 'hp', name: 'Historical Portraits', src: 'steam', ver: '1.17.*', emb: 'image', tags: '美术' },
+      { id: 'iwe', name: 'Improved Weather Effects', src: 'steam', ver: '1.17.*', emb: 'image', tags: '美术' },
+      { id: 'luc', name: 'Larger Unit Counters', src: 'steam', ver: '1.17.*', emb: 'sliders', tags: '界面' },
+      { id: 'bso', name: 'Better Supply Overlay', src: 'steam', ver: '1.17.*', emb: 'sliders', tags: '界面' },
+      { id: 'ett', name: 'Extended Tech Tree 1960', src: 'steam', ver: '1.15.*', emb: 'layers', tags: '扩展内容', mismatch: true },
+      { id: 'rtc', name: 'Realistic Terrain Colors', src: 'steam', ver: '1.17.*', emb: 'image', tags: '美术' },
+      { id: 'hfp', name: 'Historical Flags Pack', src: 'steam', ver: '1.17.*', emb: 'image', tags: '美术' },
+      { id: 'cgui', name: 'Cleaner GUI', src: 'steam', ver: '1.17.*', emb: 'sliders', tags: '界面' },
+      { id: 'fba', name: 'Faster Battle Animations', src: 'steam', ver: '1.17.*', emb: 'sliders', tags: '美术' },
+      { id: 'radio', name: 'My Radio Collection', src: 'local', ver: '未声明版本', emb: 'music', tags: '音乐' },
+      { id: 'bal', name: '自用平衡调整', src: 'local', ver: '1.17.*', emb: 'sliders', tags: '平衡调整' },
+      { id: 'loc', name: '自用汉化修正', src: 'local', ver: '1.17.*', emb: 'text', tags: '汉化' },
+      { id: 'test', name: '测试用补丁', src: 'local', ver: '1.17.*', emb: 'layers', tags: '测试', missing: true }
+    ];
+    const members = s.members || [
+      ['kr', true], ['krzh', true], ['plpc', true], ['stt', true], ['eui', true], ['hp', true], ['iwe', false],
+      ['luc', true], ['bso', true], ['cb', true], ['cgui', true], ['hfp', true], ['radio', true], ['bal', false]
+    ];
+    const query = s.query || '';
+    const memberQuery = s.memberQuery || '';
+    const source = s.source || 'all';
+    const status = s.status || 'all';
+    const compact = (s.density || 'compact') === 'compact';
+    const drawer = s.drawer || '';
+    const byId = {};
+    LIB.forEach((m) => { byId[m.id] = m; });
+    const inSet = {};
+    members.forEach((x) => { inSet[x[0]] = true; });
+    const hit = (m, text) => !text || (m.name + ' ' + m.tags).toLowerCase().indexOf(text) !== -1;
+    const q = query.trim().toLowerCase();
+    const mq = memberQuery.trim().toLowerCase();
+    const libFiltered = LIB.filter((m) =>
+      (source === 'all' || m.src === source) && hit(m, q) &&
+      (status === 'all' || (status === 'in' && inSet[m.id]) || (status === 'out' && !inSet[m.id]) || (status === 'issue' && (m.mismatch || m.missing)))
+    );
+    const setMembers = (next) => this.setState({ members: next });
+    const toAdd = libFiltered.filter((m) => !inSet[m.id] && !m.missing);
+    const libRows = libFiltered.map((m) => {
+      const e = EMB[m.emb] || EMB.layers;
+      return {
+        name: m.name, ver: m.ver, tags: m.tags, srcLabel: SRC[m.src],
+        e1: e[0], e2: e[1], e3: e[2],
+        mismatch: !!m.mismatch, missing: !!m.missing,
+        inSet: !!inSet[m.id], notInSet: !inSet[m.id],
+        compact: compact, card: !compact,
+        addLabel: '加入播放集：' + m.name,
+        add: () => setMembers(members.concat([[m.id, true]]))
+      };
+    });
+    const visible = members.map((x, index) => ({ id: x[0], on: x[1], index: index })).filter((x) => hit(byId[x.id], mq));
+    const memberRows = visible.map((x) => {
+      const m = byId[x.id];
+      const e = EMB[m.emb] || EMB.layers;
+      const move = (delta) => {
+        const j = x.index + delta;
+        if (j < 0 || j >= members.length) return;
+        const next = members.slice();
+        const held = next[x.index];
+        next[x.index] = next[j];
+        next[j] = held;
+        setMembers(next);
+      };
+      return {
+        pos: String(x.index + 1).padStart(2, '0'),
+        name: m.name, ver: m.ver, srcLabel: SRC[m.src],
+        e1: e[0], e2: e[1], e3: e[2],
+        mismatch: !!m.mismatch,
+        compact: compact, card: !compact,
+        nameColor: x.on ? '#e9ebef' : '#7f8b9c',
+        checked: x.on ? 'true' : 'false',
+        switchBg: x.on ? '#dfc38c' : '#303640',
+        knobLeft: x.on ? '18px' : '2px',
+        knobBg: x.on ? '#25221d' : '#9aa3b2',
+        switchLabel: '启用 ' + m.name,
+        isFirst: x.index === 0,
+        isLast: x.index === members.length - 1,
+        upLabel: '上移 ' + m.name,
+        downLabel: '下移 ' + m.name,
+        removeLabel: '从播放集移除 ' + m.name,
+        up: () => move(-1),
+        down: () => move(1),
+        toggle: () => setMembers(members.map((y) => (y[0] === x.id ? [y[0], !y[1]] : y))),
+        remove: () => setMembers(members.filter((y) => y[0] !== x.id))
+      };
+    });
+    const enabledCount = members.filter((x) => x[1]).length;
+    const sources = [['all', '全部'], ['steam', 'Steam 工坊'], ['local', '本地']].map((t) => ({
+      label: t[1],
+      pressed: source === t[0] ? 'true' : 'false',
+      bg: source === t[0] ? '#2b3340' : 'transparent',
+      fg: source === t[0] ? '#e9ebef' : '#9aa3b2',
+      pick: () => this.setState({ source: t[0] })
+    }));
+    return {
+      query: query,
+      memberQuery: memberQuery,
+      onQuery: (ev) => this.setState({ query: ev.target.value }),
+      onMemberQuery: (ev) => this.setState({ memberQuery: ev.target.value }),
+      status: status,
+      onStatus: (ev) => this.setState({ status: ev.target.value }),
+      sources: sources,
+      libRows: libRows,
+      memberRows: memberRows,
+      libShown: libFiltered.length,
+      libEmpty: libFiltered.length === 0,
+      clearFilters: () => this.setState({ query: '', source: 'all', status: 'all' }),
+      addFiltered: () => setMembers(members.concat(toAdd.map((m) => [m.id, true]))),
+      noneToAdd: toAdd.length === 0,
+      addFilteredLabel: '加入筛选结果（' + toAdd.length + '）',
+      memberCount: members.length,
+      enabledCount: enabledCount,
+      membersEmpty: visible.length === 0,
+      disableAll: () => setMembers(members.map((x) => [x[0], false])),
+      noneEnabled: enabledCount === 0,
+      disableAllLabel: '全部停用（' + enabledCount + '）',
+      compactPressed: compact ? 'true' : 'false',
+      cardPressed: compact ? 'false' : 'true',
+      compactBg: compact ? '#2b3340' : 'transparent',
+      cardBg: compact ? 'transparent' : '#2b3340',
+      compactFg: compact ? '#e9ebef' : '#9aa3b2',
+      cardFg: compact ? '#9aa3b2' : '#e9ebef',
+      setCompact: () => this.setState({ density: 'compact' }),
+      setCard: () => this.setState({ density: 'card' }),
+      ioOpen: !!s.ioOpen,
+      ioExpanded: s.ioOpen ? 'true' : 'false',
+      toggleIo: () => this.setState({ ioOpen: !s.ioOpen, setMenuOpen: false }),
+      closeIo: () => this.setState({ ioOpen: false }),
+      setMenuOpen: !!s.setMenuOpen,
+      setMenuExpanded: s.setMenuOpen ? 'true' : 'false',
+      toggleSetMenu: () => this.setState({ setMenuOpen: !s.setMenuOpen, ioOpen: false }),
+      closeSetMenu: () => this.setState({ setMenuOpen: false }),
+      coverageOpen: drawer === 'coverage',
+      snapshotOpen: drawer === 'snapshot',
+      openCoverage: () => this.setState({ drawer: 'coverage', ioOpen: false, setMenuOpen: false }),
+      openSnapshot: () => this.setState({ drawer: 'snapshot', ioOpen: false, setMenuOpen: false }),
+      closeDrawer: () => this.setState({ drawer: '' })
+    };
+  }
+}
+</script>
+</body>
+</html>

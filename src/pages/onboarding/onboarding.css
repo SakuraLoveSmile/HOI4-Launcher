@@ -1,0 +1,318 @@
+/* First-run wizard (docs/ui-refactor/features/onboarding.md 2). */
+.onboarding {
+  display: flex;
+  min-height: 100%;
+  justify-content: center;
+  overflow-y: auto;
+  background: var(--bg);
+}
+
+.onboarding__inner {
+  display: flex;
+  width: 720px;
+  max-width: 100%;
+  padding: 36px 24px 40px;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.onboarding__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.onboarding__brand {
+  display: inline-flex;
+  height: 40px;
+  align-items: center;
+  gap: 8px;
+  padding: 0 8px;
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+}
+
+.onboarding__mark {
+  color: var(--gold);
+  letter-spacing: 0;
+}
+
+.onboarding__language {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.onboarding__language select {
+  height: 32px;
+}
+
+.onboarding__title h1 {
+  margin: 0 0 6px;
+  font-size: 28px;
+  font-weight: 600;
+}
+
+.onboarding__title p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.onboarding__steps {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  list-style: none;
+}
+
+.onboarding-step {
+  display: flex;
+  width: 100%;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 0;
+  border-top: 2px solid var(--line);
+  background: none;
+  color: inherit;
+  cursor: pointer;
+  text-align: left;
+}
+
+.onboarding-step:disabled {
+  cursor: default;
+}
+
+.onboarding-step.is-done,
+.onboarding-step.is-current {
+  border-top-color: var(--gold);
+}
+
+.onboarding-step__index {
+  display: inline-flex;
+  width: 24px;
+  height: 24px;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--line-strong);
+  border-radius: 50%;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.onboarding-step.is-done .onboarding-step__index {
+  border-color: var(--gold);
+  background: var(--gold);
+  color: var(--gold-ink);
+}
+
+.onboarding-step.is-current .onboarding-step__index {
+  border-color: var(--gold);
+  color: var(--gold);
+}
+
+.onboarding-step__text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.onboarding-step__name {
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.onboarding-step:disabled .onboarding-step__name {
+  color: var(--muted);
+}
+
+.onboarding-step__hint {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.onboarding-card {
+  display: flex;
+  padding: 22px 24px;
+  flex-direction: column;
+  gap: 14px;
+  border: 1px solid var(--card-line);
+  border-radius: 10px;
+  background: var(--panel);
+}
+
+.onboarding-card h2 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.onboarding-note {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.onboarding-checks {
+  display: flex;
+  margin: 0;
+  padding: 0;
+  flex-direction: column;
+  list-style: none;
+}
+
+.onboarding-check {
+  display: flex;
+  gap: 12px;
+  padding: 14px 0;
+  border-top: 1px solid var(--divider);
+}
+
+.onboarding-check__icon {
+  display: flex;
+  padding-top: 2px;
+  color: var(--danger);
+}
+
+.onboarding-check.is-ok .onboarding-check__icon {
+  color: var(--green);
+}
+
+.onboarding-check__text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.onboarding-check__name {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.onboarding-check__path {
+  color: var(--text-secondary);
+  font-family: var(--font-mono, monospace);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.onboarding-check__hint {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.onboarding-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.onboarding-switches {
+  display: flex;
+  flex-direction: column;
+}
+
+.onboarding-switch {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--divider);
+}
+
+.onboarding-switch__name {
+  display: block;
+  font-size: 14px;
+}
+
+.onboarding-switch__hint {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.onboarding-info {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.onboarding-options {
+  display: flex;
+  margin: 0;
+  padding: 0;
+  flex-direction: column;
+  gap: 8px;
+  list-style: none;
+}
+
+.onboarding-option {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.onboarding-option:has(input:checked) {
+  border-color: var(--gold-mid, #dfc38c80);
+  background: var(--gold-faint);
+}
+
+.onboarding-option input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--gold);
+}
+
+.onboarding-option__name {
+  display: block;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.onboarding-option__hint {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.onboarding__foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.onboarding-link {
+  border: 0;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+  font-size: 13px;
+  text-decoration: underline;
+}
+
+.onboarding-error {
+  margin: 0;
+  color: var(--danger);
+  font-size: 13px;
+}

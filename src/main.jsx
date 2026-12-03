@@ -1,10 +1,17 @@
 import React from "react";
 import { createRoot } from "react-dom/client";
-import App from "./App.jsx";
+import App from "./app/App.jsx";
 import { I18nProvider } from "./i18n.jsx";
 import { ErrorBoundary } from "./ErrorBoundary.jsx";
 import { clearCrashCount } from "./render-crash.mjs";
-import "./styles.css";
+import "./styles/tokens.css";
+import "./styles/base.css";
+import "./pages/pages.css";
+import "./styles/legacy-01.css";
+import "./styles/legacy-02.css";
+import "./styles/legacy-03.css";
+import "./styles/legacy-04.css";
+import "./styles/legacy-05.css";
 
 // The boundary renders inside I18nProvider but carries its own plain text: calling
 // t() there could crash a second time if the provider itself is what failed.

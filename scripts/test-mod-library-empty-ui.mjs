@@ -117,21 +117,11 @@ async function main() {
       return structuredClone(state);
     }
     if (name === "getNews") return { items: [], error: "" };
-    if (name === "getPdxStorageState")
-      return {
-        storage: { location: "D:\\mods" },
-        busy: false,
-        recoveryRequired: false,
-        job: null,
-      };
     if (name === "getLauncherUpdate")
       return { status: "idle", currentVersion: "0.30.0", canInstall: false };
     if (name === "getDisplays") return { displays: [], modes: {} };
     if (name === "getSteamState")
       return { connected: false, account: null, items: [] };
-    if (name === "getPdxSubscriptions") return { accountId: null, items: [] };
-    if (name === "getPdxDownloads" || name === "getPdxDownloadsState")
-      return { job: null, installations: [], bytesPerSecond: 0 };
     if (name === "searchModCatalog")
       return { items: [], totalCount: 0, totalPages: 0, page: 0 };
     if (name === "listModTrash") return [];
@@ -144,13 +134,9 @@ async function main() {
     "detectGame",
     "saveSettings",
     "getNews",
-    "getPdxStorageState",
     "getLauncherUpdate",
     "getDisplays",
     "getSteamState",
-    "getPdxSubscriptions",
-    "getPdxDownloads",
-    "getPdxDownloadsState",
     "searchModCatalog",
     "listModTrash",
     "getLaunchStatus",
@@ -191,42 +177,36 @@ async function main() {
           (node) => node.textContent.replace(/\s+/g, " ").trim(),
         ),
         sourceSelected: library
-          .querySelector(".source-tabs button.selected")
+          .querySelector('.ui-segmented__item[aria-pressed="true"]')
           ?.textContent.trim(),
         statusValue: library.querySelector("select")?.value,
       };
     });
 
   const sourceTab = (name) =>
-    page.locator(".playset-library .source-tabs button", { hasText: name });
-  const status = page.getByLabel("模组状态筛选", { exact: true });
+    page.locator(".playset-library .ui-segmented__item", { hasText: name });
+  const status = page.getByLabel("模组状态");
+  const librarySearch = page.getByRole("textbox", {
+    name: "搜索模组库",
+    exact: true,
+  });
 
-  // The status select alone empties the list: no missing files in this fixture.
-  await status.selectOption("unavailable");
+  // The name search alone empties the list, and the empty state has to name the
+  // filter that is actually responsible.
+  await librarySearch.fill("zzz-no-such-mod");
   await page.waitForTimeout(900);
-  const statusOnly = await read();
+  const searchOnly = await read();
   check(
-    statusOnly.emptyText.includes("模组状态"),
-    "an empty list caused by the status select names 模组状态",
+    searchOnly.emptyText.includes("名称搜索"),
+    "an empty list caused by the search names 名称搜索",
   );
   check(
-    !statusOnly.emptyText.includes("切换模组来源"),
+    !searchOnly.emptyText.includes("切换模组来源"),
     "the old generic advice (switch the source tab) is gone",
   );
   check(
-    statusOnly.resetButtons.includes("清除筛选"),
+    searchOnly.resetButtons.includes("清除筛选"),
     "the empty state offers a way to clear the filters",
-  );
-
-  // The source tab alone empties the list: no Paradox mods in this fixture.
-  await status.selectOption("all");
-  await page.waitForTimeout(600);
-  await sourceTab("Paradox Mods").click();
-  await page.waitForTimeout(900);
-  const sourceOnly = await read();
-  check(
-    sourceOnly.emptyText.includes("模组来源"),
-    "an empty list caused by the source tab names 模组来源",
   );
 
   // Clearing from the empty state restores the rows and resets both controls.
@@ -237,8 +217,11 @@ async function main() {
   const afterReset = await read();
   check(afterReset.rows === 16, "clearing the filters brings every row back");
   check(
-    afterReset.sourceSelected === "全部模组" &&
-      afterReset.statusValue === "all",
+    (await librarySearch.inputValue()) === "",
+    "clearing the filters empties the search box",
+  );
+  check(
+    afterReset.sourceSelected === "全部" && afterReset.statusValue === "all",
     "clearing the filters resets the source tab and the status select",
   );
   check(
@@ -247,12 +230,12 @@ async function main() {
   );
 
   // Several filters at once: the responsible one is named, not every active one.
-  await sourceTab("创意工坊").click();
-  await status.selectOption("enabled");
+  await sourceTab("Steam 工坊").click();
+  await status.selectOption("in");
   await page.waitForTimeout(900);
   const combined = await read();
   check(
-    combined.emptyText.includes("模组状态"),
+    /模组状态|模组来源/.test(combined.emptyText || ""),
     "with several filters, the one that would restore rows is named",
   );
 

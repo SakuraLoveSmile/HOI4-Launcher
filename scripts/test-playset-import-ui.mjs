@@ -109,21 +109,11 @@ async function main() {
     }
     if (name === "saveSettings") return structuredClone(state.settings);
     if (name === "getNews") return { items: [], error: "" };
-    if (name === "getPdxStorageState")
-      return {
-        storage: { location: "D:\\mods" },
-        busy: false,
-        recoveryRequired: false,
-        job: null,
-      };
     if (name === "getLauncherUpdate")
       return { status: "idle", currentVersion: "0.30.0", canInstall: false };
     if (name === "getDisplays") return { displays: [], modes: {} };
     if (name === "getSteamState")
       return { connected: false, account: null, items: [] };
-    if (name === "getPdxSubscriptions") return { accountId: null, items: [] };
-    if (name === "getPdxDownloads" || name === "getPdxDownloadsState")
-      return { job: null, installations: [], bytesPerSecond: 0 };
     if (name === "searchModCatalog")
       return { items: [], totalCount: 0, totalPages: 0, page: 0 };
     if (name === "listModTrash") return [];
@@ -142,13 +132,9 @@ async function main() {
     "exportPlayset",
     "saveSettings",
     "getNews",
-    "getPdxStorageState",
     "getLauncherUpdate",
     "getDisplays",
     "getSteamState",
-    "getPdxSubscriptions",
-    "getPdxDownloads",
-    "getPdxDownloadsState",
     "searchModCatalog",
     "listModTrash",
     "getLaunchStatus",
@@ -171,7 +157,10 @@ async function main() {
     .first()
     .click();
   await page.waitForTimeout(1500);
-  await page.getByRole("button", { name: "导入 JSON", exact: true }).click();
+  await page.getByRole("button", { name: "导入 / 导出", exact: true }).click();
+  await page
+    .getByRole("menuitem", { name: "从 JSON 导入", exact: true })
+    .click();
   const dialog = page.locator('[role="dialog"]');
   await dialog.waitFor();
   await page.getByLabel("播放集 JSON", { exact: true }).fill(
@@ -187,12 +176,16 @@ async function main() {
       2,
     ),
   );
-  await dialog.locator('button[type="submit"]').click();
+  await dialog.getByRole("button", { name: "导入 JSON", exact: true }).click();
   await page.waitForTimeout(1500);
 
   const result = await page.evaluate(() => {
     const toast = document.querySelector('[role="status"]');
-    const select = document.querySelector("#active-playset");
+    // The playset switcher lives in the sidebar launch dock now (shell.md 3).
+    const select =
+      [...document.querySelectorAll(".dock select")].find((node) =>
+        /播放集|Playset/.test(node.getAttribute("aria-label") || ""),
+      ) || null;
     return {
       toast: toast ? toast.textContent.replace(/\s+/g, " ").trim() : null,
       options: [...(select?.options ?? [])].map((node) => node.textContent),

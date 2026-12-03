@@ -1,0 +1,231 @@
+/* Command palette (docs/ui-refactor/features/command-palette.md 2). */
+.palette-scrim {
+  position: fixed;
+  z-index: 40;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding-top: 84px;
+  background: var(--scrim);
+  inset: 0;
+}
+
+.palette {
+  z-index: 41;
+  display: flex;
+  width: 640px;
+  max-width: calc(100% - 32px);
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+  background: var(--panel);
+  box-shadow: var(--shadow-dialog);
+}
+
+.palette__search {
+  display: flex;
+  height: 54px;
+  align-items: center;
+  gap: 10px;
+  padding: 0 14px;
+  border-bottom: 1px solid var(--divider);
+  color: var(--muted);
+}
+
+.palette__input {
+  flex: 1;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font-size: 16px;
+  outline: none;
+}
+
+.palette__esc {
+  border: 0;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.palette__hints {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--divider);
+  color: var(--faint);
+  font-size: 12px;
+}
+
+.palette__hint {
+  display: inline-flex;
+  height: 24px;
+  align-items: center;
+  gap: 6px;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: none;
+  cursor: pointer;
+  font-size: 12px;
+}
+
+.palette__hint code {
+  color: var(--text-secondary);
+  font-family: var(--font-mono, monospace);
+  font-size: 12px;
+}
+
+.palette__hint span {
+  color: var(--muted);
+}
+
+.palette__hint[aria-pressed="true"] {
+  border-color: var(--gold-select, var(--gold));
+  background: var(--gold-soft);
+}
+
+.palette__hint[aria-pressed="true"] code {
+  color: var(--gold);
+}
+
+.palette__list {
+  max-height: 440px;
+  padding: 6px;
+  overflow-y: auto;
+}
+
+.palette__group-title {
+  margin: 0;
+  padding: 10px 12px 4px;
+  color: var(--faint);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.palette__item {
+  display: flex;
+  width: 100%;
+  min-height: 44px;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 10px;
+  border: 0;
+  border-left: 2px solid transparent;
+  border-radius: 6px;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+  text-align: left;
+}
+
+.palette__item.is-active {
+  background: var(--nav-active);
+  border-left-color: var(--gold);
+}
+
+.palette__icon {
+  display: inline-flex;
+  width: 28px;
+  height: 28px;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+  background: var(--panel-raised);
+  color: var(--text-secondary);
+}
+
+.palette__text {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.palette__label,
+.palette__sub {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.palette__label {
+  font-size: 14px;
+}
+
+.palette__sub {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.palette__kbd,
+.palette__esc kbd {
+  padding: 0 6px;
+  border: 1px solid var(--line-strong);
+  border-radius: 4px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.palette__footer {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 8px 14px;
+  border-top: 1px solid var(--divider);
+  color: var(--faint);
+  font-size: 12px;
+}
+
+.palette__footer kbd {
+  margin-right: 2px;
+  padding: 0 4px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  font-size: 11px;
+}
+
+.palette__footer-note {
+  margin-left: auto;
+}
+
+.palette__empty {
+  margin: 0;
+  padding: 16px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.shell-titlebar__search {
+  display: inline-flex;
+  height: 26px;
+  width: 340px;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--field);
+  color: var(--muted);
+  cursor: pointer;
+  font-size: 12px;
+}
+
+.shell-titlebar__search kbd {
+  padding: 0 4px;
+  border: 1px solid var(--line-strong);
+  border-radius: 4px;
+  font-size: 10px;
+}
+
+@media (max-width: 900px) {
+  .shell-titlebar__search {
+    display: none;
+  }
+}

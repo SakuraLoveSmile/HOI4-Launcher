@@ -1,0 +1,328 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>IRONCLAD · 战役档案</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0;background:#111419}
+*{box-sizing:border-box}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+button:disabled{opacity:.35;cursor:not-allowed}
+a{color:#dfc38c;text-decoration:none}
+a:hover{color:#efd6a8}
+:focus-visible{outline:2px solid #dfc38c;outline-offset:2px}
+input::placeholder,textarea::placeholder{color:#7f8b9c}
+kbd{display:inline-block;min-width:20px;padding:0 5px;border:1px solid #424c5b;border-bottom-width:2px;border-radius:4px;background:#20252d;color:#c5ccd7;font:11px/16px Consolas,'SF Mono',Menlo,monospace;text-align:center}
+::-webkit-scrollbar{width:8px;height:8px}
+::-webkit-scrollbar-thumb{background:#424c5b;border-radius:4px}
+::-webkit-scrollbar-track{background:transparent}
+@media (max-width:900px){.ic-cmd{display:none!important}}
+@media (max-width:760px){.ic-root{height:auto!important}.ic-shell{flex-direction:column!important}.ic-side{width:auto!important;border-right:0!important}.ic-main{overflow:visible!important}}
+@media (max-width:1100px){.cp-grid{grid-template-columns:1fr!important}}
+</style>
+</helmet>
+<div class="ic-root" style="position:relative;height:100vh;min-height:640px;display:flex;flex-direction:column;background:#111419;color:#e9ebef;font-family:'Segoe UI','Microsoft YaHei UI','Microsoft YaHei',-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB',sans-serif;font-size:14px;line-height:1.5">
+<header style="position:relative;height:36px;flex:0 0 auto;display:flex;align-items:center;gap:10px;padding-left:14px;background:#0e1116;border-bottom:1px solid #1d2128;font-size:12px;color:#9aa3b2">
+<span style="display:grid;place-items:center;width:20px;height:20px;border:1px solid #dfc38c40;border-radius:4px;color:#dfc38c;font-weight:700;line-height:1">IC</span>
+<span style="letter-spacing:.12em;color:#c5ccd7">IRONCLAD</span>
+<span style="margin-left:auto;padding:2px 8px;border:1px solid #dfc38c40;border-radius:4px;color:#dfc38c">布局原型 · 示例数据</span>
+<div style="display:flex">
+<button type="button" aria-label="最小化" style="width:46px;height:36px;display:grid;place-items:center;border:0;background:transparent;color:#9aa3b2"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" style="fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round"><path d="M5 12h14"></path></svg></button>
+<button type="button" aria-label="最大化或还原" style="width:46px;height:36px;display:grid;place-items:center;border:0;background:transparent;color:#9aa3b2"><svg width="12" height="12" viewBox="0 0 24 24" aria-hidden="true" style="fill:none;stroke:currentColor;stroke-width:1.8"><path d="M5 5h14v14H5z"></path></svg></button>
+<button type="button" aria-label="关闭启动器" style="width:46px;height:36px;display:grid;place-items:center;border:0;background:transparent;color:#9aa3b2"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" style="fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round"><path d="M18 6 6 18M6 6l12 12"></path></svg></button>
+</div>
+</header>
+<div class="ic-shell" style="flex:1;min-height:0;display:flex">
+<aside class="ic-side" style="width:224px;flex:0 0 auto;display:flex;flex-direction:column;padding:16px 12px 12px;background:#14171c;border-right:1px solid #232830;overflow-y:auto">
+<div style="display:flex;align-items:center;gap:10px;height:40px;padding:0 8px">
+<span aria-hidden="true" style="display:flex;align-items:flex-end;gap:3px;height:20px"><span style="width:4px;height:20px;border-radius:1px;background:#dfc38c;transform:skewX(-14deg)"></span><span style="width:4px;height:16px;border-radius:1px;background:#dfc38c;opacity:.75;transform:skewX(-14deg)"></span><span style="width:4px;height:12px;border-radius:1px;background:#dfc38c;opacity:.5;transform:skewX(-14deg)"></span></span>
+<strong style="font-size:16px;font-weight:700;letter-spacing:.14em">IRONCLAD</strong>
+</div>
+<nav aria-label="主导航" style="display:flex;flex-direction:column;gap:2px;margin-top:12px">
+<a href="Main.dc.html" style="display:flex;align-items:center;gap:12px;height:40px;padding:0 12px;border-radius:6px;font-size:14px;color:#c5ccd7"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" style="flex:0 0 auto;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;"><path d="M3 3h7v7H3zM14 3h7v7h-7zM14 14h7v7h-7zM3 14h7v7H3z"></path></svg><span style="flex:1">总览</span></a>
+<a href="Mods.dc.html" style="display:flex;align-items:center;gap:12px;height:40px;padding:0 12px;border-radius:6px;font-size:14px;color:#c5ccd7"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" style="flex:0 0 auto;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;"><path d="M12 2 2 7l10 5 10-5-10-5z"></path><path d="M2 17l10 5 10-5"></path><path d="M2 12l10 5 10-5"></path></svg><span style="flex:1">模组管理</span><span style="font-size:12px;color:#7f8b9c">26</span></a>
+<a href="Unchanged.dc.html" style="display:flex;align-items:center;gap:12px;height:40px;padding:0 12px;border-radius:6px;font-size:14px;color:#c5ccd7"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" style="flex:0 0 auto;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;"><path d="M16.5 9.4 7.55 4.24"></path><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path><path d="M3.27 6.96 12 12.01l8.73-5.05M12 22.08V12"></path></svg><span style="flex:1">DLC 管理</span></a>
+<a href="Discover.dc.html" style="display:flex;align-items:center;gap:12px;height:40px;padding:0 12px;border-radius:6px;font-size:14px;color:#c5ccd7"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" style="flex:0 0 auto;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;"><path d="M19 11a8 8 0 1 1-16 0 8 8 0 0 1 16 0z"></path><path d="M21 21l-4.35-4.35"></path></svg><span style="flex:1">发现模组</span></a>
+<hr style="height:1px;margin:8px 12px;border:0;background:#262b33">
+<a href="Campaigns.dc.html" aria-current="page" style="display:flex;align-items:center;gap:12px;height:40px;padding:0 12px;border-radius:6px;font-size:14px;background:#232933;color:#e9ebef"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" style="flex:0 0 auto;fill:none;stroke:#dfc38c;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><path d="M14 2v6h6"></path><path d="M16 13H8M16 17H8M10 9H8"></path></svg><span style="flex:1">战役档案</span></a>
+<a href="Unchanged.dc.html" style="display:flex;align-items:center;gap:12px;height:40px;padding:0 12px;border-radius:6px;font-size:14px;color:#c5ccd7"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" style="flex:0 0 auto;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;"><path d="M22 12h-4l-3 9L9 3l-3 9H2"></path></svg><span style="flex:1">游戏统计</span></a>
+<a href="Unchanged.dc.html" style="display:flex;align-items:center;gap:12px;height:40px;padding:0 12px;border-radius:6px;font-size:14px;color:#c5ccd7"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" style="flex:0 0 auto;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path></svg><span style="flex:1">本地项目</span></a>
+<hr style="height:1px;margin:8px 12px;border:0;background:#262b33">
+<a href="Settings.dc.html" style="display:flex;align-items:center;gap:12px;height:40px;padding:0 12px;border-radius:6px;font-size:14px;color:#c5ccd7"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" style="flex:0 0 auto;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;"><path d="M20 7h-9M14 17H5"></path><path d="M20 17a3 3 0 1 1-6 0 3 3 0 0 1 6 0z"></path><path d="M10 7a3 3 0 1 1-6 0 3 3 0 0 1 6 0z"></path></svg><span style="flex:1">设置</span></a>
+</nav>
+<div style="flex:1;min-height:8px"></div>
+<section aria-label="启动游戏" style="position:relative;display:flex;flex-direction:column;gap:8px;padding:12px;border:1px solid #2a3039;border-radius:10px;background:#191d24">
+<label style="display:flex;flex-direction:column;gap:4px;font-size:12px;color:#9aa3b2">游戏版本
+<select style="height:32px;padding:0 8px;border:1px solid #303640;border-radius:6px;background:#12171f;color:#e9ebef;font-size:13px"><option>默认版本 · 1.17.1</option><option>1.12 独立安装</option></select>
+</label>
+<label style="display:flex;flex-direction:column;gap:4px;font-size:12px;color:#9aa3b2">播放集
+<select style="height:32px;padding:0 8px;border:1px solid #303640;border-radius:6px;background:#12171f;color:#e9ebef;font-size:13px"><option>我的 1936</option><option>原版战役</option><option>Kaiserreich 联机</option></select>
+</label>
+<a href="Mods.dc.html" style="align-self:flex-start;font-size:12px;color:#9aa3b2">12 个模组 · 3 个 DLC</a>
+<div style="display:flex"><button type="button" style="flex:1;height:44px;display:flex;align-items:center;justify-content:center;gap:8px;border:0;border-radius:6px 0 0 6px;background:#dfc38c;color:#25221d;font-size:16px;font-weight:600"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" style="flex:0 0 auto;fill:currentColor;"><path d="M6 4l14 8-14 8z"></path></svg>启动游戏</button><button type="button" aria-label="启动模式" style="width:56px;height:44px;display:flex;align-items:center;justify-content:center;gap:2px;border:0;border-left:1px solid #b49e72;border-radius:0 6px 6px 0;background:#dfc38c;color:#25221d;font-size:12px">标准<svg width="12" height="12" viewBox="0 0 24 24" aria-hidden="true" style="flex:0 0 auto;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;"><path d="M6 9l6 6 6-6"></path></svg></button></div>
+<p style="margin:0;display:flex;align-items:center;gap:6px;font-size:12px;color:#9aa3b2"><span style="width:6px;height:6px;flex:0 0 auto;border-radius:50%;background:#91c8ad"></span>游戏已就绪</p>
+</section>
+</aside>
+<main class="ic-main" style="flex:1;min-width:0;overflow-y:auto;padding:24px 28px 32px">
+<div style="max-width:1120px;display:flex;flex-direction:column;gap:16px">
+<header style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+<h1 style="margin:0;font-size:20px;font-weight:600;line-height:1.3">战役档案</h1>
+<span style="font-size:12px;color:#9aa3b2">{{campCount}} 场战役 · 存档目录 save games</span>
+<button type="button" style="margin-left:auto;height:32px;display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:0 12px;border:1px solid #303640;border-radius:6px;background:transparent;color:#e9ebef;font-size:13px;white-space:nowrap"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" style="flex:0 0 auto;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;"><path d="M12 5v14M5 12h14"></path></svg>手动绑定存档</button>
+</header>
+
+<sc-if value="{{showFound}}" hint-placeholder-val="{{ true }}">
+<section aria-labelledby="found-title" style="display:flex;flex-direction:column;gap:12px;padding:16px 20px;border:1px solid #dfc38c40;border-radius:10px;background:#dfc38c0a">
+<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+<span style="display:flex;color:#dfc38c"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" style="flex:0 0 auto;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><path d="M14 2v6h6"></path><path d="M16 13H8M16 17H8M10 9H8"></path></svg></span>
+<h2 id="found-title" style="margin:0;font-size:14px;font-weight:600">在 save games 目录发现 {{foundCount}} 个还没绑定的存档</h2>
+<span style="font-size:12px;color:#9aa3b2">绑定时以当前配置为基准，并先备份一次存档。</span>
+<button type="button" onClick="{{dismissFound}}" style="margin-left:auto;display:inline-flex;align-items:center;gap:4px;padding:0;border:0;background:transparent;color:#dfc38c;font-size:13px;color:#9aa3b2">全部忽略</button>
+</div>
+<ul style="margin:0;padding:0;list-style:none;display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:8px">
+<sc-for list="{{found}}" as="f" hint-placeholder-count="3">
+<li style="display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid #2a3039;border-radius:8px;background:#191d24">
+<span style="flex:1;min-width:0;display:flex;flex-direction:column">
+<span style="font-size:13px;font-weight:600">{{f.country}} · 游戏内 {{f.date}}</span>
+<span style="font-size:12px;color:#9aa3b2;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{f.file}} · {{f.when}}</span>
+</span>
+<button type="button" onClick="{{f.bind}}" style="height:32px;display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:0 12px;border:1px solid #303640;border-radius:6px;background:transparent;color:#e9ebef;font-size:13px;white-space:nowrap">绑定</button>
+</li>
+</sc-for>
+</ul>
+</section>
+</sc-if>
+
+<div class="cp-grid" style="display:grid;grid-template-columns:340px minmax(0,1fr);gap:16px;align-items:start">
+<ul aria-label="战役列表" style="margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:8px">
+<sc-for list="{{camps}}" as="c" hint-placeholder-count="3">
+<li>
+<button type="button" aria-pressed="{{c.pressed}}" onClick="{{c.pick}}" style="width:100%;display:flex;flex-direction:column;align-items:flex-start;gap:6px;padding:14px 16px;border:1px solid {{c.line}};border-radius:10px;background:{{c.bg}};color:#e9ebef;text-align:left">
+<span style="width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:15px;font-weight:600">{{c.name}}</span>
+<span style="font-size:12px;color:#9aa3b2">{{c.country}} · 游戏内 {{c.date}} · {{c.playset}}</span>
+<span style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+<span style="display:inline-flex;align-items:center;gap:4px;height:22px;padding:0 8px;border-radius:999px;font-size:12px;white-space:nowrap;color:{{c.fg}};border:1px solid {{c.bd}};background:{{c.tint}}">{{c.statusLabel}}</span>
+<span style="font-size:12px;color:#7f8b9c">上次 {{c.last}}</span>
+</span>
+</button>
+</li>
+</sc-for>
+</ul>
+
+<section aria-labelledby="camp-title" style="min-width:0;display:flex;flex-direction:column;gap:18px;padding:20px 24px;border:1px solid #2a3039;border-radius:10px;background:#191d24">
+<div style="display:flex;flex-direction:column;gap:4px">
+<span style="font-size:12px;color:#9aa3b2">{{sel.country}} · 游戏内 {{sel.date}} · 存档 {{sel.file}}</span>
+<h2 id="camp-title" style="margin:0;font-size:24px;font-weight:600;line-height:1.25">{{sel.name}}</h2>
+<span style="font-size:13px;color:#9aa3b2">播放集 {{sel.playset}} · 累计游玩 {{sel.total}} · 上次 {{sel.last}}</span>
+</div>
+
+<div style="display:flex;flex-direction:column;gap:6px">
+<h3 style="margin:0;font-size:13px;font-weight:600;color:#9aa3b2">和上次游玩时相比</h3>
+<ul style="margin:0;padding:0;list-style:none">
+<sc-for list="{{sel.diffs}}" as="d" hint-placeholder-count="3">
+<li style="display:flex;align-items:flex-start;gap:10px;padding:8px 0;border-top:1px solid #262b33">
+<span style="width:8px;height:8px;margin-top:7px;flex:0 0 auto;border-radius:50%;background:{{d.dot}}"></span>
+<span style="min-width:0;display:flex;flex-direction:column"><span style="font-size:13px">{{d.what}}</span><span style="font-size:12px;color:#9aa3b2">{{d.detail}}</span></span>
+</li>
+</sc-for>
+</ul>
+</div>
+
+<div style="display:flex;flex-direction:column;gap:8px">
+<div style="display:flex;flex-wrap:wrap;align-items:center;gap:12px">
+<sc-if value="{{sel.canGo}}" hint-placeholder-val="{{ true }}"><button type="button" style="height:40px;display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:0 16px;border:1px solid #dfc38c;border-radius:6px;background:transparent;color:#dfc38c;font-size:14px;font-weight:600;white-space:nowrap"><svg width="12" height="12" viewBox="0 0 24 24" aria-hidden="true" style="flex:0 0 auto;fill:currentColor;"><path d="M6 4l14 8-14 8z"></path></svg>按当时的配置继续</button></sc-if>
+<sc-if value="{{sel.blocked}}" hint-placeholder-val="{{ false }}"><button type="button" disabled style="height:40px;display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:0 16px;border:1px solid #dfc38c;border-radius:6px;background:transparent;color:#dfc38c;font-size:14px;font-weight:600;white-space:nowrap"><svg width="12" height="12" viewBox="0 0 24 24" aria-hidden="true" style="flex:0 0 auto;fill:currentColor;"><path d="M6 4l14 8-14 8z"></path></svg>按当时的配置继续</button><a href="Discover.dc.html" style="display:inline-flex;align-items:center;gap:4px;font-size:13px">在创意工坊重新订阅<svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" style="flex:0 0 auto;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;"><path d="M5 12h14M13 6l6 6-6 6"></path></svg></a></sc-if>
+</div>
+<p style="margin:0;font-size:12px;color:#9aa3b2">{{sel.goHint}}</p>
+</div>
+
+<sc-if value="{{sel.canFreeze}}" hint-placeholder-val="{{ true }}">
+<div style="display:flex;align-items:flex-start;gap:12px;padding:14px 16px;border:1px solid #2a3039;border-radius:8px;background:#15191f">
+<span style="display:flex;margin-top:2px;color:#c5ccd7"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" style="flex:0 0 auto;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;"><path d="M5 11h14v10H5z"></path><path d="M8 11V7a4 4 0 0 1 8 0v4"></path></svg></span>
+<div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:4px">
+<span style="font-size:14px;font-weight:600">冻结这局的模组</span>
+<span style="font-size:13px;color:#9aa3b2">把这局用到的 12 个模组复制成本地版本（约 2.3 GB），以后 Steam 更新不会再影响这份存档。作者发布新版本时，你可以逐个看差异再决定吸收。</span>
+</div>
+<button type="button" onClick="{{toggleFreeze}}" style="align-self:center;height:32px;display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:0 12px;border:1px solid #303640;border-radius:6px;background:transparent;color:#e9ebef;font-size:13px;white-space:nowrap">冻结</button>
+</div>
+</sc-if>
+<sc-if value="{{sel.isFrozen}}" hint-placeholder-val="{{ false }}">
+<div style="display:flex;flex-direction:column;gap:8px;padding:14px 16px;border:1px solid #91c8ad40;border-radius:8px;background:#91c8ad0d">
+<div style="display:flex;align-items:center;gap:10px">
+<span style="display:flex;color:#91c8ad"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" style="flex:0 0 auto;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;"><path d="M5 11h14v10H5z"></path><path d="M8 11V7a4 4 0 0 1 8 0v4"></path></svg></span>
+<span style="flex:1;font-size:14px;font-weight:600">已冻结 · 12 个模组使用本地副本</span>
+<button type="button" onClick="{{toggleFreeze}}" style="display:inline-flex;align-items:center;gap:4px;padding:0;border:0;background:transparent;color:#dfc38c;font-size:13px;color:#9aa3b2">解除冻结</button>
+</div>
+<ul style="margin:0;padding:0;list-style:none">
+<li style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:8px 0;border-top:1px solid #91c8ad26">
+<span style="flex:1;min-width:0;display:flex;flex-direction:column"><span style="font-size:13px">Expanded Unit Info</span><span style="font-size:12px;color:#9aa3b2">作者 11/29 发布了新版本，冻结副本保持原样</span></span>
+<button type="button" style="height:32px;display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:0 12px;border:1px solid #303640;border-radius:6px;background:transparent;color:#e9ebef;font-size:13px;white-space:nowrap">看差异</button>
+<button type="button" style="height:32px;display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:0 12px;border:1px solid #303640;border-radius:6px;background:transparent;color:#e9ebef;font-size:13px;white-space:nowrap">吸收更新</button>
+</li>
+<li style="padding:8px 0;border-top:1px solid #91c8ad26;font-size:12px;color:#9aa3b2">其余 11 个模组没有新版本。</li>
+</ul>
+</div>
+</sc-if>
+<sc-if value="{{sel.noMods}}" hint-placeholder-val="{{ false }}">
+<p style="margin:0;padding:12px 14px;border:1px solid #2a3039;border-radius:8px;background:#15191f;font-size:13px;color:#9aa3b2">这局没有使用模组，只记录 DLC 和游戏版本，不需要冻结。</p>
+</sc-if>
+
+<div style="display:flex;flex-direction:column;gap:8px">
+<div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
+<h3 style="margin:0;font-size:13px;font-weight:600;color:#9aa3b2">战役日志</h3>
+<a href="Unchanged.dc.html" style="display:inline-flex;align-items:center;gap:4px;font-size:12px">在游戏统计中查看<svg width="12" height="12" viewBox="0 0 24 24" aria-hidden="true" style="flex:0 0 auto;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;"><path d="M5 12h14M13 6l6 6-6 6"></path></svg></a>
+</div>
+<sc-if value="{{sel.hasLog}}" hint-placeholder-val="{{ true }}">
+<ol style="margin:0;padding:0;list-style:none">
+<sc-for list="{{sel.log}}" as="g" hint-placeholder-count="3">
+<li style="display:grid;grid-template-columns:16px minmax(0,1fr);gap:12px">
+<span style="position:relative;display:flex;justify-content:center"><span style="width:1px;height:100%;background:#303640"></span><span style="position:absolute;top:7px;width:10px;height:10px;border:2px solid {{g.ring}};border-radius:50%;background:#191d24"></span></span>
+<span style="display:flex;flex-direction:column;gap:2px;padding:2px 0 14px">
+<span style="font-size:13px;font-weight:600">游戏内 {{g.date}} · {{g.note}}</span>
+<span style="font-size:12px;color:#9aa3b2">{{g.when}} · 游玩 {{g.dur}} · CPU 峰值 {{g.cpu}} · 内存峰值 {{g.mem}}</span>
+</span>
+</li>
+</sc-for>
+</ol>
+</sc-if>
+<sc-if value="{{sel.noLog}}" hint-placeholder-val="{{ false }}">
+<p style="margin:0;font-size:13px;color:#9aa3b2">还没有游玩记录。从这里启动后，每次游玩的时长、性能和备注都会记在这场战役下。</p>
+</sc-if>
+<div style="display:flex;gap:8px">
+<input type="text" aria-label="给下一次游玩写备注" placeholder="给下一次游玩写一句备注，比如“1940 年春天打法国”" style="flex:1;min-width:0;height:32px;padding:0 10px;border:1px solid #303640;border-radius:6px;background:#12171f;color:#e9ebef;font-size:13px">
+<button type="button" style="height:32px;display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:0 12px;border:1px solid #303640;border-radius:6px;background:transparent;color:#e9ebef;font-size:13px;white-space:nowrap">保存</button>
+</div>
+</div>
+</section>
+</div>
+</div>
+</main>
+</div>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1320,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const s = this.state || {};
+    const frozen = s.frozen || {};
+    const bound = s.bound || [];
+    const OK = ['#91c8ad', '#91c8ad55', '#91c8ad14'];
+    const WARN = ['#e3c38b', '#e3c38b55', '#e3c38b14'];
+    const BAD = ['#efb2a8', '#85534f', '#efb2a814'];
+    const NEW = ['#c5ccd7', '#424c5b', 'transparent'];
+    const DOT = { update: '#e3c38b', missing: '#efb2a8', same: '#91c8ad', base: '#c5ccd7' };
+    const FOUND = [
+      { id: 'eng', file: 'ENG_1940_06_14.hoi4', when: '2 小时前', country: '英国', date: '1940.06.14' },
+      { id: 'jap', file: 'JAP_1941_12_07.hoi4', when: '昨天', country: '日本', date: '1941.12.07' },
+      { id: 'ita', file: 'autosave.hoi4', when: '11/25', country: '意大利', date: '1938.04.01' }
+    ];
+    const BASE = [
+      { id: 'demo', name: '示例战役 · 1939', country: '德国', date: '1941.06.22', file: 'demo.hoi4', playset: '我的 1936', last: '11/28 22:40', total: '6 小时 35 分', status: 'update' },
+      { id: 'sov', name: '钢铁洪流 · 苏联铁人', country: '苏联', date: '1943.02.02', file: 'sov_ironman.hoi4', playset: '原版战役', last: '11/20 21:15', total: '14 小时 10 分', status: 'ok' },
+      { id: 'kr', name: '法兰西公社 · 联机', country: '法兰西公社', date: '1937.03.10', file: 'kr_mp_commune.hoi4', playset: 'Kaiserreich 联机', last: '10/12 20:05', total: '3 小时 40 分', status: 'missing' }
+    ];
+    const DETAIL = {
+      demo: {
+        diffs: [
+          ['update', 'Kaiserreich 有更新', 'Steam 创意工坊于 11/24 推送，在你上次游玩之后'],
+          ['update', 'Expanded Unit Info 有更新', 'Steam 创意工坊于 11/26 推送'],
+          ['same', '播放集顺序、DLC、游戏版本 1.17.1', '和上次游玩时相同']
+        ],
+        hint: '会切回“我的 1936”、当时启用的 3 个 DLC 和游戏版本 1.17.1，然后读取这份存档。两个模组的更新已经生效，没法回退；继续前可以先看作者的更新说明。',
+        canGo: true, freezable: true,
+        log: [
+          ['11/28 20:35', '2:05', '1941.06.22', '巴巴罗萨开始', '31%', '6.1 GB'],
+          ['11/26 19:10', '1:30', '1940.05.10', '法国战役', '27%', '5.4 GB'],
+          ['11/24 21:00', '3:00', '1939.09.01', '开局，Kaiserreich 更新前', '24%', '4.9 GB']
+        ]
+      },
+      sov: {
+        diffs: [['same', '模组、DLC、游戏版本 1.17.1', '和上次游玩时完全一致']],
+        hint: '会切回“原版战役”和当时的 DLC、游戏版本，然后读取这份存档。',
+        canGo: true, noMods: true,
+        log: [
+          ['11/20 19:00', '2:15', '1943.02.02', '斯大林格勒反攻', '22%', '4.2 GB'],
+          ['11/17 20:30', '4:40', '1942.06.28', '蓝色方案', '25%', '4.4 GB']
+        ]
+      },
+      kr: {
+        diffs: [
+          ['missing', '缺少 Kaiserreich 简体中文汉化', '已在 Steam 取消订阅，本机没有文件'],
+          ['same', 'DLC、游戏版本 1.17.1', '和上次游玩时相同']
+        ],
+        hint: '先补齐缺失的模组，才能按当时的配置继续；联机时所有玩家的模组要一致。',
+        canGo: false,
+        log: [['10/12 18:25', '1:40', '1937.03.10', '联机第 3 次', '35%', '7.0 GB']]
+      }
+    };
+    const fromFound = FOUND.filter((f) => bound.indexOf(f.id) !== -1).map((f) => ({
+      id: f.id, name: f.country + ' · ' + f.date.slice(0, 4), country: f.country, date: f.date,
+      file: f.file, playset: '我的 1936', last: f.when, total: '—', status: 'new'
+    }));
+    const all = fromFound.concat(BASE);
+    const sel = s.sel && all.some((c) => c.id === s.sel) ? s.sel : 'demo';
+    const statusOf = (c) => {
+      if (frozen[c.id]) return ['已冻结 · 不受更新影响', OK];
+      if (c.status === 'ok') return ['配置一致', OK];
+      if (c.status === 'update') return ['2 个模组有更新', WARN];
+      if (c.status === 'missing') return ['缺 1 个模组', BAD];
+      return ['新绑定', NEW];
+    };
+    const camps = all.map((c) => {
+      const st = statusOf(c);
+      const on = c.id === sel;
+      return {
+        name: c.name, country: c.country, date: c.date, playset: c.playset, last: c.last,
+        statusLabel: st[0], fg: st[1][0], bd: st[1][1], tint: st[1][2],
+        pressed: on ? 'true' : 'false',
+        line: on ? '#dfc38c99' : '#2a3039',
+        bg: on ? '#1f242c' : '#191d24',
+        pick: () => this.setState({ sel: c.id })
+      };
+    });
+    const cur = all.filter((c) => c.id === sel)[0];
+    const d = DETAIL[cur.id] || {
+      diffs: [['base', '已以当前配置为基准', '从下一次游玩开始比对变化']],
+      hint: '会用“我的 1936”和当前的 DLC、游戏版本读取这份存档。',
+      canGo: true, log: []
+    };
+    const isFrozen = !!frozen[cur.id];
+    const left = FOUND.filter((f) => bound.indexOf(f.id) === -1);
+    return {
+      campCount: all.length,
+      showFound: !s.hideFound && left.length > 0,
+      foundCount: left.length,
+      found: left.map((f) => Object.assign({}, f, { bind: () => this.setState({ bound: bound.concat([f.id]), sel: f.id }) })),
+      dismissFound: () => this.setState({ hideFound: true }),
+      camps: camps,
+      sel: {
+        name: cur.name, country: cur.country, date: cur.date, file: cur.file, playset: cur.playset,
+        total: cur.total, last: cur.last,
+        diffs: d.diffs.map((x) => ({ dot: DOT[x[0]], what: x[1], detail: x[2] })),
+        canGo: !!d.canGo, blocked: !d.canGo,
+        goHint: isFrozen ? '会切回“' + cur.playset + '”和冻结的本地模组副本，然后读取这份存档。' : d.hint,
+        canFreeze: !!d.freezable && !isFrozen,
+        isFrozen: isFrozen,
+        noMods: !!d.noMods,
+        hasLog: d.log.length > 0,
+        noLog: d.log.length === 0,
+        log: d.log.map((x, i) => ({ when: x[0], dur: x[1], date: x[2], note: x[3], cpu: x[4], mem: x[5], ring: i === 0 ? '#dfc38c' : '#424c5b' }))
+      },
+      toggleFreeze: () => {
+        const next = Object.assign({}, frozen);
+        next[cur.id] = !isFrozen;
+        this.setState({ frozen: next });
+      }
+    };
+  }
+}
+</script>
+</body>
+</html>

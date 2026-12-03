@@ -1,0 +1,527 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>IRONCLAD · 模组管理 · 撤销与依赖</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0;background:#111419}
+*{box-sizing:border-box}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+button:disabled{opacity:.35;cursor:not-allowed}
+a{color:#dfc38c;text-decoration:none}
+a:hover{color:#efd6a8}
+:focus-visible{outline:2px solid #dfc38c;outline-offset:2px}
+input::placeholder,textarea::placeholder{color:#7f8b9c}
+kbd{display:inline-block;min-width:20px;padding:0 5px;border:1px solid #424c5b;border-bottom-width:2px;border-radius:4px;background:#20252d;color:#c5ccd7;font:11px/16px Consolas,'SF Mono',Menlo,monospace;text-align:center}
+::-webkit-scrollbar{width:8px;height:8px}
+::-webkit-scrollbar-thumb{background:#424c5b;border-radius:4px}
+::-webkit-scrollbar-track{background:transparent}
+@media (max-width:900px){.ic-cmd{display:none!important}}
+@media (max-width:760px){.ic-root{height:auto!important}.ic-shell{flex-direction:column!important}.ic-side{width:auto!important;border-right:0!important}.ic-main{overflow:visible!important}}
+@media (max-width:1100px){.ms-grid{grid-template-columns:1fr!important;grid-template-rows:minmax(360px,1fr) auto;overflow-y:auto}}
+@media (max-width:760px){.ms-pop{left:16px!important;right:16px;width:auto!important}}
+</style>
+</helmet>
+<div class="ic-root" style="position:relative;height:100vh;min-height:640px;display:flex;flex-direction:column;background:#111419;color:#e9ebef;font-family:'Segoe UI','Microsoft YaHei UI','Microsoft YaHei',-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB',sans-serif;font-size:14px;line-height:1.5">
+<header style="position:relative;height:36px;flex:0 0 auto;display:flex;align-items:center;gap:10px;padding-left:14px;background:#0e1116;border-bottom:1px solid #1d2128;font-size:12px;color:#9aa3b2">
+<span style="display:grid;place-items:center;width:20px;height:20px;border:1px solid #dfc38c40;border-radius:4px;color:#dfc38c;font-weight:700;line-height:1">IC</span>
+<span style="letter-spacing:.12em;color:#c5ccd7">IRONCLAD</span>
+<span style="margin-left:auto;padding:2px 8px;border:1px solid #dfc38c40;border-radius:4px;color:#dfc38c">布局原型 · 示例数据</span>
+<div style="display:flex">
+<button type="button" aria-label="最小化" style="width:46px;height:36px;display:grid;place-items:center;border:0;background:transparent;color:#9aa3b2"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" style="fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round"><path d="M5 12h14"></path></svg></button>
+<button type="button" aria-label="最大化或还原" style="width:46px;height:36px;display:grid;place-items:center;border:0;background:transparent;color:#9aa3b2"><svg width="12" height="12" viewBox="0 0 24 24" aria-hidden="true" style="fill:none;stroke:currentColor;stroke-width:1.8"><path d="M5 5h14v14H5z"></path></svg></button>
+<button type="button" aria-label="关闭启动器" style="width:46px;height:36px;display:grid;place-items:center;border:0;background:transparent;color:#9aa3b2"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" style="fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round"><path d="M18 6 6 18M6 6l12 12"></path></svg></button>
+</div>
+</header>
+<div class="ic-shell" style="flex:1;min-height:0;display:flex">
+<aside class="ic-side" style="width:224px;flex:0 0 auto;display:flex;flex-direction:column;padding:16px 12px 12px;background:#14171c;border-right:1px solid #232830;overflow-y:auto">
+<div style="display:flex;align-items:center;gap:10px;height:40px;padding:0 8px">
+<span aria-hidden="true" style="display:flex;align-items:flex-end;gap:3px;height:20px"><span style="width:4px;height:20px;border-radius:1px;background:#dfc38c;transform:skewX(-14deg)"></span><span style="width:4px;height:16px;border-radius:1px;background:#dfc38c;opacity:.75;transform:skewX(-14deg)"></span><span style="width:4px;height:12px;border-radius:1px;background:#dfc38c;opacity:.5;transform:skewX(-14deg)"></span></span>
+<strong style="font-size:16px;font-weight:700;letter-spacing:.14em">IRONCLAD</strong>
+</div>
+<nav aria-label="主导航" style="display:flex;flex-direction:column;gap:2px;margin-top:12px">
+<a href="Main.dc.html" style="display:flex;align-items:center;gap:12px;height:40px;padding:0 12px;border-radius:6px;font-size:14px;color:#c5ccd7"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" style="flex:0 0 auto;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;"><path d="M3 3h7v7H3zM14 3h7v7h-7zM14 14h7v7h-7zM3 14h7v7H3z"></path></svg><span style="flex:1">总览</span></a>
+<a href="Mods.dc.html" aria-current="page" style="display:flex;align-items:center;gap:12px;height:40px;padding:0 12px;border-radius:6px;font-size:14px;background:#232933;color:#e9ebef"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" style="flex:0 0 auto;fill:none;stroke:#dfc38c;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;"><path d="M12 2 2 7l10 5 10-5-10-5z"></path><path d="M2 17l10 5 10-5"></path><path d="M2 12l10 5 10-5"></path></svg><span style="flex:1">模组管理</span><span style="font-size:12px;color:#7f8b9c">26</span></a>
+<a href="Unchanged.dc.html" style="display:flex;align-items:center;gap:12px;height:40px;padding:0 12px;border-radius:6px;font-size:14px;color:#c5ccd7"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" style="flex:0 0 auto;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;"><path d="M16.5 9.4 7.55 4.24"></path><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path><path d="M3.27 6.96 12 12.01l8.73-5.05M12 22.08V12"></path></svg><span style="flex:1">DLC 管理</span></a>
+<a href="Discover.dc.html" style="display:flex;align-items:center;gap:12px;height:40px;padding:0 12px;border-radius:6px;font-size:14px;color:#c5ccd7"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" style="flex:0 0 auto;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;"><path d="M19 11a8 8 0 1 1-16 0 8 8 0 0 1 16 0z"></path><path d="M21 21l-4.35-4.35"></path></svg><span style="flex:1">发现模组</span></a>
+<hr style="height:1px;margin:8px 12px;border:0;background:#262b33">
+<a href="Campaigns.dc.html" style="display:flex;align-items:center;gap:12px;height:40px;padding:0 12px;border-radius:6px;font-size:14px;color:#c5ccd7"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" style="flex:0 0 auto;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><path d="M14 2v6h6"></path><path d="M16 13H8M16 17H8M10 9H8"></path></svg><span style="flex:1">战役档案</span></a>
+<a href="Unchanged.dc.html" style="display:flex;align-items:center;gap:12px;height:40px;padding:0 12px;border-radius:6px;font-size:14px;color:#c5ccd7"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" style="flex:0 0 auto;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;"><path d="M22 12h-4l-3 9L9 3l-3 9H2"></path></svg><span style="flex:1">游戏统计</span></a>
+<a href="Unchanged.dc.html" style="display:flex;align-items:center;gap:12px;height:40px;padding:0 12px;border-radius:6px;font-size:14px;color:#c5ccd7"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" style="flex:0 0 auto;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path></svg><span style="flex:1">本地项目</span></a>
+<hr style="height:1px;margin:8px 12px;border:0;background:#262b33">
+<a href="Settings.dc.html" style="display:flex;align-items:center;gap:12px;height:40px;padding:0 12px;border-radius:6px;font-size:14px;color:#c5ccd7"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" style="flex:0 0 auto;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;"><path d="M20 7h-9M14 17H5"></path><path d="M20 17a3 3 0 1 1-6 0 3 3 0 0 1 6 0z"></path><path d="M10 7a3 3 0 1 1-6 0 3 3 0 0 1 6 0z"></path></svg><span style="flex:1">设置</span></a>
+</nav>
+<div style="flex:1;min-height:8px"></div>
+<section aria-label="启动游戏" style="position:relative;display:flex;flex-direction:column;gap:8px;padding:12px;border:1px solid #2a3039;border-radius:10px;background:#191d24">
+<label style="display:flex;flex-direction:column;gap:4px;font-size:12px;color:#9aa3b2">游戏版本
+<select style="height:32px;padding:0 8px;border:1px solid #303640;border-radius:6px;background:#12171f;color:#e9ebef;font-size:13px"><option>默认版本 · 1.17.1</option><option>1.12 独立安装</option></select>
+</label>
+<label style="display:flex;flex-direction:column;gap:4px;font-size:12px;color:#9aa3b2">播放集
+<select style="height:32px;padding:0 8px;border:1px solid #303640;border-radius:6px;background:#12171f;color:#e9ebef;font-size:13px"><option>我的 1936</option><option>原版战役</option><option>Kaiserreich 联机</option></select>
+</label>
+<a href="Mods.dc.html" style="align-self:flex-start;font-size:12px;color:#9aa3b2">{{dockSummary}}</a>
+<div style="display:flex"><button type="button" style="flex:1;height:44px;display:flex;align-items:center;justify-content:center;gap:8px;border:0;border-radius:6px 0 0 6px;background:#dfc38c;color:#25221d;font-size:16px;font-weight:600"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" style="flex:0 0 auto;fill:currentColor;"><path d="M6 4l14 8-14 8z"></path></svg>启动游戏</button><button type="button" aria-label="启动模式" style="width:56px;height:44px;display:flex;align-items:center;justify-content:center;gap:2px;border:0;border-left:1px solid #b49e72;border-radius:0 6px 6px 0;background:#dfc38c;color:#25221d;font-size:12px">标准<svg width="12" height="12" viewBox="0 0 24 24" aria-hidden="true" style="flex:0 0 auto;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;"><path d="M6 9l6 6 6-6"></path></svg></button></div>
+<button type="button" aria-expanded="{{popExpanded}}" aria-controls="since-pop" onClick="{{togglePop}}" style="width:100%;height:22px;display:flex;align-items:center;gap:6px;padding:0;border:0;background:transparent;color:#e3c38b;font-size:12px;text-align:left"><span style="width:6px;height:6px;flex:0 0 auto;border-radius:50%;background:#e3c38b"></span><span style="flex:1;min-width:0">自上次启动以来 {{changeCount}} 处变化</span><svg width="12" height="12" viewBox="0 0 24 24" aria-hidden="true" style="flex:0 0 auto;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;"><path d="M18 15l-6-6-6 6"></path></svg></button>
+</section>
+</aside>
+<main class="ic-main" style="flex:1;min-width:0;display:flex;flex-direction:column;gap:16px;overflow:hidden;padding:24px 28px 20px">
+<header style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+<h1 style="margin:0 auto 0 0;font-size:20px;font-weight:600;line-height:1.3">模组管理</h1>
+<button type="button" style="height:32px;display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:0 12px;border:1px solid #303640;border-radius:6px;background:transparent;color:#e9ebef;font-size:13px;white-space:nowrap;color:#c5ccd7"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" style="flex:0 0 auto;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;"><path d="M7 4v16"></path><path d="M3 8l4-4 4 4"></path><path d="M17 20V4"></path><path d="M21 16l-4 4-4-4"></path></svg>导入 / 导出<svg width="12" height="12" viewBox="0 0 24 24" aria-hidden="true" style="flex:0 0 auto;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;"><path d="M6 9l6 6 6-6"></path></svg></button>
+<button type="button" style="height:32px;display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:0 12px;border:1px solid #303640;border-radius:6px;background:transparent;color:#e9ebef;font-size:13px;white-space:nowrap;color:#c5ccd7">组合快照</button>
+<button type="button" style="height:32px;display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:0 12px;border:1px solid #303640;border-radius:6px;background:transparent;color:#e9ebef;font-size:13px;white-space:nowrap;color:#c5ccd7">覆盖检查</button>
+</header>
+
+<div class="ms-grid" style="flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:16px">
+
+<section aria-labelledby="set-title" style="min-height:0;display:flex;flex-direction:column;overflow:hidden;border:1px solid #2a3039;border-radius:10px;background:#191d24">
+<div style="display:flex;flex-direction:column;gap:6px;padding:14px 14px 10px;border-bottom:1px solid #262b33">
+<div style="display:flex;align-items:center;gap:8px">
+<h2 id="set-title" style="margin:0;font-size:16px;font-weight:600">我的 1936</h2>
+<span style="font-size:12px;color:#9aa3b2;white-space:nowrap">{{enabledCount}} / {{memberCount}} 已启用</span>
+<button type="button" onClick="{{disableAll}}" disabled="{{noneEnabled}}" style="margin-left:auto;height:26px;padding:0 8px;border:0;border-radius:4px;background:transparent;color:#c5ccd7;font-size:12px;white-space:nowrap">全部停用</button>
+</div>
+<span style="font-size:12px;color:#9aa3b2">加载顺序：拖动把手，或用 ↑ ↓ 调整</span>
+</div>
+<ol aria-label="当前播放集模组" style="flex:1;min-height:0;margin:0;padding:0;list-style:none;overflow-y:auto">
+<sc-for list="{{rows}}" as="r" hint-placeholder-count="13">
+<li style="display:flex;align-items:center;gap:8px;height:44px;padding:0 8px 0 6px;border-bottom:1px solid #20252d;background:{{r.bg}}">
+<span aria-hidden="true" style="width:14px;flex:0 0 auto;display:grid;place-items:center;color:#5d6675;cursor:grab"><svg width="14" height="14" viewBox="0 0 24 24" style="fill:none;stroke:currentColor;stroke-width:3;stroke-linecap:round"><path d="M9 5h.01M9 12h.01M9 19h.01M15 5h.01M15 12h.01M15 19h.01"></path></svg></span>
+<span style="width:20px;flex:0 0 auto;font-size:12px;color:#7f8b9c;text-align:right;font-variant-numeric:tabular-nums">{{r.pos}}</span>
+<span aria-hidden="true" style="width:28px;height:28px;flex:0 0 auto;display:grid;place-items:center;border-radius:4px;background:#20252d;color:#9aa3b2"><svg width="16" height="16" viewBox="0 0 24 24" style="fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round"><path d="{{r.e1}}"></path><path d="{{r.e2}}"></path><path d="{{r.e3}}"></path></svg></span>
+<span style="flex:1;min-width:0;display:flex;align-items:center;gap:6px">
+<span title="{{r.name}}" style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px;color:{{r.nameColor}}">{{r.name}}</span>
+<sc-if value="{{r.isNew}}" hint-placeholder-val="{{ false }}"><span style="flex:0 0 auto;padding:0 6px;border-radius:4px;font-size:12px;line-height:18px;white-space:nowrap;color:#c5ccd7;border:1px solid #424c5b">新增</span></sc-if>
+<sc-if value="{{r.hasDep}}" hint-placeholder-val="{{ false }}"><span style="flex:0 0 auto;padding:0 6px;border-radius:4px;font-size:12px;line-height:18px;white-space:nowrap;display:inline-flex;align-items:center;gap:4px;color:{{r.depFg}};border:1px solid {{r.depBd}};background:{{r.depBg}}"><svg width="12" height="12" viewBox="0 0 24 24" aria-hidden="true" style="flex:0 0 auto;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path></svg>{{r.depLabel}}</span></sc-if>
+<sc-if value="{{r.conflict}}" hint-placeholder-val="{{ false }}"><span style="flex:0 0 auto;padding:0 6px;border-radius:4px;font-size:12px;line-height:18px;white-space:nowrap;color:#efb2a8;border:1px solid #85534f;background:#efb2a814">全面转化冲突</span></sc-if>
+<sc-if value="{{r.mismatch}}" hint-placeholder-val="{{ false }}"><span style="flex:0 0 auto;padding:0 6px;border-radius:4px;font-size:12px;line-height:18px;white-space:nowrap;color:#e3c38b;border:1px solid #dfc38c40">版本不匹配</span></sc-if>
+</span>
+<button type="button" aria-label="{{r.upLabel}}" onClick="{{r.up}}" disabled="{{r.isFirst}}" style="width:24px;height:24px;flex:0 0 auto;display:grid;place-items:center;border:0;border-radius:4px;background:transparent;color:#9aa3b2"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" style="fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round"><path d="M12 19V5M5 12l7-7 7 7"></path></svg></button>
+<button type="button" aria-label="{{r.downLabel}}" onClick="{{r.down}}" disabled="{{r.isLast}}" style="width:24px;height:24px;flex:0 0 auto;display:grid;place-items:center;border:0;border-radius:4px;background:transparent;color:#9aa3b2"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" style="fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round"><path d="M12 5v14M19 12l-7 7-7-7"></path></svg></button>
+<button type="button" role="switch" aria-checked="{{r.checked}}" aria-label="{{r.switchLabel}}" onClick="{{r.toggle}}" style="position:relative;width:36px;height:20px;flex:0 0 auto;padding:0;border:0;border-radius:999px;background:{{r.switchBg}}"><span style="position:absolute;top:2px;left:{{r.knobLeft}};width:16px;height:16px;border-radius:50%;background:{{r.knobBg}}"></span></button>
+<button type="button" aria-label="{{r.removeLabel}}" onClick="{{r.remove}}" style="width:28px;height:28px;flex:0 0 auto;display:grid;place-items:center;padding:0;border:0;border-radius:6px;background:transparent;color:#9aa3b2"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" style="flex:0 0 auto;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;"><path d="M18 6 6 18M6 6l12 12"></path></svg></button>
+</li>
+</sc-for>
+<sc-if value="{{empty}}" hint-placeholder-val="{{ false }}">
+<li style="padding:32px 16px;font-size:13px;color:#9aa3b2;text-align:center">播放集是空的。右下角可以撤销刚才的操作。</li>
+</sc-if>
+</ol>
+</section>
+
+<aside aria-labelledby="dep-title" style="min-height:0;display:flex;flex-direction:column;gap:14px;overflow-y:auto;padding:16px;border:1px solid #2a3039;border-radius:10px;background:#191d24">
+<div style="display:flex;align-items:center;gap:8px">
+<h2 id="dep-title" style="margin:0;font-size:16px;font-weight:600">依赖与顺序</h2>
+<span style="margin-left:auto;display:inline-flex;align-items:center;gap:4px;height:22px;padding:0 8px;border-radius:999px;font-size:12px;white-space:nowrap;color:{{issueFg}};border:1px solid {{issueBd}};background:{{issueBg}}">{{issueLabel}}</span>
+</div>
+<sc-if value="{{hasIssues}}" hint-placeholder-val="{{ true }}">
+<ul style="margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:8px">
+<sc-for list="{{issues}}" as="x" hint-placeholder-count="2">
+<li style="display:flex;flex-direction:column;gap:10px;padding:12px;border:1px solid {{x.line}};border-radius:8px;background:#15191f">
+<div style="display:flex;align-items:flex-start;gap:8px">
+<span style="display:flex;margin-top:2px;color:{{x.color}}"><svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true" style="flex:0 0 auto;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path><path d="M12 9v4M12 17h.01"></path></svg></span>
+<div style="min-width:0;display:flex;flex-direction:column;gap:2px">
+<span style="font-size:13px;font-weight:600">{{x.title}}</span>
+<span style="font-size:12px;color:#9aa3b2">{{x.body}}</span>
+</div>
+</div>
+<div style="display:flex;flex-wrap:wrap;gap:6px;padding-left:23px">
+<sc-if value="{{x.hasA}}" hint-placeholder-val="{{ true }}"><button type="button" onClick="{{x.a}}" style="height:32px;display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:0 12px;border:1px solid #303640;border-radius:6px;background:transparent;color:#e9ebef;font-size:13px;white-space:nowrap;height:28px">{{x.aLabel}}</button></sc-if>
+<sc-if value="{{x.hasB}}" hint-placeholder-val="{{ false }}"><button type="button" onClick="{{x.b}}" style="height:32px;display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:0 12px;border:1px solid #303640;border-radius:6px;background:transparent;color:#e9ebef;font-size:13px;white-space:nowrap;height:28px">{{x.bLabel}}</button></sc-if>
+</div>
+</li>
+</sc-for>
+</ul>
+</sc-if>
+<sc-if value="{{noIssues}}" hint-placeholder-val="{{ false }}">
+<p style="margin:0;display:flex;align-items:center;gap:8px;padding:12px;border:1px solid #91c8ad40;border-radius:8px;background:#91c8ad0d;font-size:13px"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" style="flex:0 0 auto;fill:none;stroke:#91c8ad;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;"><path d="M20 6 9 17l-5-5"></path></svg>依赖完整，顺序没有问题。</p>
+</sc-if>
+<div style="display:flex;flex-direction:column;gap:8px;padding-top:14px;border-top:1px solid #262b33">
+<h3 style="margin:0;font-size:13px;font-weight:600;color:#9aa3b2">建议顺序</h3>
+<p style="margin:0;font-size:12px;color:#9aa3b2">按依赖和模组类别算出加载顺序。先看前后对比，确认后才会改动。</p>
+<button type="button" onClick="{{openDrawer}}" style="align-self:flex-start;height:32px;display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:0 12px;border:1px solid #303640;border-radius:6px;background:transparent;color:#e9ebef;font-size:13px;white-space:nowrap"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" style="flex:0 0 auto;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;"><path d="M3 6h18"></path><path d="M7 12h10"></path><path d="M10 18h4"></path></svg>查看建议顺序</button>
+</div>
+<sc-if value="{{hasMismatch}}" hint-placeholder-val="{{ true }}">
+<div style="display:flex;flex-direction:column;gap:6px;padding-top:14px;border-top:1px solid #262b33">
+<h3 style="margin:0;font-size:13px;font-weight:600;color:#9aa3b2">游戏版本</h3>
+<p style="margin:0;font-size:12px;color:#9aa3b2">{{mismatchText}}</p>
+</div>
+</sc-if>
+</aside>
+
+</div>
+</main>
+</div>
+<sc-if value="{{popOpen}}" hint-placeholder-val="{{ true }}">
+<section id="since-pop" class="ms-pop" role="dialog" aria-labelledby="since-title" style="position:absolute;left:236px;bottom:12px;z-index:20;width:340px;display:flex;flex-direction:column;border:1px solid #424c5b;border-radius:10px;background:#20252d;box-shadow:0 12px 32px rgba(0,0,0,.5)">
+<div style="display:flex;align-items:flex-start;gap:8px;padding:14px 12px 10px 16px">
+<div style="flex:1;min-width:0;display:flex;flex-direction:column">
+<h2 id="since-title" style="margin:0;font-size:14px;font-weight:600">自上次启动以来</h2>
+<span style="font-size:12px;color:#9aa3b2">11/28 22:40 · 我的 1936 · 正常退出</span>
+</div>
+<button type="button" aria-label="关闭变化列表" onClick="{{closePop}}" style="width:28px;height:28px;flex:0 0 auto;display:grid;place-items:center;padding:0;border:0;border-radius:6px;background:transparent;color:#9aa3b2"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" style="flex:0 0 auto;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;"><path d="M18 6 6 18M6 6l12 12"></path></svg></button>
+</div>
+<ul style="margin:0;padding:0;list-style:none;padding:0 16px">
+<sc-for list="{{changes}}" as="c" hint-placeholder-count="5">
+<li style="display:flex;gap:10px;padding:8px 0;border-top:1px solid #303640">
+<span aria-hidden="true" style="width:16px;flex:0 0 auto;font-size:14px;font-weight:700;line-height:20px;color:{{c.color}};text-align:center">{{c.sym}}</span>
+<span style="min-width:0;display:flex;flex-direction:column"><span style="font-size:13px">{{c.text}}</span><span style="font-size:12px;color:#9aa3b2">{{c.detail}}</span></span>
+</li>
+</sc-for>
+</ul>
+<div style="display:flex;align-items:center;gap:10px;padding:10px 12px 12px 16px;border-top:1px solid #303640">
+<span style="flex:1;min-width:0;font-size:12px;color:#9aa3b2">Steam 更新还原不了，想锁定版本请在<a href="Campaigns.dc.html">战役档案</a>冻结战役。</span>
+<button type="button" onClick="{{revert}}" disabled="{{nothingToRevert}}" style="height:32px;display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:0 12px;border:1px solid #303640;border-radius:6px;background:transparent;color:#e9ebef;font-size:13px;white-space:nowrap"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" style="flex:0 0 auto;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;"><path d="M9 14 4 9l5-5"></path><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"></path></svg>还原播放集</button>
+</div>
+</section>
+</sc-if>
+
+<sc-if value="{{drawerOpen}}" hint-placeholder-val="{{ false }}">
+<div onClick="{{closeDrawer}}" style="position:absolute;top:36px;left:0;right:0;bottom:0;z-index:24;background:rgba(8,10,13,.5)"></div>
+<aside role="dialog" aria-labelledby="order-title" style="position:absolute;top:36px;right:0;bottom:0;z-index:25;width:460px;max-width:100%;display:flex;flex-direction:column;background:#191d24;border-left:1px solid #303640;box-shadow:-16px 0 40px rgba(0,0,0,.45)">
+<div style="display:flex;align-items:center;gap:10px;padding:16px 20px;border-bottom:1px solid #262b33">
+<h2 id="order-title" style="margin:0;font-size:16px;font-weight:600">建议顺序</h2>
+<span style="font-size:12px;color:#9aa3b2">我的 1936</span>
+<button type="button" aria-label="关闭建议顺序" onClick="{{closeDrawer}}" style="margin-left:auto;width:28px;height:28px;flex:0 0 auto;display:grid;place-items:center;padding:0;border:0;border-radius:6px;background:transparent;color:#9aa3b2;width:32px;height:32px"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" style="flex:0 0 auto;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;"><path d="M18 6 6 18M6 6l12 12"></path></svg></button>
+</div>
+<div style="display:flex;flex-direction:column;gap:10px;padding:16px 20px 12px">
+<div role="radiogroup" aria-label="整理方式" style="display:flex;padding:2px;border:1px solid #303640;border-radius:6px;background:#12171f">
+<sc-for list="{{modes}}" as="o" hint-placeholder-count="2">
+<button type="button" role="radio" aria-checked="{{o.checked}}" onClick="{{o.pick}}" style="flex:1;height:30px;border:0;border-radius:4px;background:{{o.bg}};color:{{o.fg}};font-size:13px">{{o.label}}</button>
+</sc-for>
+</div>
+<p style="margin:0;font-size:12px;color:#9aa3b2">{{modeHint}}</p>
+<p style="margin:0;font-size:13px;font-weight:600;color:{{summaryColor}}">{{moveSummary}}</p>
+</div>
+<div style="display:flex;gap:10px;padding:0 30px 6px;font-size:12px;color:#7f8b9c"><span style="width:20px">位次</span><span style="flex:1">建议顺序</span><span style="width:64px">类别</span><span style="width:88px;text-align:right">和现在相比</span></div>
+<ol aria-label="建议的加载顺序" style="flex:1;min-height:0;margin:0;padding:0;list-style:none;overflow-y:auto;padding:0 20px 12px">
+<sc-for list="{{proposal}}" as="p" hint-placeholder-count="13">
+<li style="display:flex;align-items:center;gap:10px;height:36px;padding:0 10px;border-radius:6px;background:{{p.bg}}">
+<span style="width:20px;flex:0 0 auto;font-size:12px;color:#7f8b9c;text-align:right;font-variant-numeric:tabular-nums">{{p.pos}}</span>
+<span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;color:{{p.nameColor}}">{{p.name}}</span>
+<span style="width:64px;flex:0 0 auto;font-size:12px;color:#9aa3b2">{{p.tag}}</span>
+<span style="width:88px;flex:0 0 auto;display:flex;flex-direction:column;align-items:flex-end;line-height:1.2"><span style="font-size:13px;font-weight:600;color:{{p.fg}};font-variant-numeric:tabular-nums">{{p.delta}}</span><span style="font-size:11px;color:#7f8b9c">{{p.was}}</span></span>
+</li>
+</sc-for>
+</ol>
+<div style="display:flex;justify-content:flex-end;gap:8px;padding:12px 20px;border-top:1px solid #262b33">
+<button type="button" onClick="{{closeDrawer}}" style="height:32px;display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:0 12px;border:1px solid #303640;border-radius:6px;background:transparent;color:#e9ebef;font-size:13px;white-space:nowrap;height:40px">取消</button>
+<button type="button" onClick="{{applyProposal}}" disabled="{{noMoves}}" style="height:40px;display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:0 16px;border:1px solid #dfc38c;border-radius:6px;background:transparent;color:#dfc38c;font-size:14px;font-weight:600;white-space:nowrap">应用建议顺序</button>
+</div>
+</aside>
+</sc-if>
+
+<div aria-live="polite" style="position:absolute;right:{{toastRight}};bottom:20px;z-index:30;width:380px;max-width:calc(100% - 40px);display:flex;flex-direction:column;gap:8px">
+<sc-for list="{{toasts}}" as="t" hint-placeholder-count="1">
+<div role="status" style="display:flex;align-items:center;gap:10px;padding:8px 8px 8px 14px;border:1px solid #424c5b;border-radius:8px;background:#20252d;box-shadow:0 8px 24px rgba(0,0,0,.45)">
+<span style="flex:1;min-width:0;font-size:13px">{{t.text}}</span>
+<button type="button" onClick="{{t.undo}}" style="display:inline-flex;align-items:center;gap:4px;padding:0;border:0;background:transparent;color:#dfc38c;font-size:13px;height:28px;padding:0 6px;font-weight:600"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" style="flex:0 0 auto;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;"><path d="M9 14 4 9l5-5"></path><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"></path></svg>撤销</button>
+<button type="button" aria-label="关闭提示" onClick="{{t.close}}" style="width:28px;height:28px;flex:0 0 auto;display:grid;place-items:center;padding:0;border:0;border-radius:6px;background:transparent;color:#9aa3b2"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" style="flex:0 0 auto;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;"><path d="M18 6 6 18M6 6l12 12"></path></svg></button>
+</div>
+</sc-for>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1320,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const s = this.state || {};
+    const EMB = {
+      map: ['M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3z', 'M9 3v15M15 6v15', ''],
+      sliders: ['M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3', 'M1 14h6M9 8h6M17 16h6', ''],
+      text: ['M4 7V4h16v3', 'M9 20h6M12 4v16', ''],
+      image: ['M3 5h18v14H3z', 'M10 10a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0z', 'M21 15l-5-5L5 19'],
+      music: ['M9 18V5l12-2v13', 'M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0z', 'M21 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0z']
+    };
+    const LIB = {
+      kr: { name: 'Kaiserreich', tag: '全面转化', rank: 0, emb: 'map', tc: true },
+      krzh: { name: 'Kaiserreich 简体中文汉化', short: 'KR 汉化', tag: '汉化', rank: 2, emb: 'text', needs: 'kr' },
+      tno: { name: 'The New Order: Last Days of Europe', short: 'TNO', tag: '全面转化', rank: 0, emb: 'map', tc: true },
+      tnozh: { name: 'TNO 汉化补丁', short: 'TNO 汉化', tag: '汉化', rank: 2, emb: 'text', needs: 'tno' },
+      plpc: { name: 'Player-Led Peace Conferences', short: 'PLPC', tag: '游戏机制', rank: 1, emb: 'sliders' },
+      stt: { name: 'State Transfer Tool', tag: '实用工具', rank: 1, emb: 'sliders' },
+      bice: { name: 'Black ICE', tag: '平衡调整', rank: 1, emb: 'sliders', mismatch: true },
+      cb: { name: 'Coloured Buttons', tag: '界面', rank: 4, emb: 'sliders', mismatch: true },
+      eui: { name: 'Expanded Unit Info', tag: '界面', rank: 4, emb: 'sliders' },
+      hp: { name: 'Historical Portraits', tag: '美术', rank: 3, emb: 'image' },
+      luc: { name: 'Larger Unit Counters', tag: '界面', rank: 4, emb: 'sliders' },
+      bso: { name: 'Better Supply Overlay', tag: '界面', rank: 4, emb: 'sliders' },
+      cgui: { name: 'Cleaner GUI', tag: '界面', rank: 4, emb: 'sliders' },
+      hfp: { name: 'Historical Flags Pack', tag: '美术', rank: 3, emb: 'image' },
+      radio: { name: 'My Radio Collection', tag: '音乐', rank: 3, emb: 'music' }
+    };
+    const name = (id) => LIB[id].name;
+    const short = (id) => LIB[id].short || LIB[id].name;
+    const LAST = ['kr', 'krzh', 'plpc', 'stt', 'cb', 'eui', 'bice', 'hp', 'luc', 'bso', 'cgui', 'hfp', 'radio'];
+    const START = [['krzh', true], ['kr', true], ['plpc', true], ['stt', true], ['cb', true], ['eui', true], ['tnozh', true],
+      ['hp', true], ['luc', false], ['bso', true], ['cgui', true], ['hfp', true], ['radio', true]];
+    const BEFORE_BICE = START.slice(0, 6).concat([['bice', true]], START.slice(6));
+    const members = s.members || START;
+    const toasts = s.toasts || [{ seq: 1, text: '已从播放集移除 Black ICE', before: BEFORE_BICE }];
+    const seq = s.seq || 1;
+    const ids = members.map((x) => x[0]);
+    const on = {};
+    members.forEach((x) => { on[x[0]] = x[1]; });
+    const at = (id) => ids.indexOf(id);
+    const OK = ['#91c8ad', '#91c8ad55', '#91c8ad14'];
+    const WARN = ['#e3c38b', '#e3c38b55', '#e3c38b14'];
+    const BAD = ['#efb2a8', '#85534f', '#efb2a814'];
+
+    const setMembers = (next) => this.setState({ members: next });
+    const commit = (next, text, extra) => {
+      const t = { seq: seq + 1, text: text, before: members };
+      this.setState(Object.assign({ members: next, toasts: toasts.concat([t]).slice(-3), seq: seq + 1 }, extra || {}));
+    };
+    const removeId = (id) => {
+      const deps = members.filter((y) => y[1] && LIB[y[0]].needs === id);
+      const text = deps.length
+        ? '已移除 ' + name(id) + '，' + deps.map((y) => short(y[0])).join('、') + ' 因此缺少本体'
+        : '已从播放集移除 ' + name(id);
+      commit(members.filter((y) => y[0] !== id), text);
+    };
+    const moveAfter = (list, id, target) => {
+      const item = list.filter((y) => y[0] === id)[0];
+      const rest = list.filter((y) => y[0] !== id);
+      const j = rest.findIndex((y) => y[0] === target);
+      return rest.slice(0, j + 1).concat([item], rest.slice(j + 1));
+    };
+
+    // ---- dependency check (idea 9)
+    const tcs = members.filter((x) => x[1] && LIB[x[0]].tc).map((x) => x[0]);
+    const depState = {};
+    const issues = [];
+    members.forEach((x, i) => {
+      const m = LIB[x[0]];
+      if (!m.needs) return;
+      const n = m.needs;
+      let st = 'ok';
+      if (!x[1]) st = 'idle';
+      else if (at(n) === -1) st = 'missing';
+      else if (at(n) > i) st = 'order';
+      else if (!on[n]) st = 'off';
+      depState[x[0]] = st;
+      if (st === 'missing') {
+        const other = tcs.filter((t) => t !== n)[0];
+        issues.push({
+          sev: 'bad', title: m.name + ' 缺少本体',
+          body: '需要 ' + name(n) + '，播放集里没有。' + (other ? short(n) + ' 和 ' + name(other) + ' 都是全面转化，不能同时使用，这个模组可能是误加的。' : ''),
+          aLabel: '移除 ' + short(x[0]), a: () => removeId(x[0]),
+          bLabel: '加入 ' + short(n),
+          b: () => { const next = members.slice(); next.splice(i, 0, [n, true]); commit(next, '已加入 ' + name(n) + '，排在 ' + short(x[0]) + ' 之前'); }
+        });
+      } else if (st === 'order') {
+        issues.push({
+          sev: 'warn', title: m.name + ' 排在了本体前面', body: '要排在 ' + name(n) + ' 之后才会生效。',
+          aLabel: '移到 ' + short(n) + ' 之后', a: () => commit(moveAfter(members, x[0], n), '已把 ' + short(x[0]) + ' 移到 ' + short(n) + ' 之后')
+        });
+      } else if (st === 'off') {
+        issues.push({
+          sev: 'warn', title: m.name + ' 依赖的模组已停用', body: name(n) + ' 已停用，' + short(x[0]) + ' 不会生效，还可能报错。',
+          aLabel: '启用 ' + short(n), a: () => setMembers(members.map((y) => (y[0] === n ? [n, true] : y)))
+        });
+      }
+    });
+    if (tcs.length > 1) {
+      const later = tcs[tcs.length - 1];
+      issues.push({
+        sev: 'bad', title: '同时启用了两个全面转化', body: tcs.map((t) => name(t)).join(' 和 ') + ' 会互相覆盖，只能保留一个启用。',
+        aLabel: '停用 ' + short(later), a: () => setMembers(members.map((y) => (y[0] === later ? [later, false] : y)))
+      });
+    }
+    const anyBad = issues.some((x) => x.sev === 'bad');
+    const issueTone = issues.length === 0 ? OK : anyBad ? BAD : WARN;
+
+    // ---- rows
+    const rows = members.map((x, i) => {
+      const m = LIB[x[0]];
+      const e = EMB[m.emb];
+      const st = depState[x[0]];
+      let d = null;
+      if (m.needs) {
+        const ns = short(m.needs);
+        d = {
+          ok: ['依赖 ' + ns, '#9aa3b2', '#303640', 'transparent'],
+          idle: ['依赖 ' + ns, '#7f8b9c', '#303640', 'transparent'],
+          missing: ['缺少 ' + ns, BAD[0], BAD[1], BAD[2]],
+          order: ['应排在 ' + ns + ' 之后', WARN[0], WARN[1], WARN[2]],
+          off: [ns + ' 已停用', WARN[0], WARN[1], WARN[2]]
+        }[st];
+      }
+      const conflict = tcs.length > 1 && x[1] && !!m.tc;
+      const move = (delta) => {
+        const j = i + delta;
+        if (j < 0 || j >= members.length) return;
+        const next = members.slice();
+        next[i] = members[j];
+        next[j] = members[i];
+        setMembers(next);
+      };
+      return {
+        pos: String(i + 1).padStart(2, '0'),
+        name: m.name, e1: e[0], e2: e[1], e3: e[2],
+        nameColor: x[1] ? '#e9ebef' : '#7f8b9c',
+        bg: st === 'missing' || conflict ? '#efb2a80a' : (st === 'order' || st === 'off') ? '#e3c38b0a' : 'transparent',
+        isNew: LAST.indexOf(x[0]) === -1,
+        hasDep: !!d, depLabel: d ? d[0] : '', depFg: d ? d[1] : '', depBd: d ? d[2] : '', depBg: d ? d[3] : '',
+        conflict: conflict,
+        mismatch: !!m.mismatch,
+        checked: x[1] ? 'true' : 'false',
+        switchBg: x[1] ? '#dfc38c' : '#303640',
+        knobLeft: x[1] ? '18px' : '2px',
+        knobBg: x[1] ? '#25221d' : '#9aa3b2',
+        switchLabel: '启用 ' + m.name,
+        upLabel: '上移 ' + m.name,
+        downLabel: '下移 ' + m.name,
+        removeLabel: '从播放集移除 ' + m.name,
+        isFirst: i === 0,
+        isLast: i === members.length - 1,
+        up: () => move(-1),
+        down: () => move(1),
+        toggle: () => setMembers(members.map((y) => (y[0] === x[0] ? [y[0], !y[1]] : y))),
+        remove: () => removeId(x[0])
+      };
+    });
+
+    // ---- changes since last launch (idea 5)
+    const moved = (from, to) => {
+      const idx = to.map((id) => from.indexOf(id));
+      const dp = [];
+      const prev = [];
+      for (let i = 0; i < idx.length; i++) {
+        dp[i] = 1;
+        prev[i] = -1;
+        for (let j = 0; j < i; j++) {
+          if (idx[j] < idx[i] && dp[j] + 1 >= dp[i]) { dp[i] = dp[j] + 1; prev[i] = j; }
+        }
+      }
+      let best = -1;
+      for (let i = 0; i < idx.length; i++) if (best < 0 || dp[i] >= dp[best]) best = i;
+      const keep = {};
+      for (let k = best; k >= 0; k = prev[k]) keep[to[k]] = true;
+      return to.filter((id) => !keep[id]);
+    };
+    const changes = [];
+    ids.forEach((id) => {
+      if (LAST.indexOf(id) === -1) changes.push(['+', OK[0], '新增 ' + name(id), on[id] ? '还没在游戏里启动过' : '已加入，没有启用']);
+    });
+    LAST.forEach((id, k) => {
+      if (at(id) === -1) changes.push(['−', BAD[0], '移除 ' + name(id), '上次启动时排在第 ' + (k + 1) + ' 位']);
+    });
+    const cCur = ids.filter((id) => LAST.indexOf(id) !== -1);
+    const cLast = LAST.filter((id) => at(id) !== -1);
+    moved(cLast, cCur).forEach((id) => {
+      const k = cCur.indexOf(id);
+      const where = k < cCur.length - 1 ? '现在排在 ' + short(cCur[k + 1]) + ' 之前' : '现在排在 ' + short(cCur[k - 1]) + ' 之后';
+      changes.push(['↕', WARN[0], '调整了 ' + name(id) + ' 的顺序', where]);
+    });
+    members.forEach((x) => {
+      if (!x[1] && LAST.indexOf(x[0]) !== -1) changes.push(['○', '#9aa3b2', '停用 ' + name(x[0]), '上次启动时是启用的']);
+    });
+    if (at('kr') !== -1) changes.push(['↻', '#c5ccd7', 'Kaiserreich 有更新', 'Steam 创意工坊 11/24 推送，已经生效']);
+    const same = ids.join(',') === LAST.join(',') && members.every((x) => x[1]);
+
+    // ---- suggested order (idea 9)
+    const fixDeps = (list) => {
+      let out = list.slice();
+      for (let guard = 0; guard < 30; guard++) {
+        const i = out.findIndex((y, k) => {
+          const n = LIB[y[0]].needs;
+          return n ? out.findIndex((z) => z[0] === n) > k : false;
+        });
+        if (i === -1) break;
+        out = moveAfter(out, out[i][0], LIB[out[i][0]].needs);
+      }
+      return out;
+    };
+    const mode = s.mode || 'fix';
+    const sorted = members.map((x, i) => ({ x: x, i: i }))
+      .sort((a, b) => (LIB[a.x[0]].rank - LIB[b.x[0]].rank) || (a.i - b.i))
+      .map((o) => o.x);
+    const proposal = fixDeps(mode === 'sort' ? sorted : members);
+    const moveCount = proposal.filter((x, k) => at(x[0]) !== k).length;
+    const proposalRows = proposal.map((x, k) => {
+      const was = at(x[0]);
+      const d = was - k;
+      return {
+        pos: String(k + 1).padStart(2, '0'),
+        name: LIB[x[0]].name,
+        tag: LIB[x[0]].tag,
+        nameColor: x[1] ? '#e9ebef' : '#7f8b9c',
+        delta: d > 0 ? '↑ ' + d : d < 0 ? '↓ ' + (-d) : '—',
+        was: d !== 0 ? '原第 ' + (was + 1) + ' 位' : '',
+        fg: d !== 0 ? WARN[0] : '#7f8b9c',
+        bg: d !== 0 ? '#e3c38b0f' : 'transparent'
+      };
+    });
+    const mismatch = members.filter((x) => LIB[x[0]].mismatch).map((x) => name(x[0]));
+    const enabledCount = members.filter((x) => x[1]).length;
+    const popOpen = !s.popClosed;
+
+    return {
+      rows: rows,
+      empty: members.length === 0,
+      enabledCount: enabledCount,
+      memberCount: members.length,
+      noneEnabled: enabledCount === 0,
+      disableAll: () => commit(members.map((x) => [x[0], false]), '已停用全部 ' + enabledCount + ' 个模组'),
+      dockSummary: enabledCount + ' 个模组 · 3 个 DLC',
+
+      issues: issues.map((x) => ({
+        title: x.title, body: x.body,
+        color: x.sev === 'bad' ? BAD[0] : WARN[0],
+        line: x.sev === 'bad' ? BAD[1] : WARN[1],
+        hasA: !!x.a, aLabel: x.aLabel || '', a: x.a || (() => {}),
+        hasB: !!x.b, bLabel: x.bLabel || '', b: x.b || (() => {})
+      })),
+      hasIssues: issues.length > 0,
+      noIssues: issues.length === 0,
+      issueLabel: issues.length ? issues.length + ' 个问题' : '没有问题',
+      issueFg: issueTone[0], issueBd: issueTone[1], issueBg: issueTone[2],
+      hasMismatch: mismatch.length > 0,
+      mismatchText: mismatch.join('、') + ' 声明支持 1.16.*，游戏是 1.17.1。通常还能用，出问题时先停用' + (mismatch.length > 1 ? '它们' : '它') + '。',
+
+      changes: changes.map((c) => ({ sym: c[0], color: c[1], text: c[2], detail: c[3] })),
+      changeCount: changes.length,
+      popOpen: popOpen,
+      popExpanded: popOpen ? 'true' : 'false',
+      togglePop: () => this.setState({ popClosed: popOpen }),
+      closePop: () => this.setState({ popClosed: true }),
+      nothingToRevert: same,
+      revert: () => commit(LAST.map((id) => [id, true]), '已还原到上次启动时的播放集'),
+
+      drawerOpen: !!s.drawer,
+      openDrawer: () => this.setState({ drawer: true, popClosed: true }),
+      closeDrawer: () => this.setState({ drawer: false }),
+      modes: [['fix', '只修正依赖'], ['sort', '按类别整理']].map((o) => ({
+        label: o[1],
+        checked: mode === o[0] ? 'true' : 'false',
+        bg: mode === o[0] ? '#2b3340' : 'transparent',
+        fg: mode === o[0] ? '#e9ebef' : '#9aa3b2',
+        pick: () => this.setState({ mode: o[0] })
+      })),
+      modeHint: mode === 'fix'
+        ? '只移动违反依赖的模组，其余保持你自己排的顺序。'
+        : '按 全面转化 → 机制与工具 → 汉化 → 美术与音乐 → 界面 排列；同类之间保持原来的先后，依赖的模组始终排在本体之后。',
+      moveSummary: moveCount ? moveCount + ' 个模组的位置会变化。应用后右下角可以撤销。' : '现在的顺序已经符合建议，不需要调整。',
+      summaryColor: moveCount ? '#e9ebef' : OK[0],
+      proposal: proposalRows,
+      noMoves: moveCount === 0,
+      applyProposal: () => commit(proposal, '已按建议顺序调整 ' + moveCount + ' 个模组的位置', { drawer: false }),
+
+      toasts: toasts.map((t) => ({
+        text: t.text,
+        undo: () => this.setState({ members: t.before, toasts: toasts.filter((y) => y.seq < t.seq) }),
+        close: () => this.setState({ toasts: toasts.filter((y) => y.seq !== t.seq) })
+      })),
+      toastRight: s.drawer ? '480px' : '20px'
+    };
+  }
+}
+</script>
+</body>
+</html>

@@ -124,13 +124,20 @@ test("non-English diagnostics interpolate once and preserve user-supplied names"
 
 test("rendered literal messages and accessible labels are covered and no Chinese JSX text bypasses localization", async () => {
   const { english } = await core;
+  // Recursive on purpose (roadmap-3, contract 2.3): components moved into
+  // subdirectories must not silently escape this check. A non-recursive readdir
+  // only ever saw the handful of .jsx files in src/ itself.
   const directory = path.resolve(__dirname, "../src");
-  for (const file of await fs.readdir(directory)) {
-    if (!file.endsWith(".jsx")) continue;
-    const ast = parser.parse(
-      await fs.readFile(path.join(directory, file), "utf8"),
-      { sourceType: "module", plugins: ["jsx"] },
-    );
+  const sources = (await fs.readdir(directory, { recursive: true }))
+    .filter((file) => /\.(jsx|js|mjs)$/.test(file))
+    .map((file) => path.join(directory, file))
+    .sort();
+  for (const source of sources) {
+    const file = path.relative(directory, source).split(path.sep).join("/");
+    const ast = parser.parse(await fs.readFile(source, "utf8"), {
+      sourceType: "module",
+      plugins: ["jsx"],
+    });
     const covered = (value) =>
       assert.ok(
         Object.hasOwn(english, value),

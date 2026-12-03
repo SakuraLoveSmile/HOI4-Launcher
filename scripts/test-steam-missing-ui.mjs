@@ -172,12 +172,6 @@ try {
     prepareSteamMissingMods: (input) => missing.prepare(input),
     commitSteamMissingMods: (id) => missing.commit(id),
     cancelSteamMissingMods: () => missing.cancel(),
-    getPdxSubscriptions: async () => ({ accountId: null, items: [] }),
-    getPdxDownloads: async () => ({
-      job: null,
-      installations: [],
-      bytesPerSecond: 0,
-    }),
     searchModCatalog: async () => ({
       items: [],
       totalCount: 0,
@@ -251,10 +245,6 @@ try {
   const openPanel = async () => {
     await page.goto("http://127.0.0.1:4177");
     await page.getByRole("button", { name: "发现模组", exact: true }).click();
-    await page
-      .locator(".member-tabs")
-      .getByRole("button", { name: "Steam 创意工坊", exact: true })
-      .click();
     await page.getByRole("region", { name: "补齐预设 Steam 模组" }).waitFor();
   };
   const panel = () => page.getByRole("region", { name: "补齐预设 Steam 模组" });
@@ -286,7 +276,31 @@ try {
   await page.getByRole("button", { name: "连接 Steam", exact: true }).click();
   assert.equal(connections, 1);
   const dialog = await review();
-  await dialog.waitFor();
+  try {
+    await dialog.waitFor({ timeout: 5000 });
+  } catch (error) {
+    console.log(
+      "DEBUG after review: dialogs",
+      await page.getByRole("dialog").count(),
+      "names",
+      JSON.stringify(
+        await page
+          .getByRole("dialog")
+          .evaluateAll((nodes) =>
+            nodes.map(
+              (node) =>
+                node.getAttribute("aria-labelledby") ||
+                node.textContent.slice(0, 30),
+            ),
+          ),
+      ),
+      "toasts",
+      JSON.stringify(
+        await page.locator('[role="status"],[role="alert"]').allTextContents(),
+      ),
+    );
+    throw error;
+  }
   assert.equal(
     calls.length,
     0,

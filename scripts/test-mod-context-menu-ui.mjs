@@ -64,7 +64,6 @@ try {
     dependent: "local:dependent.mod",
     deleting: "local:delete.mod",
     unsafe: "local:unsafe.mod",
-    pdx: "pdx:456",
     project: "project:fixture-context",
   };
   const originalDescriptors = new Map();
@@ -133,6 +132,8 @@ try {
   let launcher = createLauncherService(options);
   await launcher.saveSettings({
     gameDirectory: game,
+    // A harness profile has finished onboarding; the wizard is not under test here.
+    launcherPreferences: { closeOnLaunch: false, onboardingCompleted: true },
     activePlaysetId: "default",
     playsets: [
       {
@@ -238,11 +239,6 @@ try {
       return result;
     },
     getNews: async () => ({ items: [], source: "fixture" }),
-    getPdxStorageState: async () => ({
-      storage: { location: "Isolated fixture", isDefault: true },
-      busy: false,
-      job: null,
-    }),
     getSteamMissingMods: async () => ({ job: null, plan: null }),
     getAccount: async () => ({ status: "signed-out", canRemember: false }),
     getDisplays: async () => [],

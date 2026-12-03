@@ -3,6 +3,8 @@
 const fs = require("node:fs/promises");
 const path = require("node:path");
 const { spawn, execFile } = require("node:child_process");
+const { createLaunchRecords } = require("./launch-records.cjs");
+const { computeChanges } = require("./launch-changes.cjs");
 const { promisify } = require("node:util");
 const { randomUUID } = require("node:crypto");
 const gameSupport = require("./game-support.cjs");
@@ -46,6 +48,9 @@ const DEFAULT_SETTINGS = {
   disabledDlcIds: null,
   gameOptions: {},
   modDisplayNames: {},
+  // Desktop switches (contract 13.4) are not part of the stored defaults: an older
+  // profile keeps exactly what it had, and readers use the defaults in
+  // `DESKTOP_PREFERENCE_DEFAULTS` below.
   launcherPreferences: { closeOnLaunch: false, language: "zh-hans" },
 };
 // The default above is what an existing profile falls back to when it has no saved
@@ -53,6 +58,21 @@ const DEFAULT_SETTINGS = {
 // `systemLanguage` in createLauncherService, which the host supplies from
 // `app.getLocale()`. Without it every new user saw a Chinese UI regardless of their
 // system language (round 28 measured --lang=de-DE / en-US / ja-JP all opening in 总览).
+
+// Desktop integration defaults (contract 13.4). Kept out of DEFAULT_SETTINGS so an
+// existing profile is not rewritten just because the launcher learned new switches.
+const DESKTOP_PREFERENCE_DEFAULTS = Object.freeze({
+  trayWhileRunning: false,
+  restoreOnGameExit: true,
+  notifyCrash: true,
+  notifyUpdates: true,
+  notifyReady: true,
+  // Onboarding switches (contract 15.3). "already onboarded" is the safe default for
+  // an existing profile that predates the wizard.
+  onboardingCompleted: true,
+  checkWorkshopBeforeLaunch: true,
+  autoAddSubscribed: false,
+});
 
 const clone = (value) => JSON.parse(JSON.stringify(value));
 const forward = (value) => value.replace(/\\/g, "/");
@@ -259,11 +279,47 @@ function normalizeProfileSettings(input) {
   if (
     !isObject(input.launcherPreferences) ||
     Object.keys(input.launcherPreferences).some(
-      (key) => !["closeOnLaunch", "language", "homeLayout"].includes(key),
+      (key) =>
+        ![
+          "closeOnLaunch",
+          "language",
+          "homeLayout",
+          "trayWhileRunning",
+          "restoreOnGameExit",
+          "notifyCrash",
+          "notifyUpdates",
+          "notifyReady",
+          "onboardingCompleted",
+          "checkWorkshopBeforeLaunch",
+          "autoAddSubscribed",
+          "uiScale",
+        ].includes(key),
     ) ||
     typeof input.launcherPreferences.closeOnLaunch !== "boolean"
   )
     throw new Error("启动器偏好格式无效。");
+  // Contract 13.4: the two ways of leaving the launcher while the game runs are
+  // mutually exclusive, and every desktop switch is a boolean.
+  for (const key of [
+    "trayWhileRunning",
+    "restoreOnGameExit",
+    "notifyCrash",
+    "notifyUpdates",
+    "notifyReady",
+    "onboardingCompleted",
+    "checkWorkshopBeforeLaunch",
+    "autoAddSubscribed",
+  ])
+    if (
+      Object.hasOwn(input.launcherPreferences, key) &&
+      typeof input.launcherPreferences[key] !== "boolean"
+    )
+      throw new Error("启动器偏好格式无效。");
+  if (
+    input.launcherPreferences.trayWhileRunning === true &&
+    input.launcherPreferences.closeOnLaunch === true
+  )
+    throw new Error("“游戏运行时缩到托盘”和“启动游戏后关闭启动器”只能选一个。");
   // Existing v1/v2 preferences have no launcher language. Keep their Chinese UI.
   const launcherLanguage = Object.hasOwn(input.launcherPreferences, "language")
     ? input.launcherPreferences.language
@@ -275,6 +331,12 @@ function normalizeProfileSettings(input) {
     !["full", "compact"].includes(input.launcherPreferences.homeLayout)
   )
     throw new Error("启动器偏好格式无效。");
+  // Contract 14.3: interface scaling is one of four fixed steps.
+  if (
+    Object.hasOwn(input.launcherPreferences, "uiScale") &&
+    ![90, 100, 110, 125].includes(input.launcherPreferences.uiScale)
+  )
+    throw new Error("界面缩放无效，请选择 90%、100%、110% 或 125%。");
   if (
     !Array.isArray(input.playsets) ||
     !input.playsets.length ||
@@ -383,6 +445,8 @@ function normalizeProfileSettings(input) {
     gameOptions: { ...input.gameOptions },
     modDisplayNames,
     launcherPreferences: {
+      // Stored preferences keep exactly what the profile had: an older file has none of
+      // the desktop switches, and readers fall back to the defaults below (13.4).
       ...input.launcherPreferences,
       language: launcherLanguage,
     },
@@ -397,6 +461,11 @@ function createLauncherService(options = {}) {
   if (!options.settingsPath || !options.documentsPath)
     throw new Error("缺少启动器配置目录。");
   const settingsPath = path.resolve(options.settingsPath);
+  // Launch records live next to the settings file: they describe what the user's
+  // configuration actually did, not what it was meant to do (contract 6.1).
+  const launchRecords = createLaunchRecords({
+    storageDirectory: path.dirname(settingsPath),
+  });
   let userData = path.join(
     options.documentsPath,
     "Paradox Interactive",
@@ -591,6 +660,8 @@ function createLauncherService(options = {}) {
         launcherPreferences: {
           ...DEFAULT_SETTINGS.launcherPreferences,
           language: mapSystemLanguage(systemLanguage),
+          // A profile created now has never seen the wizard (contract 15.1).
+          onboardingCompleted: false,
         },
       });
       settings.gameDirectory = await findGame();
@@ -777,6 +848,10 @@ function createLauncherService(options = {}) {
                   .get("tags")
                   .filter((tag) => !["{", "}", "="].includes(tag))
               : [],
+            // Category rules read replace_path (contract 6.3).
+            replacePaths: Array.isArray(metadata.get("replace_path"))
+              ? metadata.get("replace_path")
+              : [],
             dependencies: Array.isArray(metadata.get("dependencies"))
               ? metadata
                   .get("dependencies")
@@ -888,6 +963,9 @@ function createLauncherService(options = {}) {
                   ? document
                       .get("tags")
                       .filter((tag) => !["{", "}", "="].includes(tag))
+                  : [],
+                replacePaths: Array.isArray(document.get("replace_path"))
+                  ? document.get("replace_path")
                   : [],
                 dependencies: Array.isArray(document.get("dependencies"))
                   ? document
@@ -1146,6 +1224,27 @@ function createLauncherService(options = {}) {
       // until prerequisites can be verified from a separate authoritative source.
       mod.missingDependencies = [];
     }
+    // Category (contract 6.3): rules read tags, replace_path and one readdir of the
+    // mod root. Archive mods only expose tags, so they are judged by tags alone.
+    const { classifyMod } = await import("../src/mod-category.mjs");
+    for (const mod of mods) {
+      let rootEntries = null;
+      if (mod.contentPath) {
+        try {
+          rootEntries = (
+            await fs.readdir(mod.contentPath, { withFileTypes: true })
+          ).map((entry) => entry.name.toLowerCase());
+        } catch {
+          rootEntries = null;
+        }
+      }
+      mod.category = classifyMod({
+        tags: mod.tags || [],
+        replacePaths: mod.replacePaths || [],
+        rootEntries,
+        archived: Boolean(mod.archive),
+      });
+    }
     // Keep descriptor metadata unchanged; aliases only affect presentation.
     for (const mod of mods) {
       mod.originalName = mod.name;
@@ -1216,8 +1315,133 @@ function createLauncherService(options = {}) {
       continueGame,
       launchStatus: launchStatus.value,
       launchBlockedReason,
-      paths: { userData, settings: settingsPath },
+      paths: {
+        userData,
+        settings: settingsPath,
+        localMods: path.join(userData, "mod"),
+        gameLogs: path.join(userData, "logs"),
+        workshopContent: await resolveWorkshopContent(),
+      },
       warnings,
+    };
+  }
+
+  // First Steam library that actually contains HOI4 Workshop content (contract 3.3).
+  // Nothing is created here: a missing library is reported as null.
+  async function resolveWorkshopContent() {
+    const roots = [...(await steamRoots())];
+    if (settings.gameDirectory) {
+      const index = settings.gameDirectory
+        .replace(/\\/g, "/")
+        .toLowerCase()
+        .lastIndexOf("/steamapps/common/");
+      if (index >= 0) roots.push(settings.gameDirectory.slice(0, index));
+    }
+    for (const root of [...new Set(roots.map((item) => path.resolve(item)))]) {
+      const directory = path.join(
+        root,
+        "steamapps",
+        "workshop",
+        "content",
+        "394360",
+      );
+      try {
+        if ((await fs.stat(directory)).isDirectory()) return directory;
+      } catch {
+        /* try the next library */
+      }
+    }
+    return null;
+  }
+
+  // Content stamp (contract 6.1): a stat-only fingerprint. Workshop mods would use the
+  // Steam install timestamp when Steam is connected, but the launcher only learns that
+  // from the worker, so every source uses the filesystem rule here.
+  async function contentStamp(mod) {
+    try {
+      const info = await fs.stat(mod.contentPath);
+      let size = 0;
+      let descriptorTime = 0;
+      if (mod.descriptorPath) {
+        const stat = await fs.stat(mod.descriptorPath).catch(() => null);
+        size = stat?.size ?? 0;
+        descriptorTime = Math.trunc(stat?.mtimeMs ?? 0);
+      }
+      return {
+        stamp: `fs:${Math.trunc(info.mtimeMs)}:${size}:${descriptorTime}`,
+        updatedAt: Math.trunc(info.mtimeMs),
+      };
+    } catch {
+      return { stamp: null, updatedAt: null };
+    }
+  }
+
+  // Which DLC the game will see (contract 6.1): installed, and not disabled by this
+  // playset. The playset's own disabledDlcIds win; without them the game enables all.
+  async function enabledDlcIds(playset) {
+    try {
+      const read = await gameSupport.readDlc(settings.gameDirectory, userData);
+      return read.items
+        .filter(
+          (item) =>
+            item.installed && !(playset.disabledDlcIds || []).includes(item.id),
+        )
+        .map((item) => item.id);
+    } catch {
+      return [];
+    }
+  }
+
+  async function launchRecordFor({
+    metadata,
+    playset,
+    mods,
+    result,
+    campaignId,
+    note,
+    triage,
+  }) {
+    const byId = new Map(mods.map((mod) => [mod.id, mod]));
+    const order = playset.modOrder.length ? playset.modOrder : playset.modIds;
+    const members = [];
+    for (const id of order) {
+      const mod = byId.get(id);
+      if (!mod) continue;
+      const { stamp, updatedAt } = await contentStamp(mod);
+      members.push({
+        id: mod.id,
+        name: mod.name,
+        source: mod.source,
+        remoteId: mod.remoteId ?? null,
+        projectId: mod.projectId ?? null,
+        enabled: playset.modIds.includes(id),
+        stamp,
+        updatedAt,
+      });
+    }
+    return {
+      // A launch started from a campaign is what the campaign log shows; a plain
+      // launch is attributed later if exactly one save changed (contract 7.5).
+      purpose: triage ? "triage" : campaignId ? "campaign" : "play",
+      triageId: triage?.triageId || null,
+      triageRound: triage?.round || null,
+      campaignId: campaignId || null,
+      note: note || null,
+      instanceId: settings.activeGameInstanceId,
+      instanceName:
+        settings.gameInstances.find(
+          (item) => item.id === settings.activeGameInstanceId,
+        )?.name || "",
+      gameVersion: metadata.version || "",
+      playsetId: playset.id,
+      playsetName: playset.name,
+      members,
+      disabledDlcIds: playset.disabledDlcIds ?? null,
+      dlcIds: await enabledDlcIds(playset),
+      gameOptions: settings.gameOptions,
+      launchMode: settings.launchMode,
+      startedAt: result.launchedAt,
+      performanceSessionId: result.performanceSessionId ?? null,
     };
   }
 
@@ -1227,11 +1451,31 @@ function createLauncherService(options = {}) {
     if (
       !isObject(request) ||
       Object.keys(request).some(
-        (key) => !["resume", "saveFilename"].includes(key),
+        (key) =>
+          ![
+            "resume",
+            "saveFilename",
+            "campaignId",
+            "note",
+            // Triage launches are internal to the main process (contract 10.5).
+            "triage",
+            "triageId",
+            "triageRound",
+            "playsetOverride",
+          ].includes(key),
       ) ||
       (request.resume !== undefined && typeof request.resume !== "boolean") ||
       (request.saveFilename !== undefined &&
-        (!request.resume || typeof request.saveFilename !== "string"))
+        (!request.resume || typeof request.saveFilename !== "string")) ||
+      (request.campaignId !== undefined &&
+        (typeof request.campaignId !== "string" ||
+          !/^[a-f0-9-]{36}$/i.test(request.campaignId))) ||
+      (request.note !== undefined &&
+        (typeof request.note !== "string" || request.note.length > 200)) ||
+      (request.triage !== undefined && typeof request.triage !== "boolean") ||
+      (request.triageRound !== undefined &&
+        (!Number.isInteger(request.triageRound) || request.triageRound < 1)) ||
+      (request.playsetOverride !== undefined && !isObject(request.playsetOverride))
     )
       throw new Error("启动请求无效。");
     if ((await readLaunchStatus()).running)
@@ -1286,9 +1530,28 @@ function createLauncherService(options = {}) {
       : { writes: [] };
     const mods = await scanMods([]);
     const available = new Map(mods.map((mod) => [mod.id, mod]));
-    const playset = settings.playsets.find(
+    // A triage test launch runs on the round's enabled list instead of the playset
+    // (contract 10.5). The override only reaches this function from the main process.
+    const override = isObject(request.playsetOverride)
+      ? request.playsetOverride
+      : null;
+    const active = settings.playsets.find(
       (item) => item.id === settings.activePlaysetId,
     );
+    const playset = override
+      ? {
+          ...active,
+          id: override.playsetId || active.id,
+          name: override.playsetName || active.name,
+          modIds: override.modIds || [],
+          modOrder: override.modIds || [],
+          disabledDlcIds:
+            override.disabledDlcIds === undefined
+              ? active.disabledDlcIds
+              : override.disabledDlcIds,
+          unmappedDlcIds: [],
+        }
+      : active;
     if (playset.unmappedDlcIds.length)
       throw new Error(
         "当前预设含无法匹配的 DLC，请先在 DLC 页面处理这些引用。",
@@ -1544,12 +1807,42 @@ function createLauncherService(options = {}) {
         stdio: "ignore",
         windowsHide: false,
       });
+      let launchRecordId = null;
       child.once("exit", (code) => {
         launchStatus = {
           ...launchStatus,
           running: false,
-          lastExitCode: code ?? null,
+          // Contract 10.5: a test launch's exit is not "the last launch".
+          lastExitCode: request.triage === true ? null : (code ?? null),
         };
+        const exitedAt = new Date().toISOString();
+        // The renderer's rule for "crashed" lives in src/launch-exit.mjs; the main
+        // process uses the same one instead of keeping a second opinion.
+        import("../src/launch-exit.mjs")
+          .then(({ launchFailure }) => Boolean(launchFailure(code)))
+          .catch(() => null)
+          .then((crashed) => {
+            if (launchRecordId)
+              return launchRecords
+                .update(launchRecordId, {
+                  exit: { status: "exited", code: code ?? null, crashed },
+                  exitedAt,
+                })
+                .catch(() => {});
+            return undefined;
+          })
+          .finally(() => {
+            options.onGameExit?.({
+              pid: child.pid,
+              code: code ?? null,
+              recordId: launchRecordId,
+              triageId:
+                request.triage === true ? request.triageId || null : null,
+              triageRound: request.triageRound ?? null,
+              startedAt: launchStatus.startedAt,
+              exitedAt,
+            });
+          });
       });
       await new Promise((resolve, reject) => {
         child.once("spawn", () => {
@@ -1564,11 +1857,39 @@ function createLauncherService(options = {}) {
         child.once("error", reject);
       });
       child.unref();
+      // Contract 6.1: the record is written once the process really exists, so a
+      // launch that fails before spawning leaves no trace.
+      try {
+        const record = await launchRecords.append(
+          await launchRecordFor({
+            metadata,
+            playset,
+            mods: await scanMods([]),
+            campaignId: request.campaignId || null,
+            note: request.note || null,
+            triage:
+              request.triage === true
+                ? { triageId: request.triageId || null, round: request.triageRound }
+                : null,
+            result: {
+              launchedAt: launchStatus.startedAt,
+              performanceSessionId: null,
+            },
+          }),
+        );
+        launchRecordId = record.id;
+      } catch {
+        // A missing record only means "no changes view"; it must never fail a launch.
+      }
       return {
         pid: child.pid,
         launchedAt: new Date().toISOString(),
         executable,
-        closeOnLaunch: settings.launcherPreferences.closeOnLaunch,
+        // Contract 10.5: a test launch keeps the launcher open so the round can be answered.
+        closeOnLaunch:
+          request.triage === true
+            ? false
+            : settings.launcherPreferences.closeOnLaunch,
         performanceContext: {
           ...(performanceEnvironment
             ? { environment: performanceEnvironment }
@@ -1827,6 +2148,61 @@ function createLauncherService(options = {}) {
       }),
     launchGame: (request) => serialized(() => launch(request)),
     getLaunchStatus: () => readLaunchStatus(),
+    // Contract 6.1/6.2: what actually happened, and what changed since it happened.
+    getLaunchRecords: (query) => launchRecords.list(query ?? {}),
+    updateLaunchRecord: (id, patch) =>
+      serialized(() => launchRecords.update(id, patch)),
+    getLaunchChanges: () =>
+      serialized(async () => {
+        await loadSettings();
+        await resolveUserData();
+        const playset =
+          settings.playsets.find(
+            (item) => item.id === settings.activePlaysetId,
+          ) || settings.playsets[0];
+        if (!playset) return { baseline: null };
+        const baseline = await launchRecords.baseline({
+          instanceId: settings.activeGameInstanceId,
+          playsetId: playset.id,
+        });
+        if (!baseline) return { baseline: null };
+        const mods = await scanMods([]);
+        const byId = new Map(mods.map((mod) => [mod.id, mod]));
+        const members = [];
+        const order = playset.modOrder.length
+          ? playset.modOrder
+          : playset.modIds;
+        for (const id of order) {
+          const mod = byId.get(id);
+          if (!mod) continue;
+          const { stamp, updatedAt } = await contentStamp(mod);
+          members.push({
+            id,
+            name: mod.name,
+            source: mod.source,
+            enabled: playset.modIds.includes(id),
+            stamp,
+            updatedAt,
+          });
+        }
+        const metadata = await gameSupport
+          .readGameMetadata(settings.gameDirectory)
+          .catch(() => ({}));
+        return computeChanges({
+          baseline,
+          current: {
+            members,
+            enabledDlcIds: await enabledDlcIds(playset),
+            gameVersion: metadata.version || "",
+            launchMode: settings.launchMode,
+          },
+          libraryHas: (id) => byId.has(id),
+        });
+      }),
+    settleLaunchRecords: () =>
+      launchRecords.settleRunning({
+        alive: async () => (await readLaunchStatus()).running,
+      }),
     // Round 36: a deleted local mod used to vanish with only "删除操作已完成". The
     // trash that holds it is now listable, restorable and clearable.
     listModTrash: () =>

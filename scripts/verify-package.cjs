@@ -130,66 +130,6 @@ async function verify() {
       );
     }
   }
-  const libraryRelative = path.join("node_modules", "openpgp");
-  const libraryRoot = path.join(root, libraryRelative);
-  const unpackedLibrary = path.join(archive + ".unpacked", libraryRelative);
-  let libraryFiles = 0;
-  for (const file of await files(libraryRoot)) {
-    if (!/\.(?:c?js|mjs)$/.test(file) && path.basename(file) !== "LICENSE")
-      continue;
-    const relative = path.relative(root, file);
-    assert.equal(
-      asar.statFile(archive, relative).unpacked,
-      true,
-      `OpenPGP runtime file must remain replaceable: ${relative}`,
-    );
-    assert.equal(
-      hash(await fs.readFile(path.join(archive + ".unpacked", relative))),
-      hash(await fs.readFile(file)),
-      `Packaged OpenPGP differs: ${relative}`,
-    );
-    libraryFiles++;
-  }
-  const libraryManifest = JSON.parse(
-    await fs.readFile(path.join(unpackedLibrary, "package.json"), "utf8"),
-  );
-  const installedLibrary = JSON.parse(
-    await fs.readFile(path.join(libraryRoot, "package.json"), "utf8"),
-  );
-  assert.equal(libraryManifest.version, "6.3.2");
-  for (const field of [
-    "name",
-    "version",
-    "main",
-    "type",
-    "exports",
-    "dependencies",
-  ])
-    assert.deepEqual(
-      libraryManifest[field],
-      installedLibrary[field],
-      `OpenPGP runtime metadata: ${field}`,
-    );
-  const libraryEntry = require.resolve(unpackedLibrary);
-  assert.equal(
-    path.relative(unpackedLibrary, libraryEntry),
-    path.join("dist", "node", "openpgp.min.cjs"),
-  );
-  // This loads only the separately unpacked JS library in system Node. It
-  // never executes Electron, the portable EXE or any Steam native module.
-  const packagedOpenPgp = require(libraryEntry);
-  assert.equal(typeof packagedOpenPgp.readKeys, "function");
-  const rootKey = await packagedOpenPgp.readKey({
-    armoredKey: (
-      await fs.readFile(
-        path.join(root, "electron/keys/pdx-production-root.asc"),
-      )
-    ).toString("ascii"),
-  });
-  assert.equal(
-    rootKey.getFingerprint().toUpperCase(),
-    "AF28077C9C565B53F3CD5A65788AA56D99D64E1C",
-  );
   const resourcesDirectory = path.dirname(archive);
   const performanceMonitor = await fs.readFile(
     path.join(resourcesDirectory, "performance-monitor.exe"),
@@ -223,34 +163,6 @@ async function verify() {
       ),
     ),
   );
-  const xzMetadata = JSON.parse(
-    asar.extractFile(
-      archive,
-      path.normalize("electron/vendor/xz/metadata.json"),
-    ),
-  );
-  const { limitMemory } = require("../electron/vendor/xz/memory-limit.cjs");
-  const xzUpstream = asar.extractFile(
-    archive,
-    path.normalize(`electron/vendor/xz/${xzMetadata.upstream.file}`),
-  );
-  const xzBounded = asar.extractFile(
-    archive,
-    path.normalize(`electron/vendor/xz/${xzMetadata.bounded.file}`),
-  );
-  for (const [bytes, expected] of [
-    [xzUpstream, xzMetadata.upstream],
-    [xzBounded, xzMetadata.bounded],
-  ]) {
-    assert.equal(bytes.length, expected.bytes);
-    assert.equal(hash(bytes), expected.sha256);
-  }
-  assert.deepEqual(limitMemory(xzUpstream), xzBounded);
-  assert.deepEqual(
-    WebAssembly.Module.imports(await WebAssembly.compile(xzBounded)),
-    [],
-  );
-  assert.equal(xzMetadata.bounded.memoryMaximumBytes, 64 * 1024 ** 2);
   for (const file of await files(path.join(root, "licenses"))) {
     const relative = path.relative(path.join(root, "licenses"), file);
     assert.equal(
@@ -308,23 +220,6 @@ async function verify() {
     },
     publicationDependencies:
       "yazl and sanitize-html match installed dependencies",
-    openpgp: {
-      version: libraryManifest.version,
-      comparedRuntimeFiles: libraryFiles,
-      entry: path.relative(resourcesDirectory, libraryEntry),
-      separatelyUnpacked: true,
-      systemNodeLoadAndPinnedRootParse: true,
-      licenseAndSourceMaterialsMatch: true,
-    },
-    xz: {
-      version: xzMetadata.version,
-      upstreamSha256: hash(xzUpstream),
-      boundedSha256: hash(xzBounded),
-      memoryMaximumBytes: xzMetadata.bounded.memoryMaximumBytes,
-      offlineTransformationMatches: true,
-      packagedModuleCompilesWithoutImports: true,
-      licenseAndSourceMaterialsMatch: true,
-    },
     portableExecuted: false,
   };
   await fs.writeFile(

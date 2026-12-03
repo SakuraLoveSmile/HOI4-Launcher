@@ -1,4 +1,4 @@
-const { contextBridge, ipcRenderer } = require("electron");
+const { contextBridge, ipcRenderer, webUtils } = require("electron");
 
 // Electron's Error serialization discards custom fields. Known diagnostics use
 // an explicit data envelope; the public API still rejects with an Error.
@@ -74,6 +74,43 @@ contextBridge.exposeInMainWorld("launcher", {
   getCampaignProgress: () => invoke("campaigns:progress"),
   cancelCampaignCheck: () => invoke("campaigns:cancel"),
   bindCampaign: (input) => invoke("campaigns:bind", input),
+  discoverCampaigns: () => invoke("campaigns:discover"),
+  prepareCampaignContinue: (id) => invoke("campaigns:prepare-continue", id),
+  planCampaignFreeze: (id) => invoke("campaigns:plan-freeze", id),
+  freezeCampaign: (id) => invoke("campaigns:freeze", id),
+  getCampaignFreezeProgress: () => invoke("campaigns:freeze-progress"),
+  cancelCampaignFreeze: () => invoke("campaigns:cancel-freeze"),
+  unfreezeCampaign: (id) => invoke("campaigns:unfreeze", id),
+  getCampaignLog: (id) => invoke("campaigns:log", id),
+  // Drop import (contract 12.1): the renderer gets a path only through webUtils.
+  getOnboardingSnapshot: () => invoke("onboarding:snapshot"),
+  // Desktop integration (contract 13.3): the main process asks the renderer to move.
+  onDesktopNavigate: (callback) => {
+    const handler = (_event, payload) => callback?.(payload);
+    ipcRenderer.on("desktop:navigate", handler);
+    return () => ipcRenderer.removeListener("desktop:navigate", handler);
+  },
+  getDroppedFilePath: (file) => {
+    try {
+      return webUtils.getPathForFile(file);
+    } catch {
+      return "";
+    }
+  },
+  inspectDrop: (path) => invoke("drop:inspect", path),
+  commitDrop: (input) => invoke("drop:commit", input),
+  undoDrop: (token) => invoke("drop:undo", token),
+  getCrashTriage: () => invoke("triage:state"),
+  startCrashTriage: (input) => invoke("triage:start", input),
+  answerCrashTriage: (input) => invoke("triage:answer", input),
+  stepBackCrashTriage: () => invoke("triage:step-back"),
+  restartCrashTriage: () => invoke("triage:restart"),
+  endCrashTriage: () => invoke("triage:end"),
+  restoreCrashTriage: (session) => invoke("triage:restore", session),
+  setCampaignNextNote: (id, text) =>
+    invoke("campaigns:set-next-note", id, text),
+  bindCampaignFile: (input) => invoke("campaigns:bind-file", input),
+  dismissCampaignSaves: (input) => invoke("campaigns:dismiss", input),
   updateCampaign: (id, input) => invoke("campaigns:update", id, input),
   reviewCampaign: (id) => invoke("campaigns:review", id),
   reviewContinueCampaign: () => invoke("campaigns:review-current"),
@@ -92,6 +129,8 @@ contextBridge.exposeInMainWorld("launcher", {
   removeGameInstance: (id) => invoke("instances:remove", id),
   launchGame: (request) => invoke("launcher:launch", request),
   getLaunchStatus: () => invoke("launcher:status"),
+  getLaunchRecords: (query) => invoke("launches:list", query),
+  getLaunchChanges: () => invoke("launches:changes"),
   getGamePerformance: () => invoke("performance:state"),
   getGamePerformanceSession: (id) => invoke("performance:session", id),
   setGamePerformanceEnabled: (enabled) =>
@@ -120,40 +159,12 @@ contextBridge.exposeInMainWorld("launcher", {
     invoke("mods:update-metadata", id, input),
   getDisplays: () => invoke("system:displays"),
   getNews: (options) => invoke("news:state", options),
-  searchModCatalog: (options) => invoke("catalog:search", options),
-  getPdxDownloads: () => invoke("pdx:state"),
-  downloadPdxMod: (input) => invoke("pdx:download", input),
-  repairPdxMod: (input) => invoke("pdx:repair", input),
-  pausePdxDownload: () => invoke("pdx:pause"),
-  resumePdxDownload: () => invoke("pdx:resume"),
-  cancelPdxDownload: () => invoke("pdx:cancel"),
-  setPdxDownloadLimit: (value) => invoke("pdx:limit", value),
-  uninstallPdxMod: (id) => invoke("pdx:uninstall", id),
-  getPdxStorageState: () => invoke("pdx-storage:state"),
-  preparePdxRelocation: (options) => invoke("pdx-storage:prepare", options),
-  commitPdxRelocation: (planId) => invoke("pdx-storage:commit", planId),
-  discardPdxRelocation: () => invoke("pdx-storage:discard"),
-  cancelPdxRelocation: () => invoke("pdx-storage:cancel"),
-  recoverPdxStorage: () => invoke("pdx-storage:recover"),
-  getPdxSubscriptions: (options) => invoke("pdx:subscriptions", options),
-  subscribePdxMod: (input) => invoke("pdx:subscribe", input),
-  unsubscribePdxMod: (id) => invoke("pdx:unsubscribe", id),
-  getAccount: () => invoke("account:state"),
-  login: (input) => invoke("account:login", input),
-  logout: () => invoke("account:logout"),
-  cancelLogin: () => invoke("account:cancel"),
   getPublishDraft: (id) => invoke("publish:draft", id),
   preparePublish: (input) => invoke("publish:prepare", input),
   commitPublish: (id) => invoke("publish:commit", id),
   cancelPublishPreparation: () => invoke("publish:cancel"),
   getPublishStatus: () => invoke("publish:status"),
   openWorkshopAgreement: () => invoke("publish:agreement"),
-  getPdxPublishDraft: (id) => invoke("pdx-publish:draft", id),
-  preparePdxPublish: (input) => invoke("pdx-publish:prepare", input),
-  commitPdxPublish: (id) => invoke("pdx-publish:commit", id),
-  cancelPdxPublishPreparation: () => invoke("pdx-publish:cancel"),
-  getPdxPublishStatus: () => invoke("pdx-publish:status"),
-  refreshPdxPublish: () => invoke("pdx-publish:refresh"),
   getSteamState: () => invoke("steam:state"),
   getSteamMissingMods: () => invoke("steam-missing:state"),
   prepareSteamMissingMods: (input) => invoke("steam-missing:prepare", input),
@@ -173,6 +184,9 @@ contextBridge.exposeInMainWorld("launcher", {
   // One-way by design — the renderer must not be able to write arbitrary events.
   reportRendererError: (detail) => invoke("diagnostics:renderer-error", detail),
   copyText: (text) => invoke("system:copy-text", text),
+  openSystemFolder: (key) => invoke("system:open-folder", key),
+  getGameLogSummary: () => invoke("system:game-log-summary"),
+  getRuntimeInfo: () => invoke("app:runtime"),
   openModFolder: (id) => invoke("mods:folder", id),
   openModPage: (id) => invoke("mods:page", id),
   getOfficialPlaysets: () => invoke("playsets:official"),

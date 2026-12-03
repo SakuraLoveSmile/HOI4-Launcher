@@ -45,7 +45,6 @@ export default function PublishDialog({
   onAccountSettings,
 }) {
   const { t, message, locale } = useI18n();
-  const pdx = request.provider === "pdx";
   const draft = request.draft,
     metadata = draft.metadata;
   const [title, setTitle] = useState(metadata.name || ""),
@@ -67,24 +66,19 @@ export default function PublishDialog({
     [connectionError, setConnectionError] = useState("");
   useEffect(() => {
     let alive = true;
-    (pdx ? api.getAccount() : api.getSteamState())
+    api
+      .getSteamState()
       .then((value) => {
         if (alive) {
-          setConnected(pdx ? value.status === "signed-in" : value.connected);
+          setConnected(value.connected);
           setConnectionError(value.error || value.notice || "");
         }
       })
-      .catch(
-        () =>
-          alive &&
-          setConnectionError(
-            pdx ? "无法读取Paradox账号状态。" : "无法读取Steam连接状态。",
-          ),
-      );
+      .catch(() => alive && setConnectionError("无法读取Steam连接状态。"));
     return () => {
       alive = false;
     };
-  }, [api, pdx]);
+  }, [api]);
   useEffect(() => {
     if (!active(job)) return;
     let alive = true,
@@ -93,8 +87,7 @@ export default function PublishDialog({
       if (reading) return;
       reading = true;
       try {
-        const next =
-          await api[pdx ? "getPdxPublishStatus" : "getPublishStatus"]();
+        const next = await api["getPublishStatus"]();
         if (alive && next?.id === job.id) setJob(next);
       } catch {
         if (alive)
@@ -107,20 +100,18 @@ export default function PublishDialog({
       alive = false;
       clearInterval(timer);
     };
-  }, [api, pdx, job?.id, job?.status]);
+  }, [api, job?.id, job?.status]);
   const close = () => {
     if (busy || active(job)) return;
     perform("publish-cancel", async () => {
-      await api[
-        pdx ? "cancelPdxPublishPreparation" : "cancelPublishPreparation"
-      ]();
+      await api["cancelPublishPreparation"]();
       onClose();
     });
   };
   async function prepare(event) {
     event.preventDefault();
     await perform("publish-prepare", async () => {
-      const next = await api[pdx ? "preparePdxPublish" : "preparePublish"]({
+      const next = await api["preparePublish"]({
         modId: request.id,
         title,
         description,
@@ -132,12 +123,6 @@ export default function PublishDialog({
         changeNote: note,
         existingItemId: target.trim() || null,
         thumbnail: thumbnail.trim(),
-        ...(pdx
-          ? {
-              shortDescription,
-              recommendedVersion,
-            }
-          : {}),
       });
       setJob(null);
       setReview(next);
@@ -145,10 +130,7 @@ export default function PublishDialog({
     });
   }
   return (
-    <Dialog
-      title={pdx ? t("发布到 Paradox Mods") : t("发布到 Steam 创意工坊")}
-      onClose={close}
-    >
+    <Dialog title={t("发布到 Steam 创意工坊")} onClose={close}>
       {job ? (
         <div className="publish-job">
           <div className="publish-status">
@@ -157,19 +139,7 @@ export default function PublishDialog({
           </div>
           {job.itemId && (
             <p>
-              {pdx ? t("Paradox 模组编号") : t("工坊编号")}{" "}
-              <strong>{job.itemId}</strong>
-            </p>
-          )}
-          {pdx && job.publicationName && !job.itemId && (
-            <p>
-              <T id={"发布标识 "} />
-              <code>{job.publicationName}</code>
-            </p>
-          )}
-          {pdx && job.visibility && (
-            <p>
-              <T id={"服务端可见性：{0}"} values={[job.visibility]} />
+              {t("工坊编号")} <strong>{job.itemId}</strong>
             </p>
           )}
           {message(job.errorDiagnostic ?? job.error, job.error) && (
@@ -214,13 +184,11 @@ export default function PublishDialog({
                 className="button subtle"
                 onClick={() =>
                   perform("open", () =>
-                    api.openModPage(
-                      `${pdx ? "pdx" : "workshop"}:${job.itemId}`,
-                    ),
+                    api.openModPage(`${"workshop"}:${job.itemId}`),
                   )
                 }
               >
-                {pdx ? t("查看 Paradox 项目") : t("查看工坊项目")}
+                {t("查看工坊项目")}
                 <ExternalLink size={14} />
               </button>
             )}
@@ -246,13 +214,7 @@ export default function PublishDialog({
                 </button>
                 <button
                   className="button primary"
-                  disabled={
-                    busy ||
-                    (pdx &&
-                      job.commitSent &&
-                      !job.itemId &&
-                      ["pending", "interrupted"].includes(job.status))
-                  }
+                  disabled={busy}
                   onClick={() => {
                     if (job.itemId) setTarget(job.itemId);
                     setJob(null);
@@ -262,21 +224,6 @@ export default function PublishDialog({
                   <T id={"准备更新"} />
                   <ArrowRight size={14} />
                 </button>
-                {pdx && (
-                  <button
-                    className="button subtle"
-                    disabled={busy}
-                    onClick={() =>
-                      perform("pdx-publish-refresh", async () => {
-                        const next = await api.refreshPdxPublish();
-                        if (next) setJob(next);
-                        return next;
-                      })
-                    }
-                  >
-                    <T id={"检查发布状态"} />
-                  </button>
-                )}
               </>
             )}
           </div>
@@ -289,11 +236,11 @@ export default function PublishDialog({
               values={[
                 review.existingItemId
                   ? t("更新{0}项目 {1}", {
-                      0: pdx ? "Paradox" : t("工坊"),
+                      0: t("工坊"),
                       1: review.existingItemId,
                     })
                   : t("创建新的{0}项目", {
-                      0: pdx ? "Paradox" : t("工坊"),
+                      0: t("工坊"),
                     }),
               ]}
             />
@@ -306,27 +253,7 @@ export default function PublishDialog({
             <dt>
               <T id={"可见性"} />
             </dt>
-            <dd>
-              {pdx
-                ? t("使用 Paradox 服务端默认设置，提交后核对实际可见性")
-                : t(visibilityNames[review.visibility])}
-            </dd>
-            {pdx && (
-              <>
-                <dt>
-                  <T id={"发布账号"} />
-                </dt>
-                <dd>{review.actor}</dd>
-                <dt>
-                  <T id={"简介"} />
-                </dt>
-                <dd>{review.shortDescription}</dd>
-                <dt>
-                  <T id={"推荐版本"} />
-                </dt>
-                <dd>{review.recommendedVersion}</dd>
-              </>
-            )}
+            <dd>{t(visibilityNames[review.visibility])}</dd>
             <dt>
               <T id={"内容"} />
             </dt>
@@ -393,9 +320,7 @@ export default function PublishDialog({
               disabled={busy}
               onClick={() =>
                 perform("publish-submit", async () => {
-                  const next = await api[
-                    pdx ? "commitPdxPublish" : "commitPublish"
-                  ](review.id);
+                  const next = await api["commitPublish"](review.id);
                   setJob(next);
                   return next;
                 })
@@ -417,28 +342,22 @@ export default function PublishDialog({
           </p>
           {!connected && (
             <div className="inline-note">
-              <p>
-                {pdx
-                  ? t("请在设置页主动登录 Paradox 账号。")
-                  : t("请连接正在运行的 Steam 客户端。")}
-              </p>
+              <p>{t("请连接正在运行的 Steam 客户端。")}</p>
               <button
                 type="button"
                 className="button subtle"
                 disabled={busy}
                 onClick={() =>
-                  pdx
-                    ? onAccountSettings()
-                    : perform("steam-connect", async () => {
-                        const result = await api.connectSteam();
-                        setConnected(result.connected);
-                        setConnectionError(result.error || "");
-                        return result;
-                      })
+                  perform("steam-connect", async () => {
+                    const result = await api.connectSteam();
+                    setConnected(result.connected);
+                    setConnectionError(result.error || "");
+                    return result;
+                  })
                 }
               >
                 <Plug size={14} />
-                {pdx ? t("前往账号设置") : t("连接 Steam")}
+                {t("连接 Steam")}
               </button>
             </div>
           )}
@@ -449,20 +368,20 @@ export default function PublishDialog({
           )}
           <div className="authoring-fields">
             <label>
-              {pdx ? t("标题（3–60个字符）") : t("标题（最多128字节）")}
+              {t("标题（最多128字节）")}
               <input
-                aria-label={pdx ? t("Paradox 发布标题") : t("工坊发布标题")}
+                aria-label={t("工坊发布标题")}
                 value={title}
                 onChange={(event) => setTitle(event.target.value)}
                 required
-                maxLength={pdx ? 60 : 128}
+                maxLength={128}
                 disabled={busy}
               />
             </label>
             <label>
-              {pdx ? t("目标 Paradox 编号") : t("目标工坊编号")}
+              {t("目标工坊编号")}
               <input
-                aria-label={pdx ? t("目标 Paradox 编号") : t("目标工坊编号")}
+                aria-label={t("目标工坊编号")}
                 value={target}
                 onChange={(event) => setTarget(event.target.value)}
                 maxLength={20}
@@ -470,7 +389,7 @@ export default function PublishDialog({
                 placeholder={t("留空创建新项目；更新时填已有编号")}
               />
             </label>
-            {!pdx && (
+            {
               <label>
                 <T id={"可见性"} />
                 <select
@@ -488,87 +407,45 @@ export default function PublishDialog({
                   ))}
                 </select>
               </label>
-            )}
-            {pdx && (
-              <>
-                <p className="inline-note">
-                  <T
-                    id={"按 Paradox 服务端默认可见性提交，发布后请核对来源页。"}
-                  />
-                </p>
-                <label>
-                  <T id={"简介（清除格式后10–200个字符）"} />
-                  <textarea
-                    aria-label={t("Paradox 发布简介")}
-                    value={shortDescription}
-                    onChange={(event) =>
-                      setShortDescription(event.target.value)
-                    }
-                    rows={2}
-                    minLength={10}
-                    maxLength={10000}
-                    required
-                    disabled={busy}
-                  />
-                </label>
-                <label>
-                  <T id={"推荐游戏版本"} />
-                  <input
-                    aria-label={t("Paradox 推荐游戏版本")}
-                    value={recommendedVersion}
-                    onChange={(event) =>
-                      setRecommendedVersion(event.target.value)
-                    }
-                    maxLength={12}
-                    required
-                    disabled={busy}
-                  />
-                </label>
-              </>
-            )}
+            }
             <label>
               <T id={"描述"} />
               <textarea
-                aria-label={pdx ? t("Paradox 发布描述") : t("工坊发布描述")}
+                aria-label={t("工坊发布描述")}
                 value={description}
                 onChange={(event) => setDescription(event.target.value)}
                 rows={4}
-                maxLength={pdx ? 1000000 : 8000}
-                minLength={pdx ? 10 : undefined}
-                required={pdx}
+                maxLength={8000}
                 disabled={busy}
               />
             </label>
             <label>
               <T id={"标签"} />
               <input
-                aria-label={pdx ? t("Paradox 发布标签") : t("工坊发布标签")}
+                aria-label={t("工坊发布标签")}
                 value={tags}
                 onChange={(event) => setTags(event.target.value)}
                 disabled={busy}
               />
             </label>
             <label>
-              {pdx
-                ? t("预览图（模组内PNG/JPEG相对路径，最多1,000,000字节）")
-                : t("预览图（模组内PNG/JPEG相对路径，最多1MiB）")}
+              {t("预览图（模组内PNG/JPEG相对路径，最多1MiB）")}
               <input
-                aria-label={pdx ? t("Paradox 预览图") : t("工坊预览图")}
+                aria-label={t("工坊预览图")}
                 value={thumbnail}
                 onChange={(event) => setThumbnail(event.target.value)}
                 placeholder={t("例如 thumbnail.png")}
-                required={pdx && !target.trim()}
                 disabled={busy}
               />
             </label>
             <label>
               <T id={"变更说明"} />
               <textarea
-                aria-label={pdx ? t("Paradox 变更说明") : t("工坊变更说明")}
+                aria-label={t("工坊变更说明")}
                 value={note}
                 onChange={(event) => setNote(event.target.value)}
                 rows={2}
-                maxLength={pdx ? 5000 : 8000}
+                maxLength={8000}
                 disabled={busy}
               />
             </label>
