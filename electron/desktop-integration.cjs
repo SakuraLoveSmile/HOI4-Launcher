@@ -106,6 +106,7 @@ function createDesktopIntegration({
   now = () => Date.now(),
   locateTraySelect = null,
   handleAction = null,
+  openGameLogs = null,
 } = {}) {
   const enabled = platform === "win32";
   let tray = null;
@@ -114,9 +115,11 @@ function createDesktopIntegration({
   let lastUpdateFlush = 0;
   let updateBatch = null;
   let startedAt = null;
+  let lastState = null;
 
   const prefs = async () => {
     const state = await getState();
+    lastState = state;
     return { ...DESKTOP_DEFAULTS, ...(state?.settings?.launcherPreferences || {}) };
   };
 
@@ -155,11 +158,27 @@ function createDesktopIntegration({
         : t("游戏已退出"),
       enabled: false,
     });
-    if (running)
-      options.push({ label: t("{0} · {1}", { 0: "", 1: t("标准模式") }), enabled: false });
+    if (running) {
+      const settings = lastState?.settings;
+      const playset = (settings?.playsets || []).find(
+        (item) => item.id === settings?.activePlaysetId,
+      );
+      options.push({
+        label: t("{0} · {1}", {
+          0: playset?.name || "",
+          1: settings?.launchMode === "debug" ? t("调试模式") : t("标准模式"),
+        }),
+        enabled: false,
+      });
+    }
     options.push({ type: "separator" });
     options.push({ label: t("显示 IRONCLAD"), click: () => showWindow(true) });
-    options.push({ label: t("打开游戏日志"), click: () => undefined });
+    options.push({
+      label: t("打开游戏日志"),
+      click: () => {
+        void openGameLogs?.();
+      },
+    });
     options.push({
       label: t("游戏退出后恢复窗口"),
       type: "checkbox",
@@ -193,9 +212,7 @@ function createDesktopIntegration({
     if (!preferences.trayWhileRunning) return null;
     running = true;
     startedAt = now();
-    tray = new Tray(
-      nativeImage?.createFromPath?.(icons.running || "") || icons.running,
-    );
+    tray = new Tray(iconFor("running"));
     tray.setToolTip?.(t("IRONCLAD · 游戏运行中"));
     // Rebuild before every popup: the native menu does not refresh itself (13.2).
     tray.on?.("right-click", () => {
@@ -213,8 +230,24 @@ function createDesktopIntegration({
       showWindow(true);
       tray.destroy?.();
       tray = null;
+    } else if (tray) {
+      // Contract 13.2: the kept tray returns to the idle icon and tooltip.
+      tray.setImage?.(iconFor("normal"));
+      tray.setToolTip?.(t("IRONCLAD"));
+      return getState?.().then(
+        (state) => {
+          lastState = state;
+          flush();
+        },
+        () => flush(),
+      );
     }
     flush();
+  }
+
+  function iconFor(kind) {
+    const path = icons[kind] || icons.normal || "";
+    return nativeImage?.createFromPath?.(path) || path;
   }
 
   function canNotify(kind, preferences) {

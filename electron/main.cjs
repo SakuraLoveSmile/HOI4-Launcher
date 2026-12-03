@@ -61,7 +61,7 @@ let service;
 let launching = false;
 let lastLaunch = 0;
 const nativeI18n = createNativeI18n();
-const t = (key) => nativeI18n.t(key);
+const t = (key, values) => nativeI18n.t(key, values);
 function updateNativeLanguage(settings) {
   nativeI18n.setLanguage(settings?.launcherPreferences?.language);
   mainWindow?.setTitle(t("IRONCLAD · 钢铁雄心 IV 启动器"));
@@ -290,6 +290,20 @@ if (!app.requestSingleInstanceLock()) {
       getLaunchRecords: (query) => service.getLaunchRecords(query),
       locateTraySelect: (patch) =>
         service.saveSettings({ launcherPreferences: patch }),
+      // Contract 13.2: the tray item opens the same game log folder as the palette.
+      openGameLogs: () => {
+        service
+          .getState()
+          .then((state) => resolveSystemFolder("gameLogs", state.paths))
+          .then((target) => shell.openPath(target))
+          .catch((error) =>
+            recordEvent(
+              "tray:open-logs",
+              "error",
+              error?.message || "无法打开游戏日志目录。",
+            ),
+          );
+      },
       handleAction: (action) => {
         // Contract 13.1: jump-list commands got through the same checks as the dock.
         desktopIntegration.showWindow(true);

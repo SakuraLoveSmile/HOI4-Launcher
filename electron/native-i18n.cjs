@@ -58,12 +58,21 @@ function createNativeI18n() {
           ? value
           : "en";
     },
-    t(key) {
+    t(key, values) {
       // Call only for explicit application labels, never paths, user content
       // or exported data. No template matching or recursive translation.
-      if (language === "zh-hans" || !Object.hasOwn(english, key)) return key;
-      const catalog = catalogs[language];
-      return Object.hasOwn(catalog, key) ? catalog[key] : english[key];
+      const text =
+        language === "zh-hans" || !Object.hasOwn(english, key)
+          ? key
+          : Object.hasOwn(catalogs[language], key)
+            ? catalogs[language][key]
+            : english[key];
+      // Native labels such as the tray status line carry `{0}` placeholders; the
+      // renderer has always interpolated them, and the main process must too.
+      if (!values || typeof values !== "object" || !text.includes("{")) return text;
+      return text.replace(/\{(\d+)\}/g, (match, index) =>
+        Object.hasOwn(values, index) ? String(values[index]) : match,
+      );
     },
   };
 }

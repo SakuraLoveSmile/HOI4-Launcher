@@ -12,7 +12,7 @@ const {
   jumpListOrder,
 } = require("../electron/desktop-integration.cjs");
 
-function fakes({ platform = "win32", focused = false } = {}) {
+function fakes({ platform = "win32", focused = false, openGameLogs = null, t = (value) => value } = {}) {
   const notifications = [];
   const jumpLists = [];
   const trays = [];
@@ -28,6 +28,9 @@ function fakes({ platform = "win32", focused = false } = {}) {
     }
     setToolTip(value) {
       this.tooltip = value;
+    }
+    setImage(value) {
+      this.image = value;
     }
     popUpContextMenu(menu) {
       this.menu = menu;
@@ -75,6 +78,8 @@ function fakes({ platform = "win32", focused = false } = {}) {
         { id: "b", name: "乙", modIds: ["3"] },
         { id: "c", name: "丙", modIds: [] },
       ],
+      activePlaysetId: "b",
+      launchMode: "normal",
       launcherPreferences: {},
     },
   };
@@ -97,6 +102,8 @@ function fakes({ platform = "win32", focused = false } = {}) {
     platform,
     icons: { normal: "tray.png", running: "tray-green.png" },
     locateTraySelect: null,
+    openGameLogs,
+    t,
   });
   return { integration, notifications, jumpLists, trays, menus, state, win };
 }
@@ -215,6 +222,48 @@ test("a switched-off notification is never sent", async (t) => {
   assert.equal(notifications.length, 0);
   await integration.notify("updates", { title: "x", body: "y" });
   assert.equal(notifications.length, 1);
+});
+
+test("the tray status block names the active playset and launch mode", async () => {
+  const interpolate = (text, values) =>
+    values
+      ? text.replace(/\{(\d+)\}/g, (match, index) =>
+          Object.hasOwn(values, index) ? String(values[index]) : match,
+        )
+      : text;
+  const { integration, state } = fakes({ t: interpolate });
+  state.settings.launcherPreferences.trayWhileRunning = true;
+  state.settings.launchMode = "debug";
+  await integration.showTray();
+  const template = integration.trayMenuTemplate();
+  assert.equal(template[0].label.startsWith("● 游戏运行中 · "), true);
+  assert.doesNotMatch(template[0].label, /\{0\}/);
+  assert.equal(template[1].label, "乙 · 调试模式");
+});
+
+test("the tray menu opens the game log folder through the injected handler", async () => {
+  const opened = [];
+  const { integration, state } = fakes({ openGameLogs: () => opened.push(true) });
+  state.settings.launcherPreferences.trayWhileRunning = true;
+  await integration.showTray();
+  const item = integration
+    .trayMenuTemplate()
+    .find((entry) => entry.label === "打开游戏日志");
+  assert.ok(item);
+  item.click();
+  assert.deepEqual(opened, [true]);
+});
+
+test("a kept tray returns to the idle icon and tooltip after the game exits", async () => {
+  const { integration, trays, state } = fakes();
+  state.settings.launcherPreferences.trayWhileRunning = true;
+  state.settings.launcherPreferences.restoreOnGameExit = false;
+  await integration.showTray();
+  assert.equal(trays[0].icon, "tray-green.png");
+  await integration.gameExited();
+  assert.equal(trays[0].destroyed, undefined);
+  assert.equal(trays[0].image, "tray.png");
+  assert.equal(trays[0].tooltip, "IRONCLAD");
 });
 
 test("nothing happens off Windows", async (t) => {

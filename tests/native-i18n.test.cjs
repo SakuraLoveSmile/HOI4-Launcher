@@ -38,3 +38,21 @@ test("unknown languages fall back to English and missing legacy preferences use 
   i18n.setLanguage(undefined);
   assert.equal(i18n.t("继续等待"), "继续等待");
 });
+
+test("native labels interpolate the placeholders the tray menu passes", () => {
+  const i18n = createNativeI18n();
+  assert.equal(
+    i18n.t("● 游戏运行中 · {0}", { 0: "00:01:02" }),
+    "● 游戏运行中 · 00:01:02",
+  );
+  assert.equal(
+    i18n.t("{0} · {1}", { 0: "默认预设", 1: "标准模式" }),
+    "默认预设 · 标准模式",
+  );
+  i18n.setLanguage("en");
+  assert.match(i18n.t("● 游戏运行中 · {0}", { 0: "00:01:02" }), /00:01:02/);
+  assert.doesNotMatch(i18n.t("● 游戏运行中 · {0}", { 0: "00:01:02" }), /\{0\}/);
+  // A placeholder without a supplied value and text without any placeholder are
+  // left exactly as they came in.
+  assert.equal(i18n.t("{0} · {1}", { 0: "only" }), "only · {1}");
+});
