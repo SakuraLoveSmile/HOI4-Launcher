@@ -704,3 +704,49 @@ Paradox 界面入口按合同 16.1 全部撤掉（目录、账户、存储位置
 6. 游戏性能监视器（`game-performance.test.cjs` 的 9 项失败）在 Windows 上应全部通过。
 
 每完成一个阶段，在这里追加一段：日期、阶段、版本、Node 和 UI 测试数字、截图核对结果、未验收项及原因、第一次失败及修复方式、证据路径。格式参照 [roadmap-2.md](roadmap-2.md) 的“验证记录”。
+
+### Windows 验收记录（2026-12-03，版本 0.41.0）
+
+环境：Windows 11 家庭版 10.0.26300（x64，24 逻辑核），Node v24.19.0，npm 11.17.0，Electron 45.1.0，csc.exe（.NET Framework 4.0.30319）可用；Steam 客户端已安装并已登录（AppID 394360 握手成功）。仓库 `D:\HOI4 Launcher`，基线 `ed72845`。原始输出在 `test-results/roadmap-3/windows/logs/`（`01-…` 到 `final-10-…`）。
+
+#### 按顺序的命令结果
+
+| # | 命令 | 结果 |
+| --- | --- | --- |
+| 1 | `git pull` | 首次 `Connection was reset`；重试 `git fetch origin main` 成功，`origin/main` 仍为 `ed72845`，工作区与基线一致 |
+| 2 | `npm install` | `pinyin-pro@3.29.5` 安装、`openpgp` 移除、406 个包审计通过；`package-lock.json` 中 openpgp 条目清除（P5 记录里要等下次安装的遗留项） |
+| 3 | `npm test` | **1069 项 / 1069 通过 / 0 失败 / 0 取消 / 0 跳过**（50.4 s）。macOS 上失败的 9 项 `game-performance`（Windows 专有监视器）全部通过；比 0.41.0 的 1065 项多 4 项新测试（托盘 3 + main 进程插值 1） |
+| 4 | `npm run build` | 第一次失败：`Could not resolve "../pages/mods/ModsPage.jsx"`（见下）；修复后 C# 监视器编译成功（15,872 字节），vite 1743 个模块构建成功（3.05 s） |
+| 5 | `npm run test:desktop` | 第一次 11 项通过 + 1 项 `SKIP real Steam handshake`；修复后 **12/12 通过**，包括真实 Steam 握手（`connected:true`，账号名由客户端返回） |
+| 6 | `npm run verify:package` | `package.json` 里没有这个 script（roadmap 合同都要求）；补上后通过：0.41.0 便携包 **115,360,002 字节**，SHA-256 `7a9ea04c9086593ae7399009404efb3b211ceba072e0eb84fbc8acea113d89bf`，83 个源码/构建文件与包内 asar 一致，性能监视器哈希/`MZ`+`PE`/x64/源码一致，Koffi 3.3.6 解包一致，`licenses/` 全部匹配 |
+| 7 | `npm run test:pseudo-ui` | `total: 0`，`PASS pseudo locale: no untranslated text` |
+| 8 | `npm run test:scale-ui` | 14 项通过（四档视口换算、无横向溢出、设置里四档可选并保持选中） |
+| 9 | `npm run test:dock-ui` | 通过；简中不堆叠（177 px / 主按钮高 40）、德语与俄语堆叠（44） |
+| 10 | 其他 UI | shell 37、home 12、palette 13、campaigns 12、drop-import 11、triage 11、onboarding 12、playsets 48、mod-library-empty 9、undo 10、deps 11、changes 9、playset-names 13、playset-delete 5、playset-import 4、snapshots 12、coverage 17、thumbnails（JSON 全 true）、`test:ui` 64，全部通过 |
+
+#### 这一轮发现并修复的问题（每项一个提交）
+
+1. **模组页从未进入 git（`42962b9`）**。`.gitignore` 的 `mods/` 规则同时匹配 `src/pages/mods/`，P3 重写的 `ModsPage.jsx` 一直只是 macOS 工作区里的未跟踪文件，所以 macOS 能构建、干净检出不能。修法：忽略目录全部锚定到仓库根（`/mods/`、`/dist/` 等），并按 `src/pages/mods/` 重建页面（`ModsPage.jsx` 1424 行、`ImportExportDialogs.jsx` 335 行、`mods.css` 674 行）。重建依据是 R3 提交里的 Playwright 脚本（`test-results/roadmap-3/windows/reference/mods-ui-contract.md` 等三份分析），没有改任何断言。
+2. **真实 Steam 握手从未在 Windows 上执行（`393db0c`）**。`smoke-desktop.cjs` 在 win32 上也直接 SKIP。现在查找已安装的 Steam（注册表 `SteamPath`，再退回标准目录），通过 `utilityProcess` 启动真实 steam worker 并断言 `connect` 结果；只有机器上没装 Steam 才 SKIP。期间修了两个自己引入的错误：worker 路径应为 `electron/steam-worker.cjs`、`connect` 返回的 `account` 是 `{name, steamId}` 对象。
+3. **启动按钮实际不可用（`350f508`）**。`LaunchDock` 调 `api.launchGame({ mode })`，主进程把请求转给 `launcher-service.launch()`，其严格白名单没有 `mode` 键，于是每次点“启动游戏”都得到「启动请求无效。」——0.41.0 的真机启动按钮完全不能启动游戏（UI 脚本桩掉了 `launchGame`，`test:desktop` 直接调 service，所以测试没抓到）。按 `shell.md` 3，启动只调 `api.launchGame()`、模式由设置里的 `launchMode` 决定；“以调试模式重试”改为先等设置写盘再启动。真机验收脚本已确认点击后游戏进程被拉起、窗口缩到托盘、退出码 1 记为 crashed、退出后窗口恢复。
+4. **托盘菜单在真机上是占位符（`4483a83`）**。主进程 `t()` 忽略插值参数，托盘实际显示 `● 游戏运行中 · {0}` 和 `{0} · {1}`；第二行播放集名为空；`打开游戏日志` 是空操作；关闭“退出后恢复窗口”时托盘退出后仍显示运行图标。四项都修了，并补 3 项 Node 测试（desktop-integration 14 项、native-i18n 4 项全过）。
+5. **`npm run verify:package` 不存在（`b43ef50`）**。补 script；同时把 `package-lock.json` 与 P5 的依赖变动同步（移除 openpgp、记录 pinyin-pro）。
+6. **12 个 UI 夹具被首启引导挡住（`1b69747`）**。P4g 把全新配置的 `onboardingCompleted` 默认改为 `false`，但当时只修了两个夹具；其余启动真实 `createLauncherService` 的脚本从 0.39.0 起都会落到引导页。这是既有的夹具漂移，不是产品回归；每个脚本只在第一次 `saveSettings` 里补上 `launcherPreferences {closeOnLaunch:false, onboardingCompleted:true}`（与 `test-campaign-ui.mjs` 既有写法一致），没有改断言/选择器/预期文案。同时补了 diagnostics 夹具的假 preload（缺 `ipcRenderer.on/removeListener` 与 `app:runtime`），页面不再崩在渲染前。
+
+#### 需要人工在界面上确认的实机项
+
+- **桌面集成（P4f）**：用两个验收脚本对真实 Electron 对象和真实应用入口验证，`test-results/roadmap-3/windows/harness/desktop-integration.cjs` 23/23 通过：`app.setJumpList` 收到的两组条目（5 个上限、按最近启动排序、triage 记录不计、任务组两项、`program`/`--ironclad-*` 参数正确），调用后 Windows 能读出 jump-list 状态；真实 `Tray` 创建、32×32 图标非空、菜单内容（`● 游戏运行中 · 00:00:00`、`默认播放集 · 标准模式`、`显示 IRONCLAD`、`打开游戏日志`、`游戏退出后恢复窗口`（勾选）、`退出 IRONCLAD`）并成功弹出；三种真实 Windows 通知（异常退出/更新完成/可以开始游戏）都收到 OS 的 `show` 事件；游戏运行期间通知只排队、`gameExited` 后补发。
+- **桌面集成端到端**：`harness/app-acceptance.mjs` 32/32 通过。真实应用 + 隔离配置 + 桩 `hoi4.exe`：点“启动游戏”后窗口隐藏（不是最小化）、5 秒后游戏以退出码 1 结束、启动记录写成 `status:exited, code:1, crashed:true`、窗口恢复且缩放不变；第二实例带 `--ironclad-open=mods` / `--ironclad-task=check-workshop` 会由运行中的实例处理并分别跳到「模组管理」「发现模组」（即跳转列表命令行的真实路径）。
+- **界面缩放（P6）**：真实 Electron 窗口四档实测：zoom 0.9/1/1.1/1.25；最小尺寸 900×666、1000×740、1100×814、1250×925；125% 时窗口自动长到 1320×925；`setSize(400,300)` 被最小尺寸夹到 1000×740；`Ctrl+=`/`Ctrl+0`/`Ctrl+-` 不改变 zoom；四档均无横向溢出（CSS 视口 1466×1000 / 1320×900 / 1200×818 / 1056×740）。截图 `app-acceptance/scale-90/100/110/125.png`。
+- **首次启动引导（P4g）**：全新配置进入向导、无侧栏，三步截图 `onboarding-step-1/2/3.png`，此时 `settings.json` 里 `onboardingCompleted:false`；拷入缺该字段的老配置后直接进「总览」，向导不出现（`onboarding-upgraded-home.png`）。
+- **游戏性能监视器**：Windows 上 9 项全部通过（见第 3 步）。
+
+#### 仍未通过 / 未验证的项
+
+1. `npm run test:diagnostics-ui` 与 `npm run test:mod-menu-ui` 仍失败（roadmap P5 已记为既有测试漂移）。本轮的核查：diagnostics 脚本仍在断言 P5 按合同 16.1 删除的 Paradox 存储/发布面板（`.pdx-storage`、`发布到 Paradox Mods`），mod-menu 脚本仍用 `.nav-item`、页内播放集选择和已删除的 `ids.pdx` 夹具。两个脚本都属于“脚本该跟着 R3 界面更新”，不是产品行为失败；本次没有改写它们（不在 Windows 待办范围内，需要单独的测试更新）。diagnostics 的假 preload 缺失已顺手修好（页面现在能渲染）。
+2. **工作区放不下的缩放回落未能实机触发**：本机工作区 1920×1032，最大档 1250×925 也放得下，因此四档都可用；`fitStep` 的回落由 `tests/ui-scale.test.cjs` 覆盖，验收脚本把这一点写入报告（`app-acceptance-report.json` 的 `workAreaFallback.triggered=false`）。
+3. **原生系统 UI 的截图未取得**：验收期间 Windows 会话处于锁屏（`LogonUI` 常驻，`desktopCapturer` 只能拍到锁屏），所以托盘菜单、通知横幅、任务栏跳转列表的外观**没有可用的实机截图**。已改为记录 API/OS 级证据（Notification `show` 事件、Tray 对象、菜单模板、Windows jump-list 状态），并在报告里记录 `sessionLockedAtStart/End=true`。解锁后重跑 `harness/desktop-integration.cjs` 即可得到真实桌面截图；仍建议人工在解锁桌面上确认跳转列表外观、托盘图标和通知横幅。
+4. **跳转列表「检查创意工坊更新」只导航到发现页并带 `refreshSteam` 参数，渲染层还没消费**（P4f 已登记的未完成项，本次未实现；已实测第二实例能跳到「发现模组」）。
+
+证据：`test-results/roadmap-3/windows/`（`logs/` 每步原始输出；`app-acceptance/` 9 张截图 + `app-acceptance-report.json`；`desktop-integration/` 6 张截图 + `desktop-integration-report.json`；`package-verification.json`；`SHA256SUMS.txt`；`harness/` 两个验收脚本；`reference/` 重建依据）。
+
