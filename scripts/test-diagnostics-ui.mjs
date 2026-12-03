@@ -181,6 +181,10 @@ try {
         return { connected: false, account: null, items: [] };
       case "steam-missing:state":
         return { job: null, plan: null };
+      case "app:runtime":
+        // The renderer asks for runtime info to decide whether the pseudo locale is
+        // available; diagnostics itself does not depend on it.
+        return { packaged: false, platform: "win32", version: "0.41.0" };
       case "mods:thumbnail":
         return null;
       case "mods:metadata":
@@ -278,7 +282,14 @@ try {
       const require = (name) => {
         if (name !== "electron") throw new Error("Unexpected preload dependency");
         return { contextBridge: { exposeInMainWorld: (name, api) => { window[name] = api; } },
-          ipcRenderer: { invoke: (channel, ...args) => window.fixtureInvoke(channel, args) } };
+          ipcRenderer: {
+            invoke: (channel, ...args) => window.fixtureInvoke(channel, args),
+            // The real preload subscribes to desktop:navigate (contract 13.3); the
+            // diagnostics walkthrough never triggers those events.
+            on: () => {},
+            once: () => {},
+            removeListener: () => {},
+          } };
       };
       ${preload}
     })();`,

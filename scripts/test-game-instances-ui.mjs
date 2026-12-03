@@ -85,6 +85,8 @@ try {
     playsets: [
       { id: "default", name: "当前版本战役", modIds: ["local:alpha.mod"] },
     ],
+    // A harness profile has finished onboarding; the wizard is not under test here.
+    launcherPreferences: { closeOnLaunch: false, onboardingCompleted: true },
   });
   const initial = await launcher.getState();
   const api = {

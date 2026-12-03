@@ -83,7 +83,11 @@ try {
     resolveProjectVersion: (id, version) =>
       projects.resolveVersion(id, version),
   });
-  await launcher.saveSettings({ gameDirectory: game });
+  await launcher.saveSettings({
+    gameDirectory: game,
+    // A harness profile has finished onboarding; the wizard is not under test here.
+    launcherPreferences: { closeOnLaunch: false, onboardingCompleted: true },
+  });
   projects = createModProjectService({
     storageDirectory: path.join(root, "projects"),
     getUserDataPath: async () =>

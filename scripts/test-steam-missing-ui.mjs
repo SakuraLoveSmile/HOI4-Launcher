@@ -67,7 +67,11 @@ try {
       throw new Error("Steam UI test must never start a game");
     },
   });
-  await launcher.saveSettings({ gameDirectory: game });
+  await launcher.saveSettings({
+    gameDirectory: game,
+    // A harness profile has finished onboarding; the wizard is not under test here.
+    launcherPreferences: { closeOnLaunch: false, onboardingCompleted: true },
+  });
   const importMembers = async (name, ids) =>
     launcher.importPlayset(
       JSON.stringify({

@@ -81,7 +81,11 @@ try {
       throw new Error("Update UI verification must never launch a game");
     },
   });
-  await launcher.saveSettings({ gameDirectory: game });
+  await launcher.saveSettings({
+    gameDirectory: game,
+    // A harness profile has finished onboarding; the wizard is not under test here.
+    launcherPreferences: { closeOnLaunch: false, onboardingCompleted: true },
+  });
   const api = {
     getState: () => launcher.getState(),
     getLaunchStatus: () => launcher.getLaunchStatus(),

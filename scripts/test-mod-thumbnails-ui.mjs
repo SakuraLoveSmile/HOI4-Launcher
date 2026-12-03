@@ -143,7 +143,10 @@ try {
       throw new Error("Thumbnail test must not start a process");
     },
   });
-  await launcher.saveSettings({ gameDirectory: game });
+  await launcher.saveSettings({
+    gameDirectory: game,
+    launcherPreferences: { closeOnLaunch: false, onboardingCompleted: true },
+  });
   const original = await launcher.getState();
   const thumbnailMembers = ["local:implicit.mod", "local:misnamed.mod"];
   const expectedPlaysets = original.settings.playsets.map((playset) =>

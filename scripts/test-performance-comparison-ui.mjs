@@ -82,6 +82,8 @@ try {
         modOrder: ["local:alpha.mod", "local:beta.mod"],
       },
     ],
+    // A harness profile has finished onboarding; the wizard is not under test here.
+    launcherPreferences: { closeOnLaunch: false, onboardingCompleted: true },
   });
   const stateA = await launcher.getState();
   stateA.dlc.items = [

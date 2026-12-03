@@ -83,6 +83,7 @@ try {
   });
   await launcher.saveSettings({
     gameDirectory: game,
+    launcherPreferences: { closeOnLaunch: false, onboardingCompleted: true },
     playsets: [
       {
         id: "default",

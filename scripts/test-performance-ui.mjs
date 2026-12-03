@@ -63,7 +63,11 @@ try {
       throw new Error("Statistics UI must not launch a real game");
     },
   });
-  await launcher.saveSettings({ gameDirectory: game });
+  await launcher.saveSettings({
+    gameDirectory: game,
+    // A harness profile has finished onboarding; the wizard is not under test here.
+    launcherPreferences: { closeOnLaunch: false, onboardingCompleted: true },
+  });
   const originalGameBytes = await fs.readFile(path.join(game, "hoi4.exe"));
 
   const current = {

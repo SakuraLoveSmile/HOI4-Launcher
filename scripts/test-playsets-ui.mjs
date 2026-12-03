@@ -81,6 +81,7 @@ try {
   await launcher.saveSettings({
     gameDirectory: game,
     activePlaysetId: "default",
+    launcherPreferences: { closeOnLaunch: false, onboardingCompleted: true },
     playsets: [
       {
         id: "default",

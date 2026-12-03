@@ -77,7 +77,11 @@ try {
       throw new Error("Workshop UI fixture must never start a game");
     },
   });
-  await launcher.saveSettings({ gameDirectory: game });
+  await launcher.saveSettings({
+    gameDirectory: game,
+    // A harness profile has finished onboarding; the wizard is not under test here.
+    launcherPreferences: { closeOnLaunch: false, onboardingCompleted: true },
+  });
   const originalPlaysets = structuredClone(
     (await launcher.getState()).settings.playsets,
   );

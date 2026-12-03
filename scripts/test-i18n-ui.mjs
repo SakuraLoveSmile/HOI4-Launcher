@@ -60,6 +60,8 @@ try {
   await launcher.saveSettings({
     gameDirectory: game,
     gameOptions: { language: "l_english" },
+    // A harness profile has finished onboarding; the wizard is not under test here.
+    launcherPreferences: { closeOnLaunch: false, onboardingCompleted: true },
   });
   const initial = await launcher.getState();
   await launcher.saveSettings({
