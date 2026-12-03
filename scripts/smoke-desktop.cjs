@@ -12,13 +12,16 @@ if (typeof electronModule === "string") {
   });
   process.exit(result.status === null ? 1 : result.status);
 }
-const { app } = require("electron");
+const { app, utilityProcess } = require("electron");
 const fs = require("node:fs/promises");
+const fsSync = require("node:fs");
 const path = require("node:path");
 const os = require("node:os");
 const assert = require("node:assert/strict");
+const { execFileSync } = require("node:child_process");
 const { createLauncherService } = require("../electron/launcher-service.cjs");
 const { createPublishService } = require("../electron/publish-service.cjs");
+const { createSteamWorkerClient } = require("../electron/steam-worker-client.cjs");
 
 // Desktop smoke for the Steam-only launcher (roadmap-3 16.4). It runs inside
 // Electron and exercises the parts that do not need the Steam client; the real
@@ -38,6 +41,34 @@ const skip = (message) => {
 async function write(file, text) {
   await fs.mkdir(path.dirname(file), { recursive: true });
   await fs.writeFile(file, text);
+}
+
+// Locate the Steam client without starting it: the registry value Steam itself
+// writes, then the two standard installation directories.
+function steamExecutable() {
+  const candidates = [];
+  try {
+    const output = execFileSync(
+      "reg",
+      ["query", "HKCU\\Software\\Valve\\Steam", "/v", "SteamPath"],
+      { encoding: "utf8", windowsHide: true, timeout: 10_000 },
+    );
+    const match = /SteamPath\s+REG_SZ\s+(.+)/i.exec(output);
+    if (match) candidates.push(path.join(match[1].trim(), "steam.exe"));
+  } catch {
+    /* No registry value: fall through to the standard directories. */
+  }
+  for (const base of [process.env["ProgramFiles(x86)"], process.env.ProgramFiles])
+    if (base) candidates.push(path.join(base, "Steam", "steam.exe"));
+  return (
+    candidates.find((candidate) => {
+      try {
+        return fsSync.statSync(candidate).isFile();
+      } catch {
+        return false;
+      }
+    }) || null
+  );
 }
 
 async function main() {
@@ -159,8 +190,36 @@ async function main() {
     "the smoke never uploads to the Workshop",
   );
 
+  // Roadmap 3 16.4: the real handshake is a Windows check. It is skipped only when
+  // no Steam client is installed; with Steam present it must really connect (the
+  // macOS record skipped it because the platform cannot run the native client).
   if (process.platform === "win32") {
-    skip("real Steam handshake: run on a machine with Steam signed in");
+    const executable = steamExecutable();
+    if (!executable) {
+      skip("real Steam handshake: Steam client is not installed on this machine");
+    } else {
+      const steam = createSteamWorkerClient({
+        fork: (...args) => utilityProcess.fork(...args),
+        scriptPath: path.join(__dirname, "..", "electron", "steam-worker.cjs"),
+        timeoutMs: 90_000,
+      });
+      try {
+        const state = await steam.call("connect");
+        const account =
+          typeof state?.account?.name === "string" ? state.account.name : "";
+        check(
+          state?.connected === true && account.length > 0,
+          "real Steam handshake connects to the running client" +
+            (state?.connected && account
+              ? " as " + account
+              : state?.error
+                ? ": " + state.error
+                : ""),
+        );
+      } finally {
+        steam.dispose();
+      }
+    }
   } else {
     skip("real Steam handshake only runs on Windows");
   }
