@@ -1,0 +1,674 @@
+/* 模组管理 (docs/ui-refactor/pages/mods.md, features/mods-safety.md).
+   The two-column workspace, its 44 px rows and the dependency view. Values come from
+   the reference DOM; tokens from styles/tokens.css. */
+
+/* 0. Page shell ---------------------------------------------------------- */
+.mods {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  flex-direction: column;
+  gap: 16px;
+}
+.mods-grid {
+  display: grid;
+  flex: 1;
+  min-height: 0;
+  grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+  grid-auto-rows: minmax(320px, 1fr);
+  gap: 16px;
+  overflow-y: auto;
+}
+.mods-grid.is-deps {
+  grid-template-columns: minmax(0, 1fr) 320px;
+  overflow: hidden;
+}
+
+/* 1. Title-row actions --------------------------------------------------- */
+.mods-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.mods-io {
+  position: relative;
+}
+.mods-io .ui-menu {
+  top: 38px;
+  right: 0;
+}
+.mods-actions .ui-btn > svg {
+  flex: 0 0 auto;
+}
+
+/* 2. Panels -------------------------------------------------------------- */
+.playset-library,
+.playset-members {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--card-line);
+  border-radius: 10px;
+  background: var(--panel);
+}
+.mods-panel__head {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 14px 10px;
+  border-bottom: 1px solid var(--divider);
+}
+.mods-panel__title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.mods-panel__title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.mods-panel__title--ellipsis {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mods-count {
+  font-variant-numeric: tabular-nums;
+}
+.mods-enabled-count {
+  color: var(--muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.mods-set-menu {
+  position: relative;
+  margin-left: auto;
+}
+.mods-set-menu .ui-menu {
+  top: 34px;
+  right: 0;
+}
+.playset-problems {
+  cursor: pointer;
+  border-radius: 999px;
+  font-family: inherit;
+}
+.playset-problems:hover {
+  filter: brightness(1.08);
+}
+
+/* 3. Density / search / filters / summary -------------------------------- */
+.mods-density {
+  display: flex;
+  margin-left: auto;
+  padding: 2px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+.mods-density__item {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+.mods-density__item[aria-pressed="true"] {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.mods-search {
+  position: relative;
+  display: block;
+}
+.mods-search > svg {
+  position: absolute;
+  left: 10px;
+  top: 10px;
+  color: var(--faint);
+  pointer-events: none;
+}
+.mods-search__input {
+  width: 100%;
+  height: 34px;
+  padding: 0 34px 0 32px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--field);
+  color: var(--text);
+  font-size: 13px;
+}
+.mods-search__input::placeholder {
+  color: var(--faint);
+}
+.mods-search__clear {
+  position: absolute;
+  right: 4px;
+  top: 5px;
+}
+
+.mods-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.mods-filters .ui-select {
+  height: 34px;
+}
+
+.mods-panel__summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+.mods-panel__summary > span:first-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mods-summary-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+}
+.mods-add-filtered,
+.mods-disable-all,
+.mods-summary-actions .ui-btn {
+  height: 24px;
+  padding: 0 6px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.mods-disable-all {
+  color: var(--text-secondary);
+}
+
+/* 4. Lists and rows ------------------------------------------------------ */
+.mods-list {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+/* The library and the playset share one row shape (the legacy `.mod-row` rules in
+   styles/legacy-*.css are globally loaded, so these are the overrides). */
+.mods .mod-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 44px;
+  min-height: 0;
+  margin: 0;
+  padding: 0 8px 0 10px;
+  border: 0;
+  border-bottom: 1px solid var(--row-line);
+  background: transparent;
+  cursor: default;
+}
+.mods .mod-row:hover {
+  background: var(--panel-raised);
+}
+.mods .mod-row:focus-visible {
+  outline: 2px solid var(--focus-ring, var(--gold));
+  outline-offset: -2px;
+}
+.mods .playset-members .mod-row {
+  gap: 8px;
+  padding: 0 8px 0 6px;
+}
+.mods .mod-row.is-problem {
+  background: var(--panel-raised);
+}
+
+.mods .mod-row.is-card {
+  height: auto;
+  min-height: 68px;
+  gap: 12px;
+  padding: 10px 8px 10px 10px;
+}
+.mods .playset-members .mod-row.is-card {
+  padding: 10px 8px 10px 6px;
+}
+
+.mods-row__grip {
+  display: grid;
+  flex: 0 0 auto;
+  width: 14px;
+  place-items: center;
+  color: var(--text-disabled);
+  cursor: grab;
+}
+.mods-row__index {
+  flex: 0 0 auto;
+  width: 20px;
+  color: var(--faint);
+  font-size: 12px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.mods-row__icon {
+  display: grid;
+  flex: 0 0 auto;
+  width: 28px;
+  height: 28px;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 4px;
+  background: var(--panel-raised);
+  color: var(--muted);
+}
+.mods .mod-row.is-card .mods-row__icon {
+  width: 46px;
+  height: 46px;
+  border-radius: 6px;
+}
+.mods-row__name {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+}
+.mods-row__label {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 14px;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text);
+}
+.mods-row__label--off {
+  color: var(--faint);
+}
+.mods-row__meta {
+  flex: 0 0 auto;
+  color: var(--muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.mods-row__body {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+  gap: 2px;
+}
+.mods .mod-row.is-card .mods-row__label {
+  font-weight: 600;
+}
+
+.mods-in-set {
+  display: grid;
+  flex: 0 0 auto;
+  width: 32px;
+  height: 32px;
+  place-items: center;
+  color: var(--green);
+}
+.mods-add {
+  display: grid;
+  flex: 0 0 auto;
+  width: 32px;
+  height: 32px;
+  place-items: center;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--gold);
+  cursor: pointer;
+}
+.mods-add:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.mods-move {
+  color: var(--text-secondary);
+}
+.mods-move:disabled {
+  color: var(--text-disabled);
+}
+.mods-remove {
+  color: var(--muted);
+}
+
+/* 5. Emblem -------------------------------------------------------------- */
+.mods .mods-row__icon .mod-emblem,
+.mods .mods-row__icon .mod-thumbnail {
+  display: grid;
+  width: 100%;
+  height: 100%;
+  place-items: center;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+}
+.mods .mods-row__icon .mod-emblem::after {
+  display: none;
+}
+.mods .mods-row__icon img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* 6. Empty states -------------------------------------------------------- */
+.mods-empty,
+.mods .empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 32px 16px;
+  color: var(--muted);
+  font-size: 13px;
+  text-align: center;
+  list-style: none;
+}
+.mods-empty__title {
+  margin: 0;
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+/* 7. Dependency view ----------------------------------------------------- */
+.mods-deps {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex-direction: column;
+  gap: 14px;
+  overflow-y: auto;
+  padding: 16px;
+  border: 1px solid var(--card-line);
+  border-radius: 10px;
+  background: var(--panel);
+}
+.mods-deps__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.mods-deps__title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+}
+.mods-deps__head .ui-pill {
+  margin-left: auto;
+}
+.mods-deps__cards {
+  display: flex;
+  margin: 0;
+  padding: 0;
+  flex-direction: column;
+  gap: 8px;
+  list-style: none;
+}
+.mods-deps-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel-inset);
+}
+.mods-deps-card--warn {
+  border-color: var(--warn-line, var(--warning));
+}
+.mods-deps-card__head {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+.mods-deps-card__icon {
+  display: flex;
+  margin-top: 2px;
+  color: var(--muted);
+}
+.mods-deps-card--warn .mods-deps-card__icon {
+  color: var(--warning);
+}
+.mods-deps-card__text {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 2px;
+}
+.mods-deps-card__title {
+  font-size: 13px;
+  font-weight: 600;
+}
+.mods-deps-card__body {
+  color: var(--muted);
+  font-size: 12px;
+}
+.mods-deps-card__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-left: 23px;
+}
+.mods-deps__section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 14px;
+  border-top: 1px solid var(--divider);
+}
+.mods-deps__section h3 {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+.mods-deps__section p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+/* 8. Suggested-order drawer (460) ---------------------------------------- */
+.mods-order-drawer .ui-drawer {
+  width: 460px;
+  max-width: 100%;
+}
+.mods-order__settings {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px 20px 12px;
+}
+.mods-order__modes {
+  display: flex;
+  padding: 2px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--field);
+}
+.mods-order__mode {
+  flex: 1;
+  height: 30px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 13px;
+  cursor: pointer;
+}
+.mods-order__mode[aria-checked="true"] {
+  background: var(--hover);
+  color: var(--text);
+}
+.mods-order__hint {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+.mods-order__summary {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+.mods-order__summary--ok {
+  color: var(--green);
+}
+.mods-order__columns {
+  display: flex;
+  gap: 10px;
+  padding: 0 30px 6px;
+  color: var(--faint);
+  font-size: 12px;
+}
+.mods-order__columns > :nth-child(1) {
+  width: 20px;
+}
+.mods-order__columns > :nth-child(2) {
+  flex: 1;
+}
+.mods-order__columns > :nth-child(3) {
+  width: 88px;
+  text-align: right;
+}
+.mods-order__list {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: 0 20px 12px;
+  overflow-y: auto;
+  list-style: none;
+}
+.deps-drawer__row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 36px;
+  padding: 0 10px;
+  border-radius: 6px;
+}
+.deps-drawer__row.is-moved {
+  background: var(--warn-row, var(--hover));
+}
+.deps-drawer__pos {
+  width: 20px;
+  color: var(--faint);
+  font-size: 12px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.deps-drawer__name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.deps-drawer__name--off {
+  color: var(--faint);
+}
+.deps-drawer__delta {
+  display: flex;
+  width: 88px;
+  flex-direction: column;
+  align-items: flex-end;
+  line-height: 1.2;
+}
+.deps-drawer__delta strong {
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.deps-drawer__delta span {
+  color: var(--faint);
+  font-size: 11px;
+}
+
+/* 9. Import / export dialogs --------------------------------------------- */
+.official-playsets {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 240px;
+  overflow-y: auto;
+}
+.official-playset {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+.official-playset span {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 13px;
+}
+.official-playset small {
+  color: var(--muted);
+  font-size: 12px;
+}
+.json-textarea {
+  width: 100%;
+  min-height: 180px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--field);
+  color: var(--text);
+  font-family: var(--font-mono, Consolas, monospace);
+  font-size: 12px;
+  resize: vertical;
+}
+.json-textarea[aria-invalid="true"] {
+  border-color: var(--danger);
+}
+
+/* 10. Responsive --------------------------------------------------------- */
+@media (max-width: 1040px) {
+  .mods-grid.is-deps {
+    grid-template-columns: 1fr;
+    grid-template-rows: minmax(360px, 1fr) auto;
+    overflow-y: auto;
+  }
+}
+@media (max-width: 760px) {
+  .mods-grid {
+    grid-template-columns: 1fr;
+    grid-auto-rows: minmax(280px, auto);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mod-row,
+  .mods-deps-card,
+  .mods-add {
+    transition: none;
+  }
+}
