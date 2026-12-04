@@ -783,3 +783,28 @@ Paradox 界面入口按合同 16.1 全部撤掉（目录、账户、存储位置
 5. 跳转列表「检查创意工坊更新」仍只导航到发现页并带 `refreshSteam` 参数，渲染层还没消费（P4f 已知未完成项）。
 
 证据：`test-results/roadmap-3/windows/`（`logs/` 原始输出；`app-acceptance/` 截图、`jump-list-custom-destinations.bin`、`jump-list-windows-cache.json`、`app-acceptance-report.json`；`desktop-integration/` 截图与报告；`capture/` 模组页截图与打包产物截图；`package-verification.json`；`SHA256SUMS.txt`）。
+
+### 2026-12-04 收尾：仍未解决项的处置
+
+上一节列的 5 项按“能修则修、不能修给方案”处理完；本轮又修掉 3 项（含 P4f 最后一条未完成项），最终只剩 4 项：1 项需换机器验证、1 项合同禁止自动化、1 项需产品决策、1 项是测试工具兜底。
+
+**本轮修掉（`c95b533`、`48d7f6d`）**
+
+1. `test:mod-menu-ui`：选择器更新到 R3 外壳（`.shell-nav__item`）、停靠区（播放集/游戏版本）和 搜索模组库，删除合同 16.1/16.3 已移除能力的 PDX 来源页/更新/删除断言（对应 fixture id 在 R3 提交里已删除）。**42 项通过**。
+2. `test:diagnostics-ui`：保留“真实 preload + 诊断信封渲染”的验证意图，改测仍然存在的界面 —— 主页公告卡片（翻译后的嵌套诊断保留原始原因）和外壳警告横幅（翻译后的诊断保留用户路径），en/de/ja 三种语言。删除的场景（设置页模组编辑器、PDX 迁移任务、PDX 发布）对应的界面已按合同 16.1 删除。**通过**。
+3. 跳转列表「检查创意工坊更新」：渲染层现在真的消费 `refreshSteam`（新增纯函数 `takeSteamRefresh` + App 一次性调用命令面板同一个 `refreshSteam()`，清掉标记避免重复刷新），新增 3 项单测。P4f 记录的“渲染层还没消费”这一条关闭。
+
+**收尾复核（全部通过，日志 `logs/closeout-*`）**：`npm test` **1072/1072**（0 失败/取消/跳过）；UI mod-menu 42、diagnostics 通过、`test:ui` 64、palette 通过、scale 14、pseudo 0 漏翻、workshop 通过、shell 37；`npm run package` + `verify:package` **115,357,465 B，SHA-256 `ac672de6d91cf271c071308499258bdd3bdb3cbbd4ce2a0631ecd35c6d70e7f6`**，83 个源码/构建文件一致；`verify:desktop-integration` **23/23**；`verify:app-acceptance` **38/38**。
+
+**剩余 4 项的处置方案**
+
+1. **界面缩放的工作区回落**：主进程 `fitStep`/最小尺寸逻辑已有单测，缺的是“工作区放不下最大档”的实机环境。处理：换一台 1024×768 或系统缩放 150% 的 Windows 机器跑 `npm run verify:app-acceptance`，报告里 `workAreaFallback.triggered` 应为 true（本机 1920×1032 放得下 1250×925，无法制造该场景）。不改产品。
+2. **真实游戏启动**：合同 1.1 与 `ROADMAP.md` 明确“不启动真实游戏”，自动验收只能用桩 `hoi4.exe`（已覆盖启动→托盘→退出→崩溃记录→窗口恢复）。处理：发版前按下面的人工清单手动跑一次真实游戏；不引入自动化。
+3. **跳转列表系统菜单项显示 `Electron`**：便携版没有开始菜单快捷方式，Windows 只能用可执行文件的默认身份。处理：需要产品决策 —— 增加 NSIS 安装版并注册带 AUMID 的快捷方式，或安装版首次运行创建开始菜单快捷方式；在合同 13.1 与“便携”约束下没有擅自实现，功能（播放集/任务条目）不受影响。
+4. **Playwright 关闭偶发不返回**：测试工具问题（手动关窗能正常 `app:quit`，产品正常）。已用 `taskkill /T /F` 兜底并确认跑完无残留进程；若以后复现，再改用 CDP 主动退出。
+
+**真实游戏人工验收清单（发版前）**：① Steam 已登录、HOI4 已安装；② 设置里打开「游戏运行时缩到托盘」和「游戏退出后恢复窗口」；③ 点启动游戏，确认窗口隐藏、托盘出现带绿点图标；④ 托盘右键菜单与 `desktop-integration/tray-menu.png` 一致，点「打开游戏日志」能打开目录；⑤ 退出游戏，确认窗口恢复；⑥ 用调试模式制造一次异常退出，确认系统通知横幅内容；⑦ 右键任务栏图标，确认「启动播放集」与「任务」两组条目、顺序与最近启动一致。
+
+**结论**：Roadmap 3 的 Windows 待办已有完整结论 —— 能自动化的全部自动化并通过；不能自动化的 3 项有明确的人工/换机/产品决策路径；1 项测试工具问题已有兜底。
+
+证据：`test-results/roadmap-3/windows/logs/closeout-*`、`app-acceptance/`、`desktop-integration/`、`package-verification.json`、`SHA256SUMS.txt`。
