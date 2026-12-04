@@ -456,6 +456,9 @@ async function fixture(t) {
       buildSnapshot: (input) => ({ snapshot: true, ...input }),
     },
     "./desktop-integration.cjs": {
+      // The startup command-line parser is real code in production; the migration
+      // harness exercises main.cjs with ordinary arguments, so it reports "no command".
+      parseCommandLine: () => null,
       createDesktopIntegration: (config) => {
         f.configs.desktop = config;
         return {

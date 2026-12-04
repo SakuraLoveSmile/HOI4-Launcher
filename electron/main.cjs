@@ -21,7 +21,7 @@ const { createGamePerformanceService } = require("./game-performance.cjs");
 const { createCampaignService } = require("./campaigns.cjs");
 const { createCrashTriageService } = require("./crash-triage.cjs");
 const { createDropImportService } = require("./drop-import.cjs");
-const { createDesktopIntegration } = require("./desktop-integration.cjs");
+const { createDesktopIntegration, parseCommandLine } = require("./desktop-integration.cjs");
 const { buildSnapshot } = require("./onboarding.cjs");
 const {
   factorOf,
@@ -56,6 +56,9 @@ const {
 } = require("./diagnostics-log.cjs");
 
 app.setName("IRONCLAD");
+// Contract 13.1: the taskbar can start the launcher with a command as well, so the
+// first launch handles the same arguments as `second-instance` (below).
+const startupAction = parseCommandLine(process.argv);
 let mainWindow;
 let service;
 let launching = false;
@@ -180,6 +183,8 @@ if (!app.requestSingleInstanceLock()) {
           // A missing notification must never disturb the exit path.
         }
         await desktopIntegration?.gameExited?.();
+        // The exit settles the record; keep the jump list's "上次使用" in step.
+        refreshJumpList();
         try {
           const { campaignId } = await campaigns.attributeLaunch({
             startedAt,
@@ -274,6 +279,18 @@ if (!app.requestSingleInstanceLock()) {
         };
       },
     });
+    // Windows needs an AppUserModelID for jump lists and notifications (13.1/13.3).
+    if (process.platform === "win32")
+      app.setAppUserModelId?.("io.ironclad.launcher");
+    // Contract 13.1: the taskbar entries must follow playset changes, launches,
+    // version-instance switches and language changes. Every write goes through
+    // `launcher:save`, so refreshing after a successful save covers all of them.
+    const refreshJumpList = () =>
+      desktopIntegration?.applyJumpList?.().catch(() => {});
+    const closeAfterJumpListLaunch = () => {
+      desktopIntegration.showWindow(true);
+      setTimeout(() => mainWindow?.close(), 250);
+    };
     desktopIntegration = createDesktopIntegration({
       app,
       Tray,
@@ -306,23 +323,41 @@ if (!app.requestSingleInstanceLock()) {
       },
       handleAction: (action) => {
         // Contract 13.1: jump-list commands got through the same checks as the dock.
-        desktopIntegration.showWindow(true);
         if (action.kind === "open") {
+          desktopIntegration.showWindow(true);
           desktopIntegration.navigate({ page: action.page });
           return;
         }
         if (action.kind === "task") {
+          desktopIntegration.showWindow(true);
           desktopIntegration.navigate({
             page: "discover",
             params: { refreshSteam: true },
           });
           return;
         }
+        // A jump-list launch keeps the window hidden while it starts (and stays
+        // hidden when it goes to the tray); only a failed launch shows it.
         service
           .saveSettings({ activePlaysetId: action.playsetId })
           .then(() => service.launchGame({}))
-          .then((result) => {
-            if (result?.closeOnLaunch !== false) mainWindow?.hide();
+          .then(async (result) => {
+            refreshJumpList();
+            if (result?.closeOnLaunch === false) {
+              // Contract 13.1: keep the window hidden only when it really goes to
+              // the tray; otherwise a jump-list launch that hid it would leave the
+              // user with neither a window nor a tray icon.
+              const preferences = (await service.getState()).settings
+                .launcherPreferences;
+              if (preferences?.trayWhileRunning === true) {
+                mainWindow?.hide();
+                await desktopIntegration?.showTray?.();
+              } else {
+                desktopIntegration.showWindow(true);
+              }
+            } else {
+              closeAfterJumpListLaunch();
+            }
           })
           .catch(() => {
             // The dock already explains why; the window stays visible.
@@ -330,9 +365,8 @@ if (!app.requestSingleInstanceLock()) {
           });
       },
     });
-    // Windows needs an AppUserModelID for notifications (contract 13.3).
-    if (process.platform === "win32")
-      app.setAppUserModelId?.("io.ironclad.launcher");
+    refreshJumpList();
+
     let steamMissing;
     let changingGameDirectory = false;
     let maintaining = false;
@@ -544,6 +578,9 @@ if (!app.requestSingleInstanceLock()) {
       updateNativeLanguage(result);
       if (Object.hasOwn(patch?.launcherPreferences || {}, "uiScale"))
         await applyUiScale();
+      // Playsets, the active playset, the version instance and the language all
+      // appear in the jump list (contract 13.1).
+      refreshJumpList();
       return result;
     });
     handle("launcher:status", () => service.getLaunchStatus());
@@ -1243,6 +1280,8 @@ if (!app.requestSingleInstanceLock()) {
           throw new Error("启动请求无效。");
         const result = await service.launchGame(launchRequest);
         lastLaunch = Date.now();
+        // The launch record that sorts the jump list was just written (6.1/13.1).
+        refreshJumpList();
         // Game launch has committed. Statistics failures must not report a failed
         // launch or roll back files while the successfully started game uses them.
         try {
@@ -1425,7 +1464,24 @@ if (!app.requestSingleInstanceLock()) {
       });
     };
     lockUiZoom();
-    mainWindow.once("ready-to-show", () => mainWindow.show());
+    mainWindow.once("ready-to-show", () => {
+      if (!startupAction) {
+        mainWindow.show();
+        return;
+      }
+      // Contract 13.1: a taskbar command can be the first launch too. Wait for the
+      // renderer to be listening on desktop:navigate before acting, and let the
+      // command decide whether the window becomes visible (jump-list launch hides
+      // to the tray when that preference is on).
+      const runStartupCommand = () =>
+        setTimeout(
+          () => desktopIntegration?.handleCommandLine?.(process.argv),
+          400,
+        );
+      if (mainWindow.webContents.isLoading())
+        mainWindow.webContents.once("did-finish-load", runStartupCommand);
+      else runStartupCommand();
+    });
     let allowPublishClose = false,
       publishClosePrompt = false;
     mainWindow.on("close", (event) => {
