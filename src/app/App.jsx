@@ -15,7 +15,12 @@ import {
 import { api } from "./env.js";
 import nav from "./nav-items.js";
 import { isLocked, keysForAction, runExclusive } from "./locks.js";
-import { bindNavigation, openPage, scrollToTop } from "./navigation.js";
+import {
+  bindNavigation,
+  openPage,
+  scrollToTop,
+  takeSteamRefresh,
+} from "./navigation.js";
 import ChangesOverlay from "../shell/ChangesOverlay.jsx";
 import {
   installEscapeShortcut,
@@ -1111,6 +1116,16 @@ export default function App() {
     toggleMod,
     updateMods,
   };
+
+  // Contract 13.1: the jump-list task "检查创意工坊更新" only navigates here with
+  // `refreshSteam`; consume it once with the same refresh the command palette uses,
+  // then clear the flag so revisiting the page does not refresh again.
+  useEffect(() => {
+    const taken = takeSteamRefresh(pageParams);
+    if (!taken) return;
+    app.refreshSteam();
+    setPageParams(taken.params);
+  }, [pageParams]);
 
   return (
     <AppShell app={app} actions={pageActions}>
