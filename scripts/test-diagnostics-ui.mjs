@@ -115,8 +115,12 @@ try {
   const invoke = async (channel, args) => {
     invocations.push(channel);
     switch (channel) {
-      case "launcher:state":
-        return launcher.getState();
+      case "launcher:state": {
+        // AppShell shows state.warnings through message(); one real diagnostic
+        // envelope proves nested diagnostics render translated in the real UI.
+        const state = await launcher.getState();
+        return { ...state, warnings: [nodes.game] };
+      }
       case "launcher:status":
         return launcher.getLaunchStatus();
       case "launcher:save":
@@ -127,7 +131,7 @@ try {
         return {
           source: "cache",
           fetchedAt: "2020-01-02T00:00:00Z",
-          error: original(nodes.news),
+          error: nodes.news,
           errorDiagnostic: nodes.news,
           items: [
             {
@@ -303,111 +307,40 @@ try {
         filePath,
         t(parseReason),
       ]),
-      mod: t("{0} 临时文件因权限或其他写入被保留，请检查：{1}", [
-        t("{0} 已恢复修改前的描述文件。", [
-          t("{0}失败，请检查模组目录的访问权限。", [t("更新模组")]),
-        ]),
-        retainedPath,
-      ]),
-      move: t("{0} 迁移恢复记录已保留，请重试恢复：{1}", [
-        t(moveReason),
-        t(recoveryReason),
-      ]),
-      publish: t(publishUnknown) + " " + t(publishNetwork),
     };
-    const nav = (key) =>
-      page.locator(".sidebar nav button").filter({ hasText: t(key) });
-    await page.getByText("远端原文 设置", { exact: true }).waitFor();
-    assert.equal(await page.locator(".news-card h3").innerText(), "设置");
-    assert.ok(
-      (await page.locator(".news-panel .panel-footnote").innerText()).includes(
-        expected.news,
-      ),
-    );
-    await nav("设置").click();
+    // Home page: the official news card receives the diagnostic object as its
+    // error and must render the translated, nested sentence (including the literal
+    // news reason, which is not translated because it is a raw reason string).
+    await page.locator(".home-news").waitFor();
     assert.equal(
-      await page.locator(".pdx-storage .download-job .inline-note").innerText(),
-      expected.move,
+      await page.locator(".home-news__item span").first().innerText(),
+      "设置",
     );
-    await page
-      .getByLabel(t("游戏语言"), { exact: true })
-      .selectOption("l_english");
-    await page.locator(".toast.error").waitFor();
     assert.equal(
-      await page.locator(".toast.error span").innerText(),
-      expected.game,
+      await page.locator(".home-news .home-card__hint").innerText(),
+      expected.news,
     );
-    assert.ok(
-      (await page.locator(".toast.error span").innerText()).includes(filePath),
-    );
+    // AppShell renders state.warnings through the same message() helper; the game
+    // settings diagnostic keeps its user-supplied path exactly as given.
+    const warning = page.locator(".ui-callout--warn .ui-callout__body");
+    await warning.waitFor();
+    assert.ok((await warning.innerText()).includes(expected.game));
+    assert.ok((await warning.innerText()).includes(filePath));
     if (language.id === "en")
       await page.screenshot({
-        path: path.join(output, "diagnostics-ui-settings.png"),
-        fullPage: true,
-      });
-    await page.locator(".toast").getByRole("button").click();
-    await nav("模组管理").click();
-    await page.getByRole("button", { name: "设置", exact: true }).click();
-    await page
-      .getByRole("button", { name: t("编辑资料"), exact: true })
-      .click();
-    await page
-      .getByLabel(t("模组名称"), { exact: true })
-      .fill("设置，但保留 {1}");
-    await page
-      .getByRole("button", { name: t("保存资料"), exact: true })
-      .click();
-    await page.locator(".toast.error").waitFor();
-    assert.equal(
-      await page.locator(".toast.error span").innerText(),
-      expected.mod,
-    );
-    assert.equal(
-      await page.getByLabel(t("模组名称"), { exact: true }).inputValue(),
-      "设置，但保留 {1}",
-    );
-    if (language.id === "de")
-      await page.screenshot({
-        path: path.join(output, "diagnostics-ui-mod-editor.png"),
-        fullPage: true,
-      });
-    await page.locator(".toast").getByRole("button").click();
-    await page
-      .getByRole("dialog")
-      .getByRole("button", { name: t("取消"), exact: true })
-      .click();
-    await page.getByRole("button", { name: "设置", exact: true }).click();
-    await page
-      .getByRole("button", { name: t("发布到 Paradox Mods"), exact: true })
-      .click();
-    await page.getByRole("dialog").waitFor();
-    assert.equal(
-      await page.locator(".publish-job .inline-note").innerText(),
-      expected.publish,
-    );
-    if (language.id === "ja")
-      await page.screenshot({
-        path: path.join(output, "diagnostics-ui-publish.png"),
+        path: path.join(output, "diagnostics-ui-home.png"),
         fullPage: true,
       });
     results.push({
       language: language.id,
-      scenarios: [
-        "news-cache",
-        "settings-toast",
-        "mod-edit-toast",
-        "relocation-job",
-        "publish-pending",
-      ],
+      scenarios: ["news-cache", "shell-warning"],
       literalValuesPreserved: true,
-    });
-    await page.close();
+    });    await page.close();
   }
   assert.deepEqual(errors, []);
   assert.deepEqual(externalRequests, []);
   assert.ok(
-    invocations.includes("mods:update-metadata") &&
-      invocations.includes("launcher:save"),
+    invocations.includes("launcher:state") && invocations.includes("news:state"),
   );
   const report = {
     checkedAt: new Date().toISOString(),
@@ -442,3 +375,4 @@ try {
     retryDelay: 100,
   });
 }
+

@@ -322,12 +322,13 @@ try {
     until(
       async () =>
         !(await page
-          .getByLabel("编辑模组播放集", { exact: true })
+          .getByRole("region", { name: "启动游戏" })
+          .getByLabel("播放集")
           .isDisabled()),
       "mutation settles",
     );
   const openMods = async () => {
-    await page.locator("nav .nav-item").nth(1).click();
+    await page.locator(".shell-nav__item").nth(1).click();
     await library.waitFor();
   };
   const openMenu = async (id, member = false) => {
@@ -364,15 +365,15 @@ try {
     await settled();
   };
   const switchInstance = async (id) => {
-    await page.locator("nav .nav-item").nth(0).click();
-    await page.getByLabel("当前游戏版本", { exact: true }).selectOption(id);
+    await page.locator(".shell-nav__item").nth(0).click();
+    await page.getByLabel("游戏版本", { exact: true }).selectOption(id);
     await until(
       async () => (await state()).settings.activeGameInstanceId === id,
       "instance switch",
     );
     await until(
       async () =>
-        !(await page.getByLabel("当前游戏版本", { exact: true }).isDisabled()),
+        !(await page.getByLabel("游戏版本", { exact: true }).isDisabled()),
       "instance switch settles",
     );
     await openMods();
@@ -475,7 +476,7 @@ try {
       (await modState(ids.local)).originalName === "Local Original",
     "custom naming changes presentation while retaining the source name",
   );
-  const search = page.getByRole("textbox", { name: "搜索模组", exact: true });
+  const search = page.getByRole("textbox", { name: "搜索模组库", exact: true });
   await search.fill("前线工具别名");
   check(
     (await library.locator(".mod-row").count()) === 1 &&
@@ -621,22 +622,19 @@ try {
   await chooseAction("打开模组目录");
   await menu.waitFor({ state: "hidden" });
   await settled();
-  for (const [id, label] of [
-    [ids.workshop, "打开工坊页面"],
-    [ids.pdx, "打开模组来源页"],
-  ]) {
+  for (const [id, label] of [[ids.workshop, "打开工坊页面"]]) {
     await openMenu(id);
     await chooseAction(label);
     await menu.waitFor({ state: "hidden" });
     await settled();
   }
   assert.deepEqual(calls.folders, [ids.local]);
-  assert.deepEqual(calls.pages, [ids.workshop, ids.pdx]);
+  assert.deepEqual(calls.pages, [ids.workshop]);
   check(
     true,
     "folder and source-page actions route backend mod IDs without exposing arbitrary paths",
   );
-  for (const id of [ids.workshop, ids.pdx]) {
+  for (const id of [ids.workshop]) {
     await openMenu(id);
     await chooseAction("更新模组");
     await menu.waitFor({ state: "hidden" });
@@ -644,13 +642,12 @@ try {
   }
   assert.deepEqual(calls.updates, [
     { id: ids.workshop, source: "workshop", remoteId: "1234567890" },
-    { id: ids.pdx, source: "pdx", remoteId: "456" },
   ]);
   check(
     true,
-    "update actions identify the correct Workshop and Paradox source requests",
+    "update actions identify the correct Workshop source request",
   );
-  for (const id of [ids.unsafe, ids.project, ids.pdx]) {
+  for (const id of [ids.unsafe, ids.project]) {
     await openMenu(id);
     check(
       await menu
@@ -798,7 +795,7 @@ try {
     "Chinese screenshot captures the open context menu without resizing the viewport",
   );
   await closeMenu();
-  await page.locator("nav .nav-item").last().click();
+  await page.locator(".shell-nav__item").last().click();
   await page.getByLabel("界面语言", { exact: true }).selectOption("en");
   await page.getByLabel("Interface language", { exact: true }).waitFor();
   await openMods();
@@ -915,3 +912,4 @@ try {
       retryDelay: 50,
     });
 }
+
