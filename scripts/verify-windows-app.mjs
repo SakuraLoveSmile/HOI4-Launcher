@@ -261,9 +261,20 @@ async function scalingChecks() {
     const launched = await launch(directory);
     try {
       await launched.page.locator(".shell").waitFor({ timeout: 60_000 });
-      await launched.page.waitForTimeout(800);
-      const info = await mainWindowInfo(launched.application);
       const minimum = expectedMinimum(step);
+      // The scale is applied when the renderer's first launcher:state reaches the
+      // main process; poll instead of assuming one fixed delay.
+      let info = null;
+      for (let attempt = 0; attempt < 40; attempt += 1) {
+        info = await mainWindowInfo(launched.application);
+        if (
+          Math.abs(info.zoom - step / 100) < 1e-9 &&
+          info.minimum[0] === minimum.width &&
+          info.minimum[1] === minimum.height
+        )
+          break;
+        await sleep(250);
+      }
       expected.push({ step, ...info, minimum });
       check(
         Math.abs(info.zoom - step / 100) < 1e-9,
@@ -291,6 +302,12 @@ async function scalingChecks() {
         step + "%: no horizontal overflow at " + metrics.width + "×" + metrics.height + " CSS px",
         "overflow=" + metrics.overflowX,
       );
+      // Let the first state read finish so the screenshot shows the page rather than
+      // the boot placeholder (the scale assertions above already passed).
+      await launched.page
+        .waitForFunction(() => !document.querySelector(".shell-boot"), null, { timeout: 30_000 })
+        .catch(() => {});
+      await launched.page.waitForTimeout(400);
       await shot(launched.page, "scale-" + step);
 
       if (step === 100) {
@@ -405,6 +422,26 @@ async function jumpListWiringChecks() {
       "the real main process registers the playset and task entries in the Windows jump list",
       file ? file.name : "no recent CustomDestinations file contained the fixture entries",
     );
+    if (file) {
+      await fs.copyFile(
+        path.join(CUSTOM_DESTINATIONS, file.name),
+        path.join(OUT, "jump-list-custom-destinations.bin"),
+      );
+      await fs.writeFile(
+        path.join(OUT, "jump-list-windows-cache.json"),
+        JSON.stringify(
+          {
+            source: "Windows CustomDestinations (the jump list Windows stores for an AUMID)",
+            file: file.name,
+            modifiedAt: file.modifiedAt,
+            needles: ["--ironclad-launch-playset=" + uniqueId, "启动播放集"],
+            matched: true,
+          },
+          null,
+          2,
+        ) + "\n",
+      );
+    }
   } catch (error) {
     check(false, "the real main process registers the jump list", error.message);
   } finally {
@@ -585,6 +622,8 @@ try {
   process.exitCode = results.ok ? 0 : 1;
   void REPO_DOCS;
 }
+
+
 
 
 
