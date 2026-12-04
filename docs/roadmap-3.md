@@ -745,8 +745,41 @@ Paradox 界面入口按合同 16.1 全部撤掉（目录、账户、存储位置
 
 1. `npm run test:diagnostics-ui` 与 `npm run test:mod-menu-ui` 仍失败（roadmap P5 已记为既有测试漂移）。本轮的核查：diagnostics 脚本仍在断言 P5 按合同 16.1 删除的 Paradox 存储/发布面板（`.pdx-storage`、`发布到 Paradox Mods`），mod-menu 脚本仍用 `.nav-item`、页内播放集选择和已删除的 `ids.pdx` 夹具。两个脚本都属于“脚本该跟着 R3 界面更新”，不是产品行为失败；本次没有改写它们（不在 Windows 待办范围内，需要单独的测试更新）。diagnostics 的假 preload 缺失已顺手修好（页面现在能渲染）。
 2. **工作区放不下的缩放回落未能实机触发**：本机工作区 1920×1032，最大档 1250×925 也放得下，因此四档都可用；`fitStep` 的回落由 `tests/ui-scale.test.cjs` 覆盖，验收脚本把这一点写入报告（`app-acceptance-report.json` 的 `workAreaFallback.triggered=false`）。
-3. **原生系统 UI 的截图未取得**：验收期间 Windows 会话处于锁屏（`LogonUI` 常驻，`desktopCapturer` 只能拍到锁屏），所以托盘菜单、通知横幅、任务栏跳转列表的外观**没有可用的实机截图**。已改为记录 API/OS 级证据（Notification `show` 事件、Tray 对象、菜单模板、Windows jump-list 状态），并在报告里记录 `sessionLockedAtStart/End=true`。解锁后重跑 `harness/desktop-integration.cjs` 即可得到真实桌面截图；仍建议人工在解锁桌面上确认跳转列表外观、托盘图标和通知横幅。
+3. **原生系统 UI 的截图未取得**（2026-12-04 复查已补全，见下一节）：验收期间 Windows 会话处于锁屏（`LogonUI` 常驻，`desktopCapturer` 只能拍到锁屏），所以托盘菜单、通知横幅、任务栏跳转列表的外观**没有可用的实机截图**。已改为记录 API/OS 级证据（Notification `show` 事件、Tray 对象、菜单模板、Windows jump-list 状态），并在报告里记录 `sessionLockedAtStart/End=true`。解锁后重跑 `harness/desktop-integration.cjs` 即可得到真实桌面截图；仍建议人工在解锁桌面上确认跳转列表外观、托盘图标和通知横幅。
 4. **跳转列表「检查创意工坊更新」只导航到发现页并带 `refreshSteam` 参数，渲染层还没消费**（P4f 已登记的未完成项，本次未实现；已实测第二实例能跳到「发现模组」）。
 
 证据：`test-results/roadmap-3/windows/`（`logs/` 每步原始输出；`app-acceptance/` 9 张截图 + `app-acceptance-report.json`；`desktop-integration/` 6 张截图 + `desktop-integration-report.json`；`package-verification.json`；`SHA256SUMS.txt`；`harness/` 两个验收脚本；`reference/` 重建依据）。
 
+
+### 2026-12-04 复查：解锁桌面后的补验与两处未接线缺陷
+
+**为什么复查**：2026-12-03 的验收在锁屏会话里完成，原生 UI 截图只拍到锁屏；复查时桌面已解锁，同时按“模块有测试 ≠ 主进程接好线”重新核对 P4f，发现两处真缺陷。之前的模块级测试（`desktop-integration.test.cjs`）、命令行测试和真机脚本都只调用了模块自身，没有覆盖主进程的调用点。
+
+**新发现并修复（`2f17549`）**：
+
+1. **`app.setJumpList` 从未被主进程调用**。`electron/desktop-integration.cjs` 实现了 `applyJumpList`，Node 测试也覆盖它，但 `main.cjs` 从未调用，所以真机上的任务栏跳转列表既不生成、更不会在播放集增删改名、切换实例、切换语言或启动后更新（合同 13.1 未达成）。现在主进程在启动时、每次 `launcher:save` 成功后、启动记录写入后和游戏退出后重建跳转列表，并把 `setAppUserModelId` 放在第一次 `setJumpList` 之前。
+2. **首次启动不处理跳转列表命令行**。只有 `second-instance` 解析 `--ironclad-*`；启动器没在运行时点击跳转列表条目只会打开窗口，什么都不做（合同 13.1 要求首次启动同样处理）。现在首次启动会在渲染层开始监听 `desktop:navigate` 后执行同一套解析；跳转列表启动先保持窗口隐藏，只有无法启动时才显示窗口。
+3. **跳转列表启动的托盘行为**：原实现成功启动后直接 `hide()`，既没有托盘图标也没显示窗口；现在按 `trayWhileRunning` 决定“隐藏并建托盘”还是“显示窗口”，需要关闭启动器时先显示再关闭。
+4. 修复后 `npm test` **1069/1069**（`main-migration` 里 `desktop-integration.cjs` 假件补上 `parseCommandLine`）。
+
+**验收可复跑（`43d9af9`）**：两个实机验收脚本已从 `test-results/` 移入仓库 —— `npm run verify:desktop-integration`（Electron，真实 Tray/Menu/Notification）与 `npm run verify:app-acceptance`（Playwright + 真实 `main.cjs`，隔离 `--user-data-dir`）。前者 23/23（含 `ELECTRON_RUN_AS_NODE` 重跑保护），后者 38/38（含新增的跳转列表接线与首次启动命令行检查）。
+
+**解锁桌面后的实机补验**：
+
+- **任务栏跳转列表**：右键任务栏 IRONCLAD 按钮，真实弹出分组「启动播放集」（默认播放集 / 旧播放集 / 排查播放集）与「任务」（打开模组管理 / 检查创意工坊更新），截图 `capture/jump-list-ironclad.png`。Windows 保存跳转列表的 `CustomDestinations` 文件中能读出 `启动播放集`、`上次使用`、`--ironclad-launch-playset=…`、`--ironclad-open=mods`、`--ironclad-task=check-workshop`；`verify:app-acceptance` 现在会把匹配到的文件复制成 `app-acceptance/jump-list-custom-destinations.bin` 并写 `app-acceptance/jump-list-windows-cache.json`（本次命中 `6bbb7d623bb09eee.customDestinations-ms`）。
+- **托盘菜单**：真实原生菜单截图 `desktop-integration/tray-menu.png`，内容为 `● 游戏运行中 · 00:00:00`、`默认播放集 · 标准模式`、`显示 IRONCLAD`、`打开游戏日志`、`游戏退出后恢复窗口`（勾选）、`退出 IRONCLAD`。验收脚本用明确坐标弹出菜单以便截图；生产代码仍在鼠标位置弹出。
+- **三种系统通知**：`desktop-integration/notification-crash.png`、`notification-updates.png`、`notification-ready.png` 是真实 Windows 横幅，OS 的 `show` 事件三种都为 true；运行中排队、退出后补发的路径也仍通过。
+- **打包产物实跑**：`release/win-unpacked/IRONCLAD.exe` 与 `release/IRONCLAD-0.41.0-portable.exe` 都能启动并显示真实窗口（标题 `IRONCLAD · 钢铁雄心 IV 启动器`，截图 `capture/packaged-unpacked-window.png`、`capture/jump-list-ironclad.png`）。`verify-package` 报告里的 `portableExecuted:false` 只表示校验脚本不执行产物；现在另有这次启动验证。第一次启动失败是验收环境自身问题：`ELECTRON_RUN_AS_NODE=1` 被 `Start-Process` 继承，打包版被当成 Node 运行并报 `bad option`，清掉环境变量后正常。
+- **模组页视觉对照（重建页面）**：`node scripts/capture-pages.mjs --only mods,home --sizes 1320x900,1000x740 --no-build` 的截图与 `docs/ui-refactor/reference/png/Mods.png` 对照：两栏网格、44px 紧凑行、来源三段（全部 / Steam 工坊 / 本地）、状态与排序下拉、显示计数与批量按钮、播放集面板顺序控件一致；多出的「找出导致崩溃的模组」按钮是 P4c 的新增项（参考图早于它）。截图 `capture/mods@1320x900.png`、`mods@1000x740.png`。
+- **Steam 客户端未运行时**再跑 `npm run test:desktop` 仍 12/12：steamworks 初始化会连接本机 Steam，因此只要求机器安装并登录过 Steam，不要求事先手动开着客户端。
+- **重新打包并核对**（`package.json` 新增两个 script 后）：0.41.0 便携包 115,357,492 字节，SHA-256 `89a90d9adc7ee9ba9d29fa429d8d4f807e3520102d9526ac702c167578b7d55e`，83 个源码/构建文件一致，性能监视器哈希/PE x64、Koffi、licenses 全部通过。
+
+**仍未解决**：
+
+1. `test:diagnostics-ui`、`test:mod-menu-ui` 仍失败：脚本仍断言 P5 按合同 16.1 删除的 Paradox 面板，以及 R3 之前的 `.nav-item`/页内播放集选择器；属于需要单独更新的陈旧脚本，不是产品行为失败。
+2. 工作区放不下的缩放回落仍无法在本机实机触发（1920×1032 容纳最大档 1250×925），仍只有 `tests/ui-scale.test.cjs` 覆盖。
+3. 跳转列表的**系统菜单项**显示 `Electron` 而不是 `IRONCLAD`：便携版没有开始菜单快捷方式/AUMID 注册（规范第 3 节已说明便携包没有快捷方式），功能可用但外观受限；将来提供安装版时可用快捷方式修正。
+4. 真实游戏启动仍未执行（按约束用桩 `hoi4.exe` 验证启动/托盘/退出路径）；Playwright 偶发关闭不返回（手动关窗能正常退出，产品无碍），验收脚本已用 `taskkill /T /F` 兜底并确认不再残留进程。
+5. 跳转列表「检查创意工坊更新」仍只导航到发现页并带 `refreshSteam` 参数，渲染层还没消费（P4f 已知未完成项）。
+
+证据：`test-results/roadmap-3/windows/`（`logs/` 原始输出；`app-acceptance/` 截图、`jump-list-custom-destinations.bin`、`jump-list-windows-cache.json`、`app-acceptance-report.json`；`desktop-integration/` 截图与报告；`capture/` 模组页截图与打包产物截图；`package-verification.json`；`SHA256SUMS.txt`）。
