@@ -1,0 +1,255 @@
+/* Dependency view and suggested-order drawer (mods-safety 4.2/4.3). */
+.mods-grid--deps {
+  grid-template-columns: minmax(0, 1fr) 320px;
+}
+
+@media (max-width: 1180px) {
+  .mods-grid--deps {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.playset-problems {
+  margin-right: 6px;
+  border: 1px solid var(--warn-line);
+  background: transparent;
+  cursor: pointer;
+}
+
+.deps-panel {
+  display: flex;
+  min-height: 0;
+  flex-direction: column;
+  gap: 14px;
+  overflow: auto;
+  padding: 16px;
+  border: 1px solid var(--card-line);
+  border-radius: 10px;
+  background: var(--panel);
+}
+
+.deps-panel__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.deps-panel__head h2 {
+  margin: 0;
+  flex: 1;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.deps-panel__close {
+  color: var(--muted);
+}
+
+.deps-panel__note {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.deps-panel__cards {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.deps-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel-inset);
+}
+
+.deps-card--warn {
+  border-color: var(--warn-line);
+}
+
+.deps-card__head {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+}
+
+.deps-card__title {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.deps-card__detail {
+  margin: 2px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.deps-card__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-left: 23px;
+}
+
+.deps-panel__rule {
+  width: 100%;
+  margin: 0;
+  border: 0;
+  border-top: 1px solid var(--divider);
+}
+
+.deps-panel__section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.deps-panel__section h3 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+/* Suggested order drawer -------------------------------------------------- */
+.deps-drawer-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  background: rgb(0 0 0 / 45%);
+}
+
+.deps-drawer {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  width: 460px;
+  max-width: 92vw;
+  flex-direction: column;
+  background: var(--panel);
+  box-shadow: -18px 0 42px rgb(0 0 0 / 45%);
+}
+
+.deps-drawer__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 16px 20px 10px;
+}
+
+.deps-drawer__head h2 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.deps-drawer__sub {
+  margin: 2px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.deps-drawer__controls {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 0 20px 12px;
+}
+
+.deps-drawer__note {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.deps-drawer__result {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.deps-drawer__table {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr) 64px 88px;
+  gap: 10px;
+  padding: 0 30px 6px;
+  white-space: nowrap;
+  color: var(--faint);
+  font-size: 12px;
+}
+
+.deps-drawer__delta-head {
+  text-align: right;
+}
+
+.deps-drawer__list {
+  overflow: auto;
+  margin: 0;
+  padding: 0 20px 12px;
+  list-style: none;
+}
+
+.deps-drawer__row {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr) 64px 88px;
+  align-items: center;
+  gap: 10px;
+  height: 36px;
+  padding: 0 10px;
+  border-radius: 6px;
+}
+
+.deps-drawer__row--moved {
+  background: #e3c38b0f;
+}
+
+.deps-drawer__index {
+  color: var(--faint);
+  font-size: 12px;
+}
+
+.deps-drawer__name {
+  overflow: hidden;
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.deps-drawer__name.is-disabled {
+  color: var(--faint);
+}
+
+.deps-drawer__category {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.deps-drawer__delta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  color: var(--warning);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.deps-drawer__was {
+  color: var(--faint);
+  font-size: 11px;
+  font-weight: 400;
+}
+
+.deps-drawer__foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 12px 20px;
+  border-top: 1px solid var(--divider);
+}

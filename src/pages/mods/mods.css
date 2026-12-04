@@ -1,0 +1,302 @@
+/* 模组管理 (docs/ui-refactor/pages/mods.md) */
+.mods {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 16px;
+  min-height: 0;
+}
+
+.mods-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.mods-head__title {
+  margin-right: auto;
+  font-size: 20px;
+  font-weight: 600;
+}
+
+.mods-head__anchor {
+  position: relative;
+}
+
+.mods-menu {
+  top: 38px;
+  right: 0;
+  left: auto;
+}
+
+.mods-grid {
+  display: grid;
+  flex: 1;
+  min-height: 0;
+  grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+  grid-auto-rows: minmax(320px, 1fr);
+  gap: 16px;
+  overflow-y: auto;
+}
+
+.mods-panel {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+  border: 1px solid var(--card-line);
+  border-radius: 10px;
+  background: var(--panel);
+}
+
+.mods-panel__head {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 14px 10px;
+  border-bottom: 1px solid var(--divider);
+}
+
+.mods-panel__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.mods-panel__title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 16px;
+  font-weight: 600;
+  min-width: 0;
+}
+
+.mods-panel__name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mods-panel__count {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.mods-panel__spacer {
+  flex: 1;
+}
+
+.mods-panel__note {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.mods-panel__list {
+  flex: 1;
+  overflow-y: auto;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mods-panel__empty {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 16px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.mods-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 8px 0 10px;
+  border-bottom: 1px solid var(--row-line);
+}
+
+.mods-row--card {
+  min-height: 68px;
+}
+
+.mods-row:hover {
+  background: var(--panel-raised);
+}
+
+.mods-row__grip {
+  width: 14px;
+  color: var(--text-disabled);
+  cursor: grab;
+}
+
+.mods-row__index {
+  width: 20px;
+  color: var(--faint);
+  font-size: 12px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.mods-row__cover {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 28px;
+  height: 28px;
+  overflow: hidden;
+  border-radius: 4px;
+  background: var(--panel-raised);
+  color: var(--muted);
+}
+
+.mods-row--card .mods-row__cover {
+  width: 44px;
+  height: 44px;
+}
+
+.mods-row__cover img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.mods-row__body {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.mods-row__name {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text);
+  font-size: 14px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mods-row--card .mods-row__name {
+  font-weight: 600;
+}
+
+.mods-row__name--off {
+  color: var(--faint);
+}
+
+.mods-row__name button {
+  max-width: 100%;
+  overflow: hidden;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mods-row__name button:hover {
+  color: var(--gold);
+  background: transparent;
+}
+
+.mods-row__meta {
+  color: var(--muted);
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mods-row__tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.mods-row__actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.mods-add {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  color: var(--gold);
+}
+
+.mods-add:hover:not(:disabled) {
+  border-color: var(--gold);
+  background: var(--gold-soft);
+}
+
+.mods-in-set {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  color: var(--green);
+}
+
+.mods-filter-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.mods-drawer-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.mods-transfer {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.mods-transfer textarea {
+  width: 100%;
+  min-height: 180px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--field);
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+.mods-transfer__list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 320px;
+  overflow-y: auto;
+}
+
+.mods-transfer__item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}

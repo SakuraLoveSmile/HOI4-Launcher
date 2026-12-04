@@ -1,10 +1,12 @@
-node_modules/
-dist/
-release/
-test-results/
-mods/
-backups/
-diagnostics/
-.work/
-assets/game-performance-monitor.exe
+# Dependencies and build output (anchored: a bare name like mods/ would also match
+# src/pages/mods/ and silently keep source files out of the repository).
+/node_modules/
+/dist/
+/release/
+/test-results/
+/mods/
+/backups/
+/diagnostics/
+/.work/
+/assets/game-performance-monitor.exe
 *.log
