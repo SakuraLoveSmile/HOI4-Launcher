@@ -171,6 +171,13 @@ try {
           remembered: false,
           canRemember: true,
         };
+      case "app:runtime":
+        return {
+          platform: "darwin",
+          packaged: false,
+          version: "0.0.0-smoke",
+          workArea: { width: 1600, height: 1000 },
+        };
       case "system:displays":
         return [];
       case "maintenance:plan":
@@ -278,7 +285,12 @@ try {
       const require = (name) => {
         if (name !== "electron") throw new Error("Unexpected preload dependency");
         return { contextBridge: { exposeInMainWorld: (name, api) => { window[name] = api; } },
-          ipcRenderer: { invoke: (channel, ...args) => window.fixtureInvoke(channel, args) } };
+          ipcRenderer: {
+            invoke: (channel, ...args) => window.fixtureInvoke(channel, args),
+            // The renderer subscribes to desktop navigation (contract 13.3).
+            on: () => {},
+            removeListener: () => {},
+          } };
       };
       ${preload}
     })();`,

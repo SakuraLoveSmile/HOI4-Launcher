@@ -65,6 +65,9 @@ try {
     deleting: "local:delete.mod",
     unsafe: "local:unsafe.mod",
     project: "project:fixture-context",
+    // The descriptor registered as pdx_456 carries a Paradox id, so the scanner
+    // reports it as source "pdx" — read-only since contract 16.3.
+    pdx: "pdx:456",
   };
   const originalDescriptors = new Map();
   const registerLocal = async (
@@ -318,16 +321,18 @@ try {
   const state = () => launcher.getState();
   const modState = async (id) =>
     (await state()).mods.find((mod) => mod.id === id);
+  // The pre-refactor mods page exposed an "编辑模组播放集" toggle whose disabled
+  // state meant "busy". The new page only shows it through the shared busy style,
+  // so wait for that instead.
   const settled = async () =>
     until(
       async () =>
-        !(await page
-          .getByLabel("编辑模组播放集", { exact: true })
-          .isDisabled()),
+        (await page.locator(".ui-btn__busy, [aria-busy=\"true\"]").count()) ===
+        0,
       "mutation settles",
     );
   const openMods = async () => {
-    await page.locator("nav .nav-item").nth(1).click();
+    await page.locator("nav button").nth(1).click();
     await library.waitFor();
   };
   const openMenu = async (id, member = false) => {
@@ -364,15 +369,15 @@ try {
     await settled();
   };
   const switchInstance = async (id) => {
-    await page.locator("nav .nav-item").nth(0).click();
-    await page.getByLabel("当前游戏版本", { exact: true }).selectOption(id);
+    await page.locator("nav button").nth(0).click();
+    await page.getByLabel("游戏版本", { exact: true }).selectOption(id);
     await until(
       async () => (await state()).settings.activeGameInstanceId === id,
       "instance switch",
     );
     await until(
       async () =>
-        !(await page.getByLabel("当前游戏版本", { exact: true }).isDisabled()),
+        !(await page.getByLabel("游戏版本", { exact: true }).isDisabled()),
       "instance switch settles",
     );
     await openMods();
@@ -475,7 +480,10 @@ try {
       (await modState(ids.local)).originalName === "Local Original",
     "custom naming changes presentation while retaining the source name",
   );
-  const search = page.getByRole("textbox", { name: "搜索模组", exact: true });
+  const search = page.getByRole("textbox", {
+    name: "搜索模组库",
+    exact: true,
+  });
   await search.fill("前线工具别名");
   check(
     (await library.locator(".mod-row").count()) === 1 &&
@@ -621,35 +629,39 @@ try {
   await chooseAction("打开模组目录");
   await menu.waitFor({ state: "hidden" });
   await settled();
-  for (const [id, label] of [
-    [ids.workshop, "打开工坊页面"],
-    [ids.pdx, "打开模组来源页"],
-  ]) {
+  for (const [id, label] of [[ids.workshop, "打开工坊页面"]]) {
     await openMenu(id);
     await chooseAction(label);
     await menu.waitFor({ state: "hidden" });
     await settled();
   }
   assert.deepEqual(calls.folders, [ids.local]);
-  assert.deepEqual(calls.pages, [ids.workshop, ids.pdx]);
+  assert.deepEqual(calls.pages, [ids.workshop]);
   check(
     true,
     "folder and source-page actions route backend mod IDs without exposing arbitrary paths",
   );
-  for (const id of [ids.workshop, ids.pdx]) {
-    await openMenu(id);
-    await chooseAction("更新模组");
-    await menu.waitFor({ state: "hidden" });
-    await settled();
-  }
+  await openMenu(ids.workshop);
+  await chooseAction("更新模组");
+  await menu.waitFor({ state: "hidden" });
+  await settled();
   assert.deepEqual(calls.updates, [
     { id: ids.workshop, source: "workshop", remoteId: "1234567890" },
-    { id: ids.pdx, source: "pdx", remoteId: "456" },
   ]);
   check(
     true,
-    "update actions identify the correct Workshop and Paradox source requests",
+    "update actions identify the correct Workshop source request",
   );
+  // Contract 16.3: an installed Paradox mod is read-only, so its update entry is
+  // disabled rather than routing a request.
+  await openMenu(ids.pdx);
+  check(
+    await menu
+      .getByRole("menuitem", { name: "更新模组", exact: true })
+      .isDisabled(),
+    "installed Paradox mods cannot request an update",
+  );
+  await closeMenu();
   for (const id of [ids.unsafe, ids.project, ids.pdx]) {
     await openMenu(id);
     check(
@@ -798,7 +810,7 @@ try {
     "Chinese screenshot captures the open context menu without resizing the viewport",
   );
   await closeMenu();
-  await page.locator("nav .nav-item").last().click();
+  await page.locator("nav button").last().click();
   await page.getByLabel("界面语言", { exact: true }).selectOption("en");
   await page.getByLabel("Interface language", { exact: true }).waitFor();
   await openMods();

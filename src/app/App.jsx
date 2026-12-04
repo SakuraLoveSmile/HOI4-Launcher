@@ -1065,6 +1065,8 @@ export default function App() {
     openPage,
     orderQueueRef,
     pageParams,
+    // Contract 13.3: a page consumes the parameters of a desktop navigation once.
+    clearPageParams: () => setPageParams({}),
     page,
     pageTitle,
     pendingOrder,
