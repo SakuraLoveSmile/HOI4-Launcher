@@ -52,6 +52,8 @@
     "test:workflows-desktop": "node scripts/test-workflows-desktop.mjs",
     "test:desktop": "electron scripts/smoke-desktop.cjs",
     "verify:package": "node scripts/verify-package.cjs",
+    "verify:desktop-integration": "electron scripts/verify-windows-desktop.cjs",
+    "verify:app-acceptance": "node scripts/verify-windows-app.mjs",
     "format": "prettier --write src electron scripts tests *.md *.json *.mjs index.html",
     "package": "npm run build && electron-builder --win portable --x64",
     "preview": "vite preview --host 127.0.0.1",
