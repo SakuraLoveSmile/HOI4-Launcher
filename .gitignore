@@ -1,3 +1,5 @@
+# Dependencies and build output (anchored: a bare name like mods/ would also match
+# src/pages/mods/ and silently keep source files out of the repository).
 /node_modules/
 /dist/
 /release/
@@ -6,5 +8,5 @@
 /backups/
 /diagnostics/
 /.work/
-assets/game-performance-monitor.exe
+/assets/game-performance-monitor.exe
 *.log
