@@ -175,9 +175,7 @@ export default function ModContextMenu({
               {t(
                 mod.source === "workshop"
                   ? "将取消此模组的 Steam 订阅，影响共用该工坊内容的所有版本；文件由 Steam 管理和移除，并从当前版本的所有播放集中移除引用。"
-                  : mod.source === "pdx"
-                    ? "仅卸载此游戏目录中的 IRONCLAD 受管安装，保留恢复备份，并从当前版本的所有播放集中移除引用。"
-                    : "将本地模组和登记文件移到可恢复的回收位置，并从当前版本的所有播放集中移除引用。",
+                  : "将本地模组和登记文件移到可恢复的回收位置，并从当前版本的所有播放集中移除引用。",
               )}
             </p>
             <div className="modal-actions">
@@ -341,6 +339,7 @@ export default function ModContextMenu({
           onClose();
         },
         running ||
+          mod.source === "pdx" ||
           !mod.available ||
           Boolean(mod.projectId) ||
           /^local:ironclad_project_/.test(mod.id) ||

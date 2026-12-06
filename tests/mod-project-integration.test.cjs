@@ -107,7 +107,6 @@ async function fixture(t) {
     projects,
     steam,
     getLauncherState: () => launcher.getSourceState(),
-    storageDirectory: path.join(root, "downloads"),
     pollMs: 1,
     maxSteamWaitMs: 50,
   });
@@ -486,4 +485,28 @@ test("outer-only local mods retain original identity for duplicate prevention af
   await assert.rejects(fs.stat(path.join(f.source, "descriptor.mod")), {
     code: "ENOENT",
   });
+});
+
+test("old Paradox upstream records stay readable but are no longer followed", async (t) => {
+  const f = await fixture(t);
+  const project = await f.controller.createModProject({
+    modId: "workshop:123",
+    name: "Fork",
+    baselineKnown: true,
+  });
+  const stored = await f.projects.setUpstream(project.id, {
+    provider: "pdx",
+    remoteId: "456",
+    modId: "pdx:456",
+    revision: "2",
+  });
+  assert.equal(stored.upstreamRef.provider, "pdx");
+  await assert.rejects(
+    f.upstream.check(project.id),
+    /Paradox 上游已不支持/,
+  );
+  await f.upstream.start(project.id);
+  const settled = await f.upstream.settled();
+  assert.equal(settled.job.status, "failed");
+  assert.match(settled.job.error, /Paradox 上游已不支持/);
 });

@@ -10,7 +10,6 @@ function createModProjectController({
   chooseSave,
   openPath,
   runMutation = (fn) => fn(),
-  verifyOriginal = async () => {},
 }) {
   const object = (v) =>
     v !== null && typeof v === "object" && !Array.isArray(v);
@@ -29,13 +28,6 @@ function createModProjectController({
         const source = await upstream.sourceForMod(input.modId, {
           requireStable: input.baselineKnown,
         });
-        if (input.baselineKnown) {
-          const checkSource = source.checkSource;
-          source.checkSource = async () => {
-            await checkSource?.();
-            await verifyOriginal(input.modId, source);
-          };
-        }
         return projects.create({
           ...source,
           name: input.name,
@@ -64,7 +56,7 @@ function createModProjectController({
         if (modId === null) return projects.setUpstream(id, null);
         const source = await upstream.sourceForMod(modId);
         if (!source.upstreamRef)
-          throw new Error("请选择 Steam 或 Paradox 来源模组。");
+          throw new Error("请选择 Steam 来源模组。");
         return projects.setUpstream(id, source.upstreamRef);
       }),
     importModProjectCandidate: (id) =>
@@ -144,12 +136,8 @@ function createModProjectController({
         });
         return launcher.getState();
       }),
-    checkModProjectUpstream: (id, authorization) =>
-      upstream.check(id, authorization),
-    fetchModProjectUpstream: (id, options) => {
-      if (options !== undefined) fields(options, ["authorization"]);
-      return upstream.start(id, options);
-    },
+    checkModProjectUpstream: (id) => upstream.check(id),
+    fetchModProjectUpstream: (id) => upstream.start(id),
     getModProjectUpstream: () => upstream.getState(),
     cancelModProjectUpstream: () => upstream.cancel(),
     // Round 48: a project publishes a mod that `canDelete` refuses to remove, so this is

@@ -2,126 +2,15 @@
 
 const fs = require("node:fs/promises");
 const path = require("node:path");
-const { randomUUID, createHash } = require("node:crypto");
+const { randomUUID } = require("node:crypto");
 const { setTimeout: delay } = require("node:timers/promises");
 const clone = (value) => JSON.parse(JSON.stringify(value));
 const key = (value) => path.resolve(value).toLowerCase();
-
-async function verifyManagedProjectSource(
-  { installer, getLauncherState },
-  modId,
-  source,
-) {
-  if (!modId.startsWith("pdx:")) return;
-  const state = await getLauncherState();
-  const installation = (await installer.list()).find(
-    (entry) =>
-      entry.modId === modId.slice(4) &&
-      entry.revision === source.upstreamRef?.revision &&
-      key(entry.contentPath) === key(source.sourcePath) &&
-      key(path.dirname(entry.descriptorPath)) ===
-        key(path.join(state.paths.userData, "mod")),
-  );
-  const unavailable =
-    "此 Paradox 安装尚未通过原版验证，请使用未知基线导入或先修复原版。";
-  if (!installation) throw new Error(unavailable);
-  const result = await installer.verify(modId.slice(4), {
-    userDataPath: state.paths.userData,
-    installationId: installation.installationId,
-  });
-  if (result.status !== "intact") throw new Error(unavailable);
-}
-
-async function cleanDownload(owned) {
-  if (!owned) return true;
-  try {
-    const stat = await fs.lstat(owned.directory);
-    if (
-      !stat.isDirectory() ||
-      stat.isSymbolicLink() ||
-      stat.dev !== owned.stat.dev ||
-      stat.ino !== owned.stat.ino ||
-      stat.birthtimeMs !== owned.stat.birthtimeMs ||
-      key(await fs.realpath(owned.directory)) !== key(owned.directory)
-    )
-      return false;
-    const entries = await fs.readdir(owned.directory);
-    if (entries.length) {
-      if (
-        entries.length !== 1 ||
-        entries[0] !== "content.zip" ||
-        !owned.verified
-      )
-        return false;
-      const file = path.join(owned.directory, "content.zip"),
-        before = await fs.lstat(file);
-      const downloaded = owned.verified.stat;
-      if (
-        !before.isFile() ||
-        before.isSymbolicLink() ||
-        before.nlink !== 1 ||
-        before.size !== owned.verified.bytes ||
-        !downloaded ||
-        ["dev", "ino", "birthtimeMs", "size", "mtimeMs", "ctimeMs"].some(
-          (field) => before[field] !== downloaded[field],
-        )
-      )
-        return false;
-      const handle = await fs.open(file, "r");
-      try {
-        const opened = await handle.stat();
-        if (opened.dev !== before.dev || opened.ino !== before.ino)
-          return false;
-        const digest = createHash("sha256"),
-          buffer = Buffer.allocUnsafe(1024 * 1024);
-        let bytes = 0;
-        for (;;) {
-          const { bytesRead } = await handle.read(
-            buffer,
-            0,
-            buffer.length,
-            null,
-          );
-          if (!bytesRead) break;
-          bytes += bytesRead;
-          if (bytes > owned.verified.bytes) return false;
-          digest.update(buffer.subarray(0, bytesRead));
-        }
-        const after = await fs.lstat(file);
-        if (
-          bytes !== owned.verified.bytes ||
-          digest.digest("hex") !== owned.verified.sha256 ||
-          before.dev !== after.dev ||
-          before.ino !== after.ino ||
-          before.mtimeMs !== after.mtimeMs ||
-          before.ctimeMs !== after.ctimeMs
-        )
-          return false;
-      } finally {
-        await handle.close();
-      }
-      await fs.unlink(file);
-    }
-    await fs.rmdir(owned.directory);
-    return true;
-  } catch (error) {
-    if (error.code !== "ENOENT") return false;
-    try {
-      await fs.lstat(owned.directory);
-      return false;
-    } catch (directoryError) {
-      return directoryError.code === "ENOENT";
-    }
-  }
-}
 
 function createModProjectUpstream({
   projects,
   getLauncherState,
   steam,
-  content,
-  account,
-  storageDirectory,
   isGameRunning = async () => false,
   assertOperationAllowed = () => {},
   pollMs = 1500,
@@ -223,14 +112,19 @@ function createModProjectUpstream({
       }
     };
     const descriptor = await readDescriptor();
-    const upstreamRef = ["workshop", "pdx"].includes(mod.source)
-      ? {
-          provider: mod.source,
-          remoteId: mod.remoteId,
-          modId: mod.id,
-          ...(mod.installedRevision ? { revision: mod.installedRevision } : {}),
-        }
-      : null;
+    // Only Steam has a live upstream. Installed Paradox mods stay readable, but
+    // contract 16.4 no longer creates or follows a Paradox upstream.
+    const upstreamRef =
+      mod.source === "workshop"
+        ? {
+            provider: "workshop",
+            remoteId: mod.remoteId,
+            modId: mod.id,
+            ...(mod.installedRevision
+              ? { revision: mod.installedRevision }
+              : {}),
+          }
+        : null;
     if (expected) {
       if (expected.updatedAt !== undefined)
         upstreamRef.updatedAt = expected.updatedAt;
@@ -259,10 +153,10 @@ function createModProjectUpstream({
       name: mod.name,
     };
   }
-  async function check(projectId, authorization = "anonymous") {
-    if (!["anonymous", "account"].includes(authorization))
-      throw new Error("下载身份无效。");
+  async function check(projectId) {
     const { ref, project } = await context(projectId);
+    if (ref.provider !== "workshop")
+      throw new Error("Paradox 上游已不支持。");
     const observed =
       [...(project.history || [])]
         .reverse()
@@ -271,49 +165,26 @@ function createModProjectUpstream({
             entry.type === "candidate" &&
             entry.upstreamRef?.modId === ref.modId,
         )?.upstreamRef || ref;
-    if (ref.provider === "workshop") {
-      const item = await steam.call("getItem", ref.remoteId);
-      return {
-        provider: ref.provider,
-        checkedAt: new Date().toISOString(),
-        name: item.name,
-        updatedAt: item.updatedAt ?? null,
-        needsUpdate: item.needsUpdate,
-        installed: item.installed,
-        downloading: item.downloading || item.pending,
-        changed: item.needsUpdate || item.updatedAt !== observed.updatedAt,
-      };
-    }
-    let binding;
-    try {
-      if (authorization === "account") binding = await account.bindSession({});
-      const plan = await content.resolve({
-        modId: ref.remoteId,
-        ...(binding
-          ? { expectedAccountId: binding.accountId, signal: binding.signal }
-          : {}),
-      });
-      binding?.check();
-      return {
-        provider: "pdx",
-        checkedAt: new Date().toISOString(),
-        revision: plan.revision,
-        bytes: plan.bytes,
-        sha256: plan.sha256,
-        changed: plan.revision !== observed.revision,
-      };
-    } finally {
-      binding?.dispose();
-    }
+    const item = await steam.call("getItem", ref.remoteId);
+    return {
+      provider: ref.provider,
+      checkedAt: new Date().toISOString(),
+      name: item.name,
+      updatedAt: item.updatedAt ?? null,
+      needsUpdate: item.needsUpdate,
+      installed: item.installed,
+      downloading: item.downloading || item.pending,
+      changed: item.needsUpdate || item.updatedAt !== observed.updatedAt,
+    };
   }
-  async function run(projectId, authorization, signal) {
-    let binding, ownedDownload;
+  async function run(projectId, signal) {
     try {
       await guard(signal);
       const { project, ref } = await context(projectId);
+      if (ref.provider !== "workshop")
+        throw new Error("Paradox 上游已不支持。");
       const captureGuard = async () => {
         await guard(signal);
-        binding?.check();
         const state = await getLauncherState();
         if (key(state.paths.userData) !== key(project.userData))
           throw new Error("项目属于其他游戏用户目录，请切回原目录后操作。");
@@ -324,109 +195,54 @@ function createModProjectUpstream({
         if (JSON.stringify(latest.ref) !== JSON.stringify(ref))
           throw new Error("上游关联已变化，请重新获取更新。");
       };
-      if (ref.provider === "workshop") {
-        job.status = "checking";
-        let item = await steam.call("getItem", ref.remoteId);
-        const actor = item.account?.steamId;
-        if (
+      job.status = "checking";
+      let item = await steam.call("getItem", ref.remoteId);
+      const actor = item.account?.steamId;
+      if (
+        !item.installed ||
+        item.needsUpdate ||
+        item.downloading ||
+        item.pending
+      ) {
+        job.status = "waiting-steam";
+        if (!item.downloading && !item.pending)
+          await steam.call("download", ref.remoteId);
+        const deadline = Date.now() + maxSteamWaitMs;
+        do {
+          await delay(pollMs, undefined, { signal });
+          await projectGuard();
+          item = await steam.call("getItem", ref.remoteId);
+          if (item.account?.steamId !== actor)
+            throw new Error("Steam 账号已变化，请重新连接。");
+          job.progress = {
+            receivedBytes: item.downloadedBytes,
+            totalBytes: item.totalBytes,
+          };
+          if (Date.now() > deadline)
+            throw new Error(
+              "Steam 下载仍未完成，可稍后重新获取；已提交的下载由 Steam 管理。",
+            );
+        } while (
           !item.installed ||
           item.needsUpdate ||
           item.downloading ||
           item.pending
-        ) {
-          job.status = "waiting-steam";
-          if (!item.downloading && !item.pending)
-            await steam.call("download", ref.remoteId);
-          const deadline = Date.now() + maxSteamWaitMs;
-          do {
-            await delay(pollMs, undefined, { signal });
-            await projectGuard();
-            item = await steam.call("getItem", ref.remoteId);
-            if (item.account?.steamId !== actor)
-              throw new Error("Steam 账号已变化，请重新连接。");
-            job.progress = {
-              receivedBytes: item.downloadedBytes,
-              totalBytes: item.totalBytes,
-            };
-            if (Date.now() > deadline)
-              throw new Error(
-                "Steam 下载仍未完成，可稍后重新获取；已提交的下载由 Steam 管理。",
-              );
-          } while (
-            !item.installed ||
-            item.needsUpdate ||
-            item.downloading ||
-            item.pending
-          );
-        }
-        stableSteam(item);
-        const source = await sourceForMod(ref.modId, {
-          requireStable: true,
-          workshopInstall: true,
-        });
-        job.status = "capturing";
-        await projects.captureCandidate(project.id, {
-          ...source,
-          checkSource: async () => {
-            await captureGuard();
-            await source.checkSource();
-            stableSteam(await steam.call("getItem", ref.remoteId), item);
-          },
-        });
-      } else {
-        if (authorization === "account")
-          binding = await account.bindSession({ signal });
-        const effectiveSignal = binding?.signal || signal;
-        job.status = "checking";
-        const plan = await content.resolve({
-          modId: ref.remoteId,
-          signal: effectiveSignal,
-          ...(binding ? { expectedAccountId: binding.accountId } : {}),
-        });
-        await projectGuard();
-        // The verified complete ZIP becomes a candidate. No original registration
-        // or current playset is changed and no installer repair targets the fork.
-        await fs.mkdir(storageDirectory, { recursive: true });
-        for (let p = path.resolve(storageDirectory); ; p = path.dirname(p)) {
-          if (
-            !(await fs.lstat(p)).isDirectory() ||
-            (await fs.lstat(p)).isSymbolicLink()
-          )
-            throw new Error("上游下载目录不安全，请检查目录。");
-          if (p === path.dirname(p)) break;
-        }
-        const directory = await fs.mkdtemp(
-          path.join(storageDirectory, "candidate-"),
         );
-        ownedDownload = {
-          directory,
-          stat: await fs.lstat(directory),
-          verified: null,
-        };
-        const destination = path.join(directory, "content.zip");
-        job.status = "downloading";
-        job.revision = plan.revision;
-        await content.download(plan, {
-          resolvedPlan: plan,
-          destination,
-          signal: effectiveSignal,
-          onProgress: (value) => {
-            job.progress = clone(value);
-          },
-        });
-        ownedDownload.verified = {
-          bytes: plan.bytes,
-          sha256: plan.sha256,
-          stat: await fs.lstat(destination),
-        };
-        await projectGuard();
-        job.status = "capturing";
-        await projects.captureCandidate(project.id, {
-          sourcePath: destination,
-          upstreamRef: { ...ref, revision: plan.revision },
-          checkSource: captureGuard,
-        });
       }
+      stableSteam(item);
+      const source = await sourceForMod(ref.modId, {
+        requireStable: true,
+        workshopInstall: true,
+      });
+      job.status = "capturing";
+      await projects.captureCandidate(project.id, {
+        ...source,
+        checkSource: async () => {
+          await captureGuard();
+          await source.checkSource();
+          stableSteam(await steam.call("getItem", ref.remoteId), item);
+        },
+      });
       job.status = "succeeded";
       job.completedAt = new Date().toISOString();
     } catch (error) {
@@ -434,10 +250,6 @@ function createModProjectUpstream({
       job.error = signal.aborted
         ? "已停止获取，当前二改内容保持不变。"
         : error.message;
-    } finally {
-      binding?.dispose();
-      if (!(await cleanDownload(ownedDownload)))
-        job.retainedDownloadDirectory = ownedDownload.directory;
     }
   }
   return {
@@ -445,10 +257,8 @@ function createModProjectUpstream({
     check,
     isBusy: active,
     getState: () => ({ job: job ? clone(job) : null }),
-    async start(projectId, { authorization = "anonymous" } = {}) {
+    async start(projectId) {
       if (pending) throw new Error("已有上游获取任务，请等待完成或取消。");
-      if (!["anonymous", "account"].includes(authorization))
-        throw new Error("下载身份无效。");
       controller = new AbortController();
       job = {
         id: randomUUID(),
@@ -458,7 +268,7 @@ function createModProjectUpstream({
         error: null,
         createdAt: new Date().toISOString(),
       };
-      pending = run(projectId, authorization, controller.signal).finally(() => {
+      pending = run(projectId, controller.signal).finally(() => {
         pending = null;
       });
       return clone(job);
@@ -474,4 +284,4 @@ function createModProjectUpstream({
   };
 }
 
-module.exports = { createModProjectUpstream, verifyManagedProjectSource };
+module.exports = { createModProjectUpstream };

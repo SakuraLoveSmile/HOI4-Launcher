@@ -243,7 +243,7 @@ export default function AppOverlays({ app }) {
               {detailMod.source === "workshop"
                 ? t("Steam 创意工坊")
                 : detailMod.source === "pdx"
-                  ? "Paradox Mods"
+                  ? t("Paradox（旧）")
                   : t("本地模组")}{" "}
               · {detailMod.available ? t("文件可用") : t("未安装或文件缺失")}
             </p>

@@ -575,7 +575,7 @@ export default function ModsPage({ app }) {
   // ------- row renderers -------------------------------------------------------
   function sourceLabel(mod) {
     if (mod.source === "workshop") return "Steam";
-    if (mod.source === "pdx") return "Paradox Mods";
+    if (mod.source === "pdx") return t("Paradox（旧）");
     return t("本地");
   }
 

@@ -344,7 +344,7 @@ export default function PlaysetWorkspace({
               {mod.source === "workshop"
                 ? "Steam"
                 : mod.source === "pdx"
-                  ? "Paradox Mods"
+                  ? t("Paradox（旧）")
                   : t("本地模组")}
             </span>
             <span>·</span>
@@ -492,7 +492,6 @@ export default function PlaysetWorkspace({
               {[
                 ["all", t("全部模组")],
                 ["workshop", t("创意工坊")],
-                ["pdx", "Paradox Mods"],
                 ["local", t("本地")],
               ].map(([value, label]) => (
                 <button

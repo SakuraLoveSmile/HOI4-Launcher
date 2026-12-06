@@ -2704,5 +2704,8 @@
   "仍然开始使用": "Começar a usar o IRONCLAD mesmo assim",
   "仍然启动": "Iniciar mesmo assim",
   "{0} 个模组正在更新（{1}%）": "{0} mods sendo atualizados ({1}%)",
-  "已订阅 {0}，并加入了“{1}”": "{0} inscrito e adicionado a “{1}”"
+  "已订阅 {0}，并加入了“{1}”": "{0} inscrito e adicionado a “{1}”",
+  "Paradox（旧）": "Paradox (legado)",
+  "Paradox 上游已不支持。": "A origem Paradox não é mais suportada.",
+  "请选择 Steam 来源模组。": "Selecione um mod de origem da Steam."
 }

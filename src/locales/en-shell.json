@@ -1198,5 +1198,8 @@
   "仍然开始使用": "Start using IRONCLAD anyway",
   "仍然启动": "Launch anyway",
   "{0} 个模组正在更新（{1}%）": "{0} mods are updating ({1}%)",
-  "已订阅 {0}，并加入了“{1}”": "Subscribed to {0} and added it to “{1}”"
+  "已订阅 {0}，并加入了“{1}”": "Subscribed to {0} and added it to “{1}”",
+  "Paradox（旧）": "Paradox (legacy)",
+  "Paradox 上游已不支持。": "Paradox upstream is no longer supported.",
+  "请选择 Steam 来源模组。": "Select a Steam source mod."
 }

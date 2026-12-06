@@ -81,7 +81,6 @@ export default function ModProjects({
   const [sourceQuery, setSourceQuery] = useState("");
   const [checkpointName, setCheckpointName] = useState("");
   const [linkSource, setLinkSource] = useState("");
-  const [authorization, setAuthorization] = useState("anonymous");
   const [update, setUpdate] = useState(null);
   const [job, setJob] = useState(null);
   const [plan, setPlan] = useState(null);
@@ -102,9 +101,10 @@ export default function ModProjects({
   const project = detail?.project;
   const currentJob = job?.projectId === selected ? job : null;
   const locked = busy || activeJob(job);
+  const upstreamUnsupported = project?.upstreamRef?.provider === "pdx";
   const sources = state.mods.filter((mod) => mod.available && !mod.projectId);
-  const upstreamSources = sources.filter((mod) =>
-    ["workshop", "pdx"].includes(mod.source),
+  const upstreamSources = sources.filter(
+    (mod) => mod.source === "workshop",
   );
   // 396 installed mods in one native <select> is a popup taller than the screen:
   // finding a specific source meant scrolling a list several thousand pixels
@@ -357,7 +357,7 @@ export default function ModProjects({
                   {item.name}
                   <small>
                     {item.upstreamRef
-                      ? `${item.upstreamRef.provider === "workshop" ? "Steam" : "Paradox"} · ${item.upstreamRef.remoteId}`
+                      ? `${item.upstreamRef.provider === "workshop" ? "Steam" : t("Paradox（旧）")} · ${item.upstreamRef.remoteId}`
                       : t("纯本地项目")}
                   </small>
                 </span>
@@ -531,30 +531,16 @@ export default function ModProjects({
                     )}
                   </p>
                   <div className="button-row">
-                    {project.upstreamRef?.provider === "pdx" && (
-                      <select
-                        aria-label={t("下载身份")}
-                        value={authorization}
-                        onChange={(e) => setAuthorization(e.target.value)}
-                        disabled={locked}
-                      >
-                        <option value="anonymous">{t("匿名下载")}</option>
-                        <option value="account">
-                          {t("使用当前 Paradox 账号")}
-                        </option>
-                      </select>
-                    )}
                     <button
                       className="button subtle"
-                      disabled={locked || !project.upstreamRef}
+                      disabled={
+                        locked || !project.upstreamRef || upstreamUnsupported
+                      }
                       onClick={() =>
                         action(
                           async () => {
                             setUpdate(
-                              await api.checkModProjectUpstream(
-                                selected,
-                                authorization,
-                              ),
+                              await api.checkModProjectUpstream(selected),
                             );
                             return true;
                           },
@@ -567,15 +553,13 @@ export default function ModProjects({
                     </button>
                     <button
                       className="button primary"
-                      disabled={locked || !project.upstreamRef}
+                      disabled={
+                        locked || !project.upstreamRef || upstreamUnsupported
+                      }
                       onClick={() =>
                         action(
                           async () => {
-                            setJob(
-                              await api.fetchModProjectUpstream(selected, {
-                                authorization,
-                              }),
-                            );
+                            setJob(await api.fetchModProjectUpstream(selected));
                             return true;
                           },
                           { refresh: false },
@@ -597,6 +581,11 @@ export default function ModProjects({
                       {t("从 ZIP 导入候选")}
                     </button>
                   </div>
+                  {upstreamUnsupported && (
+                    <p className="section-description" role="status">
+                      {t("Paradox 上游已不支持。")}
+                    </p>
+                  )}
                   {project.upstreamRef?.provider === "workshop" && (
                     <p className="section-description">
                       {t(

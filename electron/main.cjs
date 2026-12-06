@@ -1022,7 +1022,6 @@ if (!app.requestSingleInstanceLock()) {
       projects: modProjects,
       getLauncherState: () => service.getSourceState(),
       steam,
-      storageDirectory: path.join(app.getPath("userData"), "project-downloads"),
       isGameRunning: async () =>
         launching || (await service.getLaunchStatus()).running,
       assertOperationAllowed: () => {
@@ -1037,8 +1036,6 @@ if (!app.requestSingleInstanceLock()) {
       launcher: service,
       runMutation: (operation) => maintainFiles(operation),
       openPath: (target) => shell.openPath(target),
-      // Paradox installs are gone, so there is nothing left to verify against them.
-      verifyOriginal: async () => undefined,
       chooseOpen: async (kind) => {
         const result = await dialog.showOpenDialog(mainWindow, {
           title: t("导入本地项目"),
