@@ -826,3 +826,43 @@ Paradox 界面入口按合同 16.1 全部撤掉（目录、账户、存储位置
 **P3（全部修复）**：① 「结束排查」失败时不再跳转。② 引导完成标记写入返回 null 时显示「无法保存引导完成状态，请重试。」并留在向导；「仍然开始使用」同路径。③ 删除 `legacy-05.css` 中已无引用的 `.catalog-card*` 规则。④ `test:diagnostics-ui` 在断言前等待目标翻译文本/警告出现，消除 ja 文案竞态。⑤ 新增 `instances:create({gameDirectory})` 白名单接受/拒绝测试、引导导入失败后的「仍然开始使用」UI 用例、等待更新 UI 用例。
 
 验证：`npm test` **1087/1087**；`test:onboarding-ui` 26 项、`test:palette-ui` 27 项、`test:drop-import-ui` 27 项、`test:triage-ui` 17 项、`test:dock-ui` 7 项、`test:workshop-ui` 95 项、`test:diagnostics-ui` 通过、`test:i18n-ui` 通过、`test:shell-ui` 37 项、`test:undo-ui` 11 项、`test:mod-menu-ui` 42 项；`vite build` 通过。证据在 `test-results/roadmap-3/review-fixes/`。
+
+### 2026-12-06 本轮验收（Windows，最终）
+
+**范围**：`main` @ `1c65db6`，`190949d..HEAD` 共 17 个提交（P4g、P5、P4c/P4d/P4e 尾巴、评审 P1/P2/P3 修复），版本 0.41.0，工作树干净。只做验收与记录，不改产品代码、不改测试；补充探针脚本只放在被忽略的 `test-results/roadmap-3/acceptance/`。
+
+**环境命令**
+
+| 命令 | 结果 |
+| --- | --- |
+| `npm test` | 通过：**1087/1087**，0 失败、0 取消、0 跳过 |
+| `node node_modules/vite/bin/vite.js build` | 通过（2.5s） |
+| `npm run build` | 通过：C# 性能监视器重新构建，Vite 通过。Vite 报 `App.jsx` 对象字面量重复键 `state` 的警告；`190949d` 已存在，两处指向同一变量，无行为变化 |
+| `npm run test:desktop` | 通过：**12/12**，0 SKIP；真实 Steam 握手成功（账户「上杉九月」） |
+| `npm run package` | 第一次失败：`EPERM: unlink release/win-unpacked/d3dcompiler_47.dll`。原因是 2026-12-04 打包产物实跑留下的 4 个 `IRONCLAD.exe`（PID 10628/14632/29172/19148）仍占用目录；结束进程后重试通过 |
+| `npm run verify:package` | 通过：84 个源码/构建文件一致；licenses 完整；性能监视器哈希一致、MZ/PE x64 头正确；Koffi 3.3.6 运行时与原生件解包且可加载；yauzl/yazl/sanitize-html 一致。`IRONCLAD-0.41.0-portable.exe` **115,385,243 B**，SHA-256 `a79096a634a7d8b54328d4d7df6eb0e1aece703ed1dd601423cba7f1ecfb72aa`（`sha256sum` 独立复核一致） |
+| `npm run verify:desktop-integration` | 通过：**23/23**；会话已解锁；真实 Tray/Menu/Notification，三种系统通知 `shown=true`，托盘菜单截图已留 |
+| `npm run verify:app-acceptance` | **有阻断**：已执行 33 项，31 通过、2 失败；同块后续 6 项未执行。原因见下 |
+
+**UI 脚本（全部通过）**：`test:onboarding-ui` 26、`test:palette-ui` 27、`test:drop-import-ui` 27、`test:triage-ui` 17、`test:dock-ui` 7、`test:workshop-ui` 95、`test:diagnostics-ui` 通过（en/de/ja × news-cache/shell-warning）、`test:i18n-ui` 通过（真实设置服务、11 种语言）、`test:shell-ui` 37、`test:undo-ui` 11、`test:mod-menu-ui` 42、`test:pseudo-ui` 0 漏翻、`test:scale-ui` 14（四档）、`test:ui` 64；夹具回归 `test:coverage-ui` 17、`test:instances-ui` 21、`test:updates-ui` 28、`test:projects-ui` 17、`test:thumbnails-ui` 通过、`test:performance-comparison-ui` 18、`test:performance-ui` 28、`test:playsets-ui` 50、`test:snapshots-ui` 12、`test:steam-missing-ui` 通过。
+
+**评审修复专项复核**
+
+1. `app-keys.cjs`、`api-keys.cjs` 输出为空；`undo-probe.mjs` 撤销 `newer-playset` 后保留 `older-dlc`。
+2. 直接读取打包后的 `app.asar` 实际列表（4,587 项，不是 glob）：`/src/features/triage/triage.mjs`、`/src/features/deps/deps.mjs`、`/src/workshop-wait.mjs` 均在包内。
+3. Onboarding：`test:onboarding-ui` 明确 PASS「更改目录 / 选择目录 / 连接 Steam 都刷新快照」；另用真实主进程 + 真实 Steam 做专项探针，第 2 步显示「已登录 上杉九月…」，不是 `[object Object]`（截图 `acceptance/screenshots/onboarding-step-2-steam.png`）。
+4. 英文界面下 `GAME_OPTION_LABELS` 的 8 个动态标签逐一实测为 `Display mode / Monitor / VSync / Fullscreen resolution / Window resolution / Refresh rate / Renderer / Game language`，无中文（`acceptance/screenshots/english-labels.png`）。
+5. `test:dock-ui`：zh-hans、de（以及 ru、pseudo）下 Ctrl+P 都聚焦播放集下拉；等待更新场景显示「1 个模组正在更新（42%）」、启动按钮禁用、「仍然启动」存在。
+6. 打包：asar、licenses、监视器、Koffi、产物字节数与 SHA-256 全部按上面命令复核。
+
+**阻断与未验证**
+
+1. `verify:app-acceptance` 的 2 项失败：真实 `hoi4.exe` 已在运行（PID 29880，`D:\Steam\steamapps\common\Hearts of Iron IV\hoi4.exe`，12:44 启动，不是本轮启动），启动器因此显示「游戏运行中」，跳转启动被拒、没有崩溃记录；`--ironclad-open=mods` 首启检查通过，端到端块等待「游戏已就绪」60s 超时。这是验收机环境占用，不是产品回归。关闭游戏后重跑 `npm run verify:app-acceptance` 即可闭环（上一轮完整运行为 38/38）。未执行的是：托盘隐藏/恢复、恢复后缩放、桩崩溃记录、两个第二实例命令行检查。
+2. 工作区回落：本机工作区放得下 1250×925，`workAreaFallback.triggered=false`，本机无法制造该场景；仍由 `tests/ui-scale.test.cjs` 覆盖，需换 1024×768 或 150% 缩放机器实机验证。
+3. 真实游戏启动按合同 1.1 不做自动化，桩 `hoi4.exe` 已覆盖启动/托盘/退出路径。
+4. `test:workflows-desktop`、`test:projects-desktop` 在 `190949d` 已失败（旧 `.compact-home-card` 断言/缺假 IPC），本轮未修、未重跑，不算回归。
+5. 跳转列表系统菜单项显示 `Electron` 是便携版无 AUMID 快捷方式的产品决策；Playwright 偶发关闭不返回已有 `taskkill /T /F` 兜底。
+
+**结论**：P1 四项、P2 十项、P3 五项复核全部通过，环境命令、打包与 24 个 UI 脚本全部通过。本轮唯一阻断是验收机上真实游戏正在运行导致 `verify:app-acceptance` 的 2 项失败与 6 项未执行；这是环境阻断，不是本轮代码回归。按“可交付 / 有阻断”的口径记为**有阻断**，阻断解除方式是关闭 Hearts of Iron IV 后重跑该命令。
+
+证据：`test-results/roadmap-3/acceptance/`（`acceptance-summary.json`；`logs/` 原始输出、探针与 asar 列表；`screenshots/` 英文标签、真实 Steam 引导、外部游戏阻断与桌面集成截图；`package-verification.json`、`app-acceptance-report.json`、`desktop-integration-report.json`）。

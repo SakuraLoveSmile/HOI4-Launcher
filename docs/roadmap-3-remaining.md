@@ -4,14 +4,18 @@
 > Roadmap 3 的 P0–P6 都已实现，下面的清单是**尚未完成或尚未验收**的部分，按优先级排列。
 >
 > 2026-12-06：独立评审的 4 个 P1、10 个 P2 与 5 个 P3 已全部处置（见 `roadmap-3.md` 末节）。页面参数统一为合同名 `focusModId` / `query` / `panel:"missing"`，页面读取处仍兼容旧名 `modId` / `search` / `fillCurrent`。
+>
+> 2026-12-06 最终验收（Windows，`main` @ `1c65db6`）：`npm test` 1087/1087、`npm run build`、`npm run test:desktop` 12/12（真实 Steam 握手）、`npm run package` + `verify:package`、`verify:desktop-integration` 23/23，以及 24 个 UI 脚本全部通过。`verify:app-acceptance` 31 通过 / 2 失败 / 6 未执行，唯一原因是验收机上真实 `hoi4.exe`（PID 29880）正在运行，启动器显示「游戏运行中」；关闭游戏后重跑即可闭环。详见 `roadmap-3.md` 的「2026-12-06 本轮验收」。
 
 ## 0. 现在在哪
 
-- 代码：P0–P6 全部合并，`main` 与 `origin/main` 同步；干净检出可以构建。
-- macOS 侧通过：`vite build`、Node 1065 项（1040 通过 / 9 失败，全在 `game-performance`）、`test:pseudo-ui`、`test:scale-ui`、`test:dock-ui`、`test:mod-menu-ui`。
-- Windows 侧已做过一轮完整验收（见 `docs/roadmap-3.md` 的「Windows 验收记录」），但**那 6 个修复提交没有推送到远程**，远程只有 macOS 侧的提交。
+- 代码：P0–P6 全部在本地 `main`；本地 `main` 比 `origin/main` 领先 35 个提交，**尚未推送**（推送需用户授权）。干净检出可以构建。
+- Windows 侧 2026-12-06 完成最终验收（见 `docs/roadmap-3.md` 的「2026-12-06 本轮验收」）：环境命令、打包和 24 个 UI 脚本全部通过；唯一未闭环项是验收机上真实游戏正在运行，阻断 `verify:app-acceptance` 的托盘/崩溃记录端到端 2 项（另有 6 项未执行）。
+- macOS 侧旧记录：`vite build`、`test:pseudo-ui`、`test:scale-ui`、`test:dock-ui`、`test:mod-menu-ui` 通过；`game-performance` 的 9 项已在 2026-12-06 的 Windows `npm test`（1087/1087）中全部转绿。
 
-## 1. 阻塞项：把 Windows 的修复合并回来
+## 1. 已关闭：把 Windows 的修复合并回来（本地完成，未推送）
+
+2026-12-06 复核：这 6 个提交（及其后的评审修复）都已进入本地 `main`，干净工作树可以构建和打包；远程 `origin/main` 仍落后 35 个提交，推送需要用户明确授权。
 
 Windows 上做了 6 个提交，远程查不到（`git cat-file` 全部 missing）：
 
@@ -32,7 +36,9 @@ Windows 上做了 6 个提交，远程查不到（`git cat-file` 全部 missing�
 
 ## 2. macOS 侧可以立刻做
 
-### 2.1 十二个 UI 夹具补 `onboardingCompleted`
+### 2.1 十二个 UI 夹具补 `onboardingCompleted`（已关闭）
+
+2026-12-06 复核：12 个脚本全部通过（i18n/workshop 也通过），无需再改。
 
 P4g 把全新配置的 `onboardingCompleted` 默认改成 `false`，这些脚本启动真实 `createLauncherService` 后会落到引导页，导航按钮反复卸载：
 
@@ -46,7 +52,9 @@ test-playsets-ui  test-snapshots-ui  test-steam-missing-ui  test-workshop-ui
 
 验收：`test:playsets-ui` 转绿；其余 11 个逐个跑一遍记录退出码。这是 Windows `1b69747` 的同款修复，先做完，那边就不必再改一遍。
 
-### 2.2 重写 `test:diagnostics-ui`
+### 2.2 重写 `test:diagnostics-ui`（已关闭）
+
+2026-12-06 复核：`test:diagnostics-ui` 通过（en/de/ja × 新闻缓存/外壳警告），不再断言 P5 已删除的 Paradox 面板。
 
 现状：夹具已经能渲染（补了 `ipcRenderer.on/removeListener`、`app:runtime` 的 workArea），但断言的是 P3 之前的首页/新闻结构，卡在「远端原文 设置」。
 
@@ -58,7 +66,9 @@ test-playsets-ui  test-snapshots-ui  test-steam-missing-ui  test-workshop-ui
 
 也可以把这三条并入 `test:i18n-ui`，避免再维护一套夹具。
 
-### 2.3 补全跳转列表「检查创意工坊更新」的语义
+### 2.3 补全跳转列表「检查创意工坊更新」的语义（已关闭）
+
+2026-12-04 已由渲染层消费 `refreshSteam`（`takeSteamRefresh` + `refreshSteam()`，含 3 项单测）；2026-12-06 `verify:app-acceptance` 的跳转列表检查通过，`test:workshop-ui` 95 项通过。
 
 `2553967` 让发现页消费 `pageParams.refreshSteam`，但当前只是 `app.refreshSteam()` 重读 Steam 状态。真正的「检查更新」应当触发一次工坊更新检查（读取订阅的 `needsUpdate`/`downloading`），并在有更新时按 `shell.md` 3.1 显示等待状态。需要先在 `getSteamState` 返回值上确认可用字段，再补 UI 断言。
 
@@ -69,17 +79,21 @@ test-playsets-ui  test-snapshots-ui  test-steam-missing-ui  test-workshop-ui
 | P4c 崩溃排查 | 已补齐（2026-12-06）：「结束排查」「从头开始」接入撤销；组内继续排查 UI 走查通过 | 已关闭 |
 | P4d 命令面板 | 已补齐（2026-12-06）：空查询最近使用、设置项跳转+闪烁、模组跳转清筛选+闪烁、Ctrl+P showPicker 均已接通 | 已关闭 |
 | P4e 拖入导入 | 已补齐（2026-12-06）：识别可取消、insertAfter、加入播放集与撤销、去订阅/查看链接、存档定位均已接通 | 已关闭 |
-| P4g 首次启动引导 | 已补齐（2026-12-06）：开始使用导入/绑定、二次安装发现与添加、启动区“等待更新”与跳转列表判断、订阅自动加入当前播放集均已接通；仅剩 Windows 实机验收 | 已关闭 |
+| P4g 首次启动引导 | 已补齐（2026-12-06）：开始使用导入/绑定、二次安装发现与添加、启动区“等待更新”与跳转列表判断、订阅自动加入当前播放集均已接通；Windows 实机引导（含真实 Steam 账户名）已验证 | 已关闭 |
 | P5 删除 Paradox | `grep -rniE "pdx|paradox"` 仍有数百行，多为合同 16.3 允许的兼容代码，需逐条在证据里写明理由 | 小（文档） |
 
-## 4. Windows 侧未验收（只能在 Windows 上做）
+## 4. Windows 侧验收（2026-12-06 最终状态）
 
-1. `npm run build`（C# 性能监视器 + 打包）
-2. `npm run test:desktop`（真实 Steam 握手不应 SKIP）
-3. `npm run verify:package`（asar 内容、许可材料、监视器哈希与 PE 头）
-4. 桌面集成实机：跳转列表外观、托盘菜单、三种系统通知（上次验收时桌面被锁屏，只有 API 级证据）
-5. 界面缩放实机：`setZoomFactor` 视觉结果、最小尺寸随缩放、**工作区放不下的回落**（上次工作区 1920×1032，最大档也放得下，没触发）
-6. `game-performance.test.cjs` 的 9 项应全部转绿
+1. `npm run build`：**已验证**（C# 性能监视器 + Vite 通过）。
+2. `npm run test:desktop`：**已验证**，12/12，真实 Steam 握手不 SKIP。
+3. `npm run verify:package`：**已验证**，asar 内容（含 `src/features/triage/triage.mjs`、`deps/deps.mjs`、`src/workshop-wait.mjs`）、licenses、监视器哈希与 PE x64、Koffi 全部通过。
+4. 桌面集成实机：**已验证**，23/23；会话解锁，真实跳转列表、托盘菜单、三种系统通知 `shown=true`。
+5. 界面缩放实机：四档缩放、最小尺寸、无横向滚动**已验证**；**工作区放不下的回落仍未实机验证**——本机工作区放得下 1250×925，`workAreaFallback.triggered=false`。需要换 1024×768 或系统缩放 150% 的 Windows 机器跑 `npm run verify:app-acceptance`。
+6. `game-performance.test.cjs` 的 9 项：**已关闭**，`npm test` 1087/1087 全部通过。
+
+**仍无法自动验证的 3 条路径**：① 工作区回落——换机验证；② 真实游戏启动——按合同 1.1 走发版前人工清单（`roadmap-3.md` 2026-12-04 收尾节）；③ 跳转列表系统菜单项显示 `Electron`——产品决策（NSIS 安装版 + AUMID 快捷方式）。另有 Playwright 偶发关闭不返回，已有 `taskkill /T /F` 兜底。
+
+**本轮环境阻断**：验收机上真实 `hoi4.exe`（PID 29880）正在运行，导致 `verify:app-acceptance` 的跳转启动崩溃记录与端到端托盘检查失败（2 项），另有 6 项未执行；关闭游戏后重跑该命令即可闭环，不是产品回归。
 
 ## 5. 记录与提交规范
 
