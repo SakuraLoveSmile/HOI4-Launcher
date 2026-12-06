@@ -1,7 +1,7 @@
 // A self-rescheduling poll whose delay depends on whether anything is happening.
 //
 // Several screens tracked a background job with a fixed 0.7–1.5 s interval that
-// ran forever. Idle measurement showed `pdx-storage:state` costing 355 ms of
+// ran forever. Idle measurement of the old storage-status poll cost 355 ms of
 // main-process time per 30 s (~1.2% CPU) on every page just to confirm that
 // nothing had changed — it re-runs a directory read on each tick.
 //

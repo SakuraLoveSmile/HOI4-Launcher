@@ -1,8 +1,7 @@
 "use strict";
-// Small in-memory ZIP and fake HTTP responses used by coverage, snapshot and
-// project tests. Never contacts a real provider.
+// Small in-memory ZIP used by coverage, snapshot and project tests. Never contacts
+// a real provider.
 const { crc32 } = require("node:zlib");
-const { createHash } = require("node:crypto");
 
 function zipFixture(files) {
   const local = [],
@@ -44,47 +43,4 @@ function zipFixture(files) {
   return Buffer.concat([...local, table, end]);
 }
 
-function createZipFixture({
-  revision = "1",
-  title = "Hidden PDX fixture",
-} = {}) {
-  const bytes = zipFixture({
-    "descriptor.mod": `name="${title}"\nsupported_version="1.19.*"\nversion="${revision}"\nreplace_path="history/states"\ntags={"Gameplay"}\n`,
-    "events/fixture.txt": "# isolated downloadable mod\n",
-  });
-  const name = "11111111-2222-3333-4444-555555555555";
-  const digest = createHash("sha256").update(bytes).digest("base64");
-  const calls = [];
-  const fetchImpl = async (url, options) => {
-    calls.push({ url, method: options?.method || "GET" });
-    if (url.startsWith("https://api.paradox-interactive.com/mods?"))
-      return Response.json({
-        result: "OK",
-        modDetail: {
-          modId: "123",
-          name,
-          game: "hoi4",
-          os: "Any",
-          arch: "Any",
-          modVersion: revision,
-          state: "published",
-          acl: "public",
-          updating: false,
-          isRegionBlocked: false,
-          displayName: title,
-        },
-      });
-    const prefix = `https://modscontent.paradox-interactive.com/hoi4/${name}/repo/Any__Any/${revision}/complete/`;
-    if (url === prefix + "manifest")
-      return new Response(
-        `Name: Any__Any\nHash: sha256\n\n${name}.zip,${bytes.length},${digest},crw,${bytes.length},zip\n`,
-      );
-    if (url === prefix + name + ".zip")
-      return new Response(bytes, {
-        headers: { "Content-Length": String(bytes.length) },
-      });
-    throw new Error("Unrecognized fixture URL");
-  };
-  return { bytes, fetchImpl, calls };
-}
-module.exports = { createZipFixture, zipFixture };
+module.exports = { zipFixture };

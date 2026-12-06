@@ -1,5 +1,5 @@
 // The mod library can be emptied by three independent filters: the name search box, the
-// source tab (全部/工坊/PDX/本地) and the status select (未加入/已启用/缺失/版本不匹配).
+// source tab (全部/工坊/本地) and the status select (未加入/已启用/缺失/版本不匹配).
 // Measured in round 41: whatever the cause, the empty state always said
 //   "没有找到匹配的模组 试试其他名称，或切换模组来源。"
 // which is wrong whenever the status select is the one hiding everything — switching

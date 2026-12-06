@@ -514,18 +514,9 @@
   width: 100%;
   accent-color: var(--green);
 }
-.pdx-downloads {
-  padding: 24px;
-}
-.download-limit {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  color: var(--muted);
-  font-size: 12px;
-}
-.download-limit select {
-  min-width: 120px;
+.catalog-card > .button {
+  align-self: flex-start;
+  margin-bottom: 8px;
 }
 .download-job {
   background: #ffffff05;
@@ -554,48 +545,6 @@
   color: var(--gold);
   white-space: nowrap;
 }
-.pdx-managed h3 {
-  margin: 20px 0 8px;
-  font-size: 13px;
-}
-.pdx-installed-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 14px 0;
-  border-top: 1px solid var(--line);
-  flex-wrap: wrap;
-}
-.pdx-installed-row > div:first-child {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-.pdx-installed-row strong {
-  display: block;
-  font-size: 13px;
-}
-.pdx-installed-row small {
-  display: block;
-  font-size: 11px;
-  color: var(--muted);
-  margin-top: 6px;
-}
-.pdx-installed-row > div:last-child {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-.pdx-validation,
-.pdx-downloads .download-job > p {
-  overflow-wrap: anywhere;
-}
-.catalog-card > .button {
-  align-self: flex-start;
-  margin-bottom: 8px;
-}
-.pdx-storage .path-box span,
 .storage-retained code,
 .storage-target code {
   overflow-wrap: anywhere;

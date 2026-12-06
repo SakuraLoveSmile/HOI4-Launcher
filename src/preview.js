@@ -748,34 +748,6 @@ export function createPreviewApi() {
       account: null,
       items: [],
     }),
-    getAccount: async () => ({
-      status: "signed-out",
-      account: null,
-      remembered: false,
-      canRemember: false,
-      notice: "界面预览不连接账户服务。",
-    }),
-    login: async () => {
-      throw new Error("请在桌面版中登录 Paradox 账户。");
-    },
-    logout: async () => ({
-      status: "signed-out",
-      account: null,
-      remembered: false,
-      canRemember: false,
-      notice: null,
-    }),
-    cancelLogin: async () => true,
-    searchModCatalog: async () => ({
-      items: [],
-      page: 0,
-      pageSize: 12,
-      totalCount: 0,
-      totalPages: 0,
-      source: "unavailable",
-      fetchedAt: null,
-      error: "当前为界面预览；桌面版可浏览真实 Paradox 模组。",
-    }),
     createLocalMod: async () => {
       throw new Error("当前为界面预览，请在桌面版中创建本地模组。");
     },
