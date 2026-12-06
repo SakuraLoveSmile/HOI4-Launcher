@@ -51,6 +51,15 @@ export default function OnboardingPage({ app }) {
   const [bindSaves, setBindSaves] = useState(true);
   const preferences = app.settings?.launcherPreferences || {};
 
+  const loadSnapshot = async () => {
+    try {
+      const value = await api.getOnboardingSnapshot?.();
+      if (value) setSnapshot(value);
+      return value;
+    } catch {
+      return null;
+    }
+  };
   useEffect(() => {
     let alive = true;
     api
@@ -61,6 +70,19 @@ export default function OnboardingPage({ app }) {
       alive = false;
     };
   }, []);
+
+  const changeGameDirectory = async () => {
+    await app.selectGameDirectory?.();
+    await loadSnapshot();
+  };
+  const connectSteam = async () => {
+    await app.connectSteam?.();
+    await loadSnapshot();
+  };
+  const detectAgain = async () => {
+    await app.refresh?.(true);
+    await loadSnapshot();
+  };
 
   if (!snapshot) return <div className="onboarding" />;
 
@@ -75,7 +97,11 @@ export default function OnboardingPage({ app }) {
     setBusy(true);
     setError("");
     try {
-      await savePreferences({ onboardingCompleted: true });
+      const saved = await savePreferences({ onboardingCompleted: true });
+      if (!saved) {
+        setError(t("无法保存引导完成状态，请重试。"));
+        return;
+      }
       openPage("home");
     } catch (failure) {
       setError(failure.message);
@@ -88,9 +114,7 @@ export default function OnboardingPage({ app }) {
     setBusy(true);
     setError("");
     try {
-      const playsetIds = official.playsets
-        .filter((playset) => chosen[playset.id] !== false)
-        .map((playset) => playset.id);
+      const playsetIds = selectedPlaysets.map((playset) => playset.id);
       const result = await importAndBindOnboarding({
         api,
         playsetIds,
@@ -100,7 +124,11 @@ export default function OnboardingPage({ app }) {
       // Binding above already ran against the imported active playset; the state
       // update is only what the dashboard needs to show it.
       if (result.imported?.state) app.setState?.(result.imported.state);
-      await savePreferences({ onboardingCompleted: true });
+      const saved = await savePreferences({ onboardingCompleted: true });
+      if (!saved) {
+        setError(t("无法保存引导完成状态，请重试。"));
+        return;
+      }
       openPage("home");
     } catch (failure) {
       setError(failure.message);
@@ -169,8 +197,15 @@ export default function OnboardingPage({ app }) {
   const userData = snapshot.userData || {};
   const steam = snapshot.steam || {};
   const official = snapshot.official || { playsets: [] };
+  const importedOfficialIds = new Set(
+    (app.settings?.playsets || [])
+      .map((playset) => playset.origin)
+      .filter((origin) => typeof origin === "string" && origin.startsWith("paradox:"))
+      .map((origin) => origin.slice("paradox:".length)),
+  );
   const selectedPlaysets = official.playsets.filter(
-    (playset) => chosen[playset.id] !== false,
+    (playset) =>
+      chosen[playset.id] !== false && !importedOfficialIds.has(playset.id),
   );
   const totalMods = selectedPlaysets.reduce(
     (sum, playset) => sum + (playset.importableCount ?? playset.modCount),
@@ -199,7 +234,7 @@ export default function OnboardingPage({ app }) {
                       type="button"
                       className="ui-btn ui-btn--sm"
                       disabled={busy}
-                      onClick={() => app.selectGameDirectory?.()}
+                      onClick={changeGameDirectory}
                     >
                       {t("更改")}
                     </button>
@@ -260,7 +295,7 @@ export default function OnboardingPage({ app }) {
                   type="button"
                   className="ui-btn"
                   disabled={busy}
-                  onClick={() => app.selectGameDirectory?.()}
+                  onClick={changeGameDirectory}
                 >
                   {t("选择目录")}
                 </button>
@@ -268,7 +303,7 @@ export default function OnboardingPage({ app }) {
                   type="button"
                   className="ui-btn"
                   disabled={busy}
-                  onClick={() => app.refresh?.()}
+                  onClick={detectAgain}
                 >
                   {t("重新检测")}
                 </button>
@@ -322,7 +357,7 @@ export default function OnboardingPage({ app }) {
                   type="button"
                   className="ui-btn ui-btn--gold-outline"
                   disabled={busy}
-                  onClick={() => app.connectSteam?.()}
+                  onClick={connectSteam}
                 >
                   {t("连接 Steam")}
                 </button>
@@ -393,7 +428,11 @@ export default function OnboardingPage({ app }) {
                   <label className="onboarding-option">
                     <input
                       type="checkbox"
-                      checked={chosen[playset.id] !== false}
+                      checked={
+                        !importedOfficialIds.has(playset.id) &&
+                        chosen[playset.id] !== false
+                      }
+                      disabled={importedOfficialIds.has(playset.id)}
                       onChange={(event) =>
                         setChosen((current) => ({
                           ...current,
@@ -414,7 +453,9 @@ export default function OnboardingPage({ app }) {
                           : t("不加载模组")}
                       </span>
                     </span>
-                    {playset.pdxCount ? (
+                    {importedOfficialIds.has(playset.id) ? (
+                      <span className="pill pill-dim">{t("已导入")}</span>
+                    ) : playset.pdxCount ? (
                       <span className="pill pill-warn">
                         {t("{0} 个来自 Paradox Mods，会跳过", {
                           0: playset.pdxCount,

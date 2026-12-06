@@ -1215,5 +1215,19 @@
   "，{0} 个模组等待订阅": ", {0} mods awaiting subscription",
   "去订阅": "Subscribe",
   "已从头开始排查": "Crash triage restarted",
-  "已结束崩溃排查": "Crash triage ended"
+  "已结束崩溃排查": "Crash triage ended",
+  "只改变启动器界面，不改变游戏语言、模组名称或预设内容。": "Changes only the launcher interface, not the game language, mod names or preset contents.",
+  "游戏异常退出": "Game crashed",
+  "附带退出码，点开可以直接排查": "Includes the exit code; open it to start troubleshooting",
+  "创意工坊更新完成": "Workshop updates finished",
+  "下次启动前会列出变化": "Changes are listed before the next launch",
+  "可以开始游戏了": "Ready to play",
+  "等待下载的模组下载完成时提醒": "Notify when waiting Workshop mods finish downloading",
+  "从 GitHub 正式版检查更新，下载后先校验再安装。": "Check GitHub stable releases; downloads are verified before installation.",
+  "生成脱敏的诊断 ZIP，包含报告和最近的日志。": "Create a redacted diagnostic ZIP with the report and recent logs.",
+  "无法保存引导完成状态，请重试。": "Could not save the onboarding completion; try again.",
+  "移除类别筛选": "Remove category filter",
+  "已导入": "Imported",
+  "打开战役档案": "Open campaign",
+  "save games 里已有同名存档，复制后改名为 {0}。": "A save with this name already exists in save games; the copy will be renamed {0}."
 }

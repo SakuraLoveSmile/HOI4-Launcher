@@ -91,3 +91,36 @@ test("settings rows cover the five groups and the game-provided option fields", 
   assert.equal(mode.label, "显示模式");
   assert.ok(rows.some((row) => row.id === "game-option.vsync"));
 });
+
+test("every dynamic settings label and hint exists in the English catalog", async () => {
+  const { english } = await import("../src/i18n-core.mjs");
+  const { settingsRows, SETTINGS_GROUPS } = await import(
+    "../src/features/palette/settings-rows.mjs"
+  );
+  const { GAME_OPTION_LABELS } = await import("../src/game-option-labels.mjs");
+  const rows = settingsRows({
+    settings: { launcherPreferences: { uiScale: 110 } },
+    gameOptions: {
+      layout: [
+        {
+          settings: Object.keys(GAME_OPTION_LABELS).map((name) => ({
+            name,
+            label: name,
+          })),
+        },
+      ],
+    },
+  });
+  const keys = [
+    ...Object.values(SETTINGS_GROUPS),
+    ...Object.values(GAME_OPTION_LABELS),
+    ...rows.flatMap((row) => [
+      row.label,
+      ...(typeof row.hint === "string" ? [row.hint] : []),
+    ]),
+  ];
+  for (const key of new Set(keys)) {
+    if (!/[㐀-鿿]/.test(key)) continue;
+    assert.ok(Object.hasOwn(english, key), "missing English translation: " + key);
+  }
+});

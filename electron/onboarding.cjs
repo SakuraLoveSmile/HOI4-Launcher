@@ -33,7 +33,7 @@ function buildSnapshot({ state, steam, official, saves = [], otherInstalls = [] 
     otherInstalls: otherInstalls.slice(0, 4),
     steam: {
       connected: Boolean(steam?.connected),
-      account: steam?.account || null,
+      account: steam?.account?.name || steam?.account || null,
       subscribedCount: (steam?.items || []).length,
       olderVersionCount: Number(steam?.olderVersionCount || 0),
     },

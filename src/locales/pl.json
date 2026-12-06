@@ -2721,5 +2721,19 @@
   "，{0} 个模组等待订阅": ", {0} modów czeka na subskrypcję",
   "去订阅": "Subskrybuj",
   "已从头开始排查": "Rozpoczęto analizę awarii od nowa",
-  "已结束崩溃排查": "Zakończono analizę awarii"
+  "已结束崩溃排查": "Zakończono analizę awarii",
+  "只改变启动器界面，不改变游戏语言、模组名称或预设内容。": "Zmienia tylko interfejs launchera, nie język gry, nazwy modów ani zawartość list.",
+  "游戏异常退出": "Gra się zawiesiła",
+  "附带退出码，点开可以直接排查": "Zawiera kod wyjścia; otwórz, aby rozpocząć analizę",
+  "创意工坊更新完成": "Aktualizacje Workshop zakończone",
+  "下次启动前会列出变化": "Zmiany zostaną wyświetlone przed następnym uruchomieniem",
+  "可以开始游戏了": "Można grać",
+  "等待下载的模组下载完成时提醒": "Powiadom o zakończeniu pobierania oczekujących modów",
+  "从 GitHub 正式版检查更新，下载后先校验再安装。": "Sprawdza stabilne wersje na GitHubie; pobrania są weryfikowane przed instalacją.",
+  "生成脱敏的诊断 ZIP，包含报告和最近的日志。": "Tworzy oczyszczony diagnostyczny ZIP z raportem i ostatnimi logami.",
+  "无法保存引导完成状态，请重试。": "Nie udało się zapisać ukończenia konfiguracji; spróbuj ponownie.",
+  "移除类别筛选": "Usuń filtr kategorii",
+  "已导入": "Zaimportowano",
+  "打开战役档案": "Otwórz kampanię",
+  "save games 里已有同名存档，复制后改名为 {0}。": "W save games istnieje już zapis o tej nazwie; kopia zostanie zmieniona na {0}."
 }

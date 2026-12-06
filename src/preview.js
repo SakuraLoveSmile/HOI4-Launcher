@@ -4,6 +4,7 @@ const mods = [
     name: "The Road to 56",
     tags: ["扩展内容", "架空历史"],
     supportedVersion: "1.17.*",
+    category: "total-conversion",
     source: "workshop",
   },
   {
@@ -11,6 +12,7 @@ const mods = [
     name: "Kaiserreich",
     tags: ["架空历史", "全面转化"],
     supportedVersion: "1.17.*",
+    category: "total-conversion",
     source: "workshop",
   },
   {
@@ -18,6 +20,7 @@ const mods = [
     name: "State Transfer Tool",
     tags: ["实用工具"],
     supportedVersion: "1.17.*",
+    category: "mechanics",
     source: "workshop",
   },
   {
@@ -25,6 +28,7 @@ const mods = [
     name: "Coloured Buttons",
     tags: ["界面"],
     supportedVersion: "1.16.*",
+    category: "translation",
     source: "workshop",
   },
   {
@@ -32,6 +36,7 @@ const mods = [
     name: "My Radio Collection",
     tags: ["音乐"],
     supportedVersion: "",
+    category: "music",
     source: "local",
   },
 ].map((mod, index) => ({
@@ -202,6 +207,7 @@ const PREVIEW_SCENARIOS = new Set([
   // Onboarding (features/onboarding.md 5): a fresh profile and one without a game.
   "onboarding-fresh",
   "onboarding-no-game",
+  "workshop-waiting",
 ]);
 
 function previewScenario() {
@@ -224,6 +230,8 @@ export function createPreviewApi() {
   const dropDebug = { undoCalls: 0, playsetId: null, playsetSeq: 0 };
   if (typeof window !== "undefined") window.__ironcladPreviewDrop = dropDebug;
   let previewCampaigns = [];
+  let previewOnboardingSteam = false;
+  let previewOnboardingGame = false;
   try {
     performanceEnabled =
       localStorage.getItem("ironclad-preview-performance") !== "disabled";
@@ -415,12 +423,42 @@ export function createPreviewApi() {
         ...state.settings.launcherPreferences,
         onboardingCompleted: false,
       };
-      state.game = { found: false, directory: null, version: null };
+      if (!previewOnboardingGame)
+        state.game = { found: false, directory: null, version: null };
     }
     if (scenario === "launch-blocked") {
       state.mods = state.mods.map((mod) =>
         mod.id === "demo-state" ? { ...mod, available: false } : mod,
       );
+    } else if (scenario === "workshop-waiting") {
+      state.settings.playsets = state.settings.playsets.map((playset) =>
+        playset.id === state.settings.activePlaysetId
+          ? {
+              ...playset,
+              modOrder: [
+                ...new Set([
+                  ...(playset.modOrder || playset.modIds || []),
+                  "workshop:9001",
+                ]),
+              ],
+              modIds: [
+                ...new Set([...(playset.modIds || []), "workshop:9001"]),
+              ],
+            }
+          : playset,
+      );
+      state.mods = [
+        ...state.mods,
+        {
+          id: "workshop:9001",
+          name: "下载中的模组",
+          source: "workshop",
+          supportedVersion: "1.17.*",
+          category: "mechanics",
+          available: true,
+          compatibility: "compatible",
+        },
+      ];
     } else if (scenario === "running") {
       state.launchStatus = {
         running: true,
@@ -439,6 +477,8 @@ export function createPreviewApi() {
     return state;
   }
   const saveSettings = async (patch) => {
+    if (window.__ironcladPreviewOnboarding?.failSave)
+      throw new Error("模拟保存失败");
     settings = normalize({ ...settings, ...patch });
     try {
       localStorage.setItem("ironclad-preview", JSON.stringify(settings));
@@ -747,8 +787,37 @@ export function createPreviewApi() {
       throw new Error("界面预览不能发布模组。");
     },
     getPublishStatus: async () => null,
-    getSteamState: async () => ({ connected: false, account: null, items: [] }),
+    getSteamState: async () =>
+      scenario === "workshop-waiting"
+        ? {
+            connected: true,
+            account: { name: "you", steamId: "76561198000000000" },
+            items: [
+              {
+                id: "9001",
+                name: "下载中的模组",
+                downloading: true,
+                downloadedBytes: 42,
+                totalBytes: 100,
+              },
+            ],
+          }
+        : previewOnboardingSteam
+          ? {
+              connected: true,
+              account: { name: "you", steamId: "76561198000000000" },
+              items: [],
+            }
+          : { connected: false, account: null, items: [] },
     connectSteam: async () => {
+      if (scenario === "onboarding-no-game") {
+        previewOnboardingSteam = true;
+        return {
+          connected: true,
+          account: { name: "you", steamId: "76561198000000000" },
+          items: [],
+        };
+      }
       throw new Error("当前为界面预览，请在桌面版中连接 Steam。");
     },
     disconnectSteam: async () => ({
@@ -800,10 +869,13 @@ export function createPreviewApi() {
       warnings: ["当前为界面预览，下面显示的是示例预设。"],
     }),
     importOfficialPlaysets: async (ids) => {
+      if (window.__ironcladPreviewOnboarding?.failImport)
+        throw new Error("模拟导入失败");
       if (!ids.includes("official-demo")) throw new Error("请选择示例预设。");
       const playset = {
         id: crypto.randomUUID(),
         name: "官方预设（示例）",
+        origin: "paradox:official-demo",
         modOrder: ["demo-road", "demo-state"],
         modIds: ["demo-road"],
         disabledDlcIds: ["dlc/sabaton.dlc"],
@@ -885,12 +957,19 @@ export function createPreviewApi() {
       throw new Error("请在桌面版中保存预设文件，或复制 JSON。");
     },
     selectGameDirectory: async () => {
+      if (scenario === "onboarding-fresh" || scenario === "onboarding-no-game") {
+        previewOnboardingGame = true;
+        await saveSettings({ gameDirectory: "D:\Games\HOI4 Preview" });
+        return getState();
+      }
       throw new Error("当前为界面预览，请在桌面版中选择游戏目录。");
     },
     getOnboardingSnapshot: async () => {
       // Reuse the scenario-aware state so the no-game scene really has no game.
       const state = await getState();
       const fresh = scenario === "onboarding-fresh";
+      const noGame = scenario === "onboarding-no-game";
+      const steamConnected = fresh || (noGame && previewOnboardingSteam);
       return {
         game: {
           found: Boolean(state.game?.found),
@@ -913,26 +992,29 @@ export function createPreviewApi() {
             ]
           : [],
         steam: {
-          connected: true,
-          account: "you",
-          subscribedCount: (state.mods || []).filter(
-            (mod) => mod.source === "workshop",
-          ).length,
-          olderVersionCount: 1,
+          connected: steamConnected,
+          account: steamConnected ? "you" : null,
+          subscribedCount: steamConnected
+            ? (state.mods || []).filter((mod) => mod.source === "workshop")
+                .length
+            : 0,
+          olderVersionCount: steamConnected ? 1 : 0,
         },
-        official: {
-          found: true,
-          playsets: [
-            {
-              id: "official-demo",
-              name: "官方示例",
-              modCount: 3,
-              importableCount: 2,
-              pdxCount: 1,
-              lastUsedAt: "2026-11-20",
-            },
-          ],
-        },
+        official: fresh
+          ? {
+              found: true,
+              playsets: [
+                {
+                  id: "official-demo",
+                  name: "官方示例",
+                  modCount: 3,
+                  importableCount: 2,
+                  pdxCount: 1,
+                  lastUsedAt: "2026-11-20",
+                },
+              ],
+            }
+          : { found: false, playsets: [] },
         recentSaves: fresh
           ? [
               { filename: "铁人.hoi4", modifiedAt: "2026-12-01T10:00:00Z" },
@@ -987,7 +1069,40 @@ export function createPreviewApi() {
             dlc: { required: 0, missing: [] },
           },
         };
-      if (lower.endsWith(".hoi4"))
+      if (lower.endsWith(".hoi4")) {
+        const existing = lower.includes("existing");
+        if (existing) {
+          previewCampaigns = [
+            {
+              id: "campaign-existing",
+              name: "旧战役",
+              filename: "existing.hoi4",
+              country: "CHI",
+              gameDate: "1936.1.1",
+              notes: "",
+              createdAt: new Date().toISOString(),
+              updatedAt: new Date().toISOString(),
+              environment: {
+                playset: {
+                  id: settings.activePlaysetId,
+                  name:
+                    settings.playsets.find(
+                      (item) => item.id === settings.activePlaysetId,
+                    )?.name || "",
+                },
+                gameVersion: "1.19.4",
+              },
+              playtime: { totalMs: 0, lastPlayedAt: null },
+              comparison: [],
+              status: { kind: "new" },
+              available: true,
+              history: [],
+              backups: [],
+              instanceId: "default",
+              userData: "示例文档目录 / Hearts of Iron IV",
+            },
+          ];
+        }
         return {
           token: "preview-save",
           kind: "save",
@@ -999,10 +1114,14 @@ export function createPreviewApi() {
               version: "1.19.4",
               modNames: [],
             },
-            insideSaveGames: true,
-            existingCampaign: null,
+            insideSaveGames: false,
+            renamedTo: "China_1.hoi4",
+            existingCampaign: existing
+              ? { id: "campaign-existing", name: "旧战役" }
+              : null,
           },
         };
+      }
       throw new Error("不能导入这种文件。");
     },
     commitDrop: async (input) => {

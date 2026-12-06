@@ -54,6 +54,13 @@ try {
     await page.getByText("同时添加另一个游戏版本", { exact: true }).isVisible(),
     "step 1 offers the second detected installation",
   );
+  // P1-1: the app bag must forward selectGameDirectory and the page must re-read the
+  // snapshot so the new path is visible instead of staying on stale data.
+  await page.getByRole("button", { name: "更改", exact: true }).click();
+  await page.waitForFunction(() =>
+    document.querySelector(".onboarding-check__path")?.textContent?.includes("HOI4 Preview"),
+  );
+  check(true, "changing the game directory refreshes the onboarding snapshot");
   await page.screenshot({ path: path.join(output, "onboarding-step-1.png") });
 
   await page.getByRole("button", { name: "下一步", exact: true }).click();
@@ -102,6 +109,34 @@ try {
   await page.getByRole("heading", { name: "欢迎使用 IRONCLAD" }).waitFor();
   check(true, "the settings button re-opens the wizard");
 
+  // Re-running must not import the same official playset again.
+  await page
+    .locator(".onboarding-options input[type=checkbox]")
+    .first()
+    .uncheck();
+  await page.getByRole("button", { name: "下一步", exact: true }).click();
+  await page.getByText("Steam 已连接", { exact: true }).waitFor();
+  await page.getByRole("button", { name: "下一步", exact: true }).click();
+  await page.getByText("已导入", { exact: true }).waitFor();
+  check(
+    await page.locator(".onboarding-options input[type=checkbox]").first().isDisabled(),
+    "an already imported official playset is disabled",
+  );
+  await page.getByRole("button", { name: "开始使用", exact: true }).click();
+  await page.locator(".home").waitFor();
+  const importedCount = await page.evaluate(
+    () =>
+      JSON.parse(localStorage.getItem("ironclad-preview")).playsets.filter(
+        (playset) =>
+          typeof playset.origin === "string" &&
+          playset.origin.startsWith("paradox:"),
+      ).length,
+  );
+  check(
+    importedCount === 1,
+    "re-running the wizard does not import the official playset twice",
+  );
+
   // No game: step 1 cannot continue, but skipping still works.
   await page.goto(origin + "/?scenario=onboarding-no-game");
   await page.getByText("没有找到游戏", { exact: true }).waitFor();
@@ -113,6 +148,68 @@ try {
   await page.getByRole("button", { name: "跳过，之后在设置里补", exact: true }).click();
   await page.locator(".home").waitFor();
   check(true, "skipping works without a game");
+
+  // P1-1/P1-2: selecting a directory and connecting Steam both refresh the snapshot;
+  // the no-game fixture starts disconnected with no official playsets.
+  await page.goto(origin + "/?scenario=onboarding-no-game");
+  await page.getByText("没有找到游戏", { exact: true }).waitFor();
+  await page.getByRole("button", { name: "选择目录", exact: true }).click();
+  await page.getByRole("button", { name: "下一步", exact: true }).waitFor();
+  check(
+    (await page.getByRole("button", { name: "下一步", exact: true }).isDisabled()) === false,
+    "choosing a directory refreshes the no-game snapshot",
+  );
+  await page.getByRole("button", { name: "下一步", exact: true }).click();
+  await page.getByText("还没连接 Steam", { exact: true }).waitFor();
+  check(true, "the no-game fixture starts with Steam disconnected");
+  await page.getByRole("button", { name: "连接 Steam", exact: true }).click();
+  await page.getByText("Steam 已连接", { exact: true }).waitFor();
+  check(true, "connecting Steam refreshes the onboarding snapshot");
+  await page.getByRole("button", { name: "跳过，之后在设置里补", exact: true }).click();
+  await page.locator(".home").waitFor();
+  check(true, "skipping works after recovering from the no-game state");
+
+  // A failed import leaves the wizard usable and offers the documented fallback.
+  await page.evaluate(() => localStorage.removeItem("ironclad-preview"));
+  await page.goto(origin + "/?scenario=onboarding-fresh");
+  await page.getByRole("heading", { name: "欢迎使用 IRONCLAD" }).waitFor();
+  await page.evaluate(() => {
+    window.__ironcladPreviewOnboarding.failImport = true;
+  });
+  await page
+    .locator(".onboarding-options input[type=checkbox]")
+    .first()
+    .uncheck();
+  await page.getByRole("button", { name: "下一步", exact: true }).click();
+  await page.getByText("Steam 已连接", { exact: true }).waitFor();
+  await page.getByRole("button", { name: "下一步", exact: true }).click();
+  await page.getByRole("button", { name: "开始使用", exact: true }).click();
+  await page.getByText("模拟导入失败", { exact: false }).waitFor();
+  check(
+    await page.getByRole("button", { name: "仍然开始使用", exact: true }).isVisible(),
+    "a failed import offers the still-start fallback",
+  );
+  await page.getByRole("button", { name: "仍然开始使用", exact: true }).click();
+  await page.locator(".home").waitFor();
+  check(true, "the fallback writes completion and reaches the dashboard");
+
+  // A completion write failure must be visible and must not navigate away.
+  await page.goto(origin + "/?scenario=onboarding-fresh");
+  await page.getByRole("heading", { name: "欢迎使用 IRONCLAD" }).waitFor();
+  await page.evaluate(() => {
+    window.__ironcladPreviewOnboarding.failSave = true;
+  });
+  await page.getByRole("button", { name: "跳过，之后在设置里补", exact: true }).click();
+  await page
+    .getByText("无法保存引导完成状态，请重试。", { exact: true })
+    .waitFor();
+  check(
+    (await page.locator(".home").count()) === 0,
+    "a completion save failure stays in the wizard and shows the error",
+  );
+  await page.evaluate(() => {
+    window.__ironcladPreviewOnboarding.failSave = false;
+  });
 
   check(errors.length === 0, "no page errors: " + errors.join(" | "));
 } finally {

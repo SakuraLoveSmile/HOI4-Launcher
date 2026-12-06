@@ -53,7 +53,9 @@ export default function SteamSettings({ app }) {
           <div className="settings-row__label">
             <span className="settings-row__name">
               {connected
-                ? t("已连接 Steam · {0}", { 0: steam.account || "" })
+                ? t("已连接 Steam · {0}", {
+                    0: steam.account?.name || steam.account || "",
+                  })
                 : t("未连接 Steam")}
             </span>
           </div>

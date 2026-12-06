@@ -2721,5 +2721,19 @@
   "，{0} 个模组等待订阅": ", {0} Mods warten auf ein Abonnement",
   "去订阅": "Abonnieren",
   "已从头开始排查": "Fehlersuche neu gestartet",
-  "已结束崩溃排查": "Fehlersuche beendet"
+  "已结束崩溃排查": "Fehlersuche beendet",
+  "只改变启动器界面，不改变游戏语言、模组名称或预设内容。": "Ändert nur die Launcher-Oberfläche, nicht die Spielsprache, Mod-Namen oder Preset-Inhalte.",
+  "游戏异常退出": "Spielabsturz",
+  "附带退出码，点开可以直接排查": "Mit Exit-Code; öffnen, um direkt zu prüfen",
+  "创意工坊更新完成": "Workshop-Updates abgeschlossen",
+  "下次启动前会列出变化": "Änderungen werden vor dem nächsten Start aufgelistet",
+  "可以开始游戏了": "Bereit zum Spielen",
+  "等待下载的模组下载完成时提醒": "Benachrichtigen, wenn wartende Mods fertig geladen sind",
+  "从 GitHub 正式版检查更新，下载后先校验再安装。": "Stabile GitHub-Versionen prüfen; Downloads werden vor der Installation verifiziert.",
+  "生成脱敏的诊断 ZIP，包含报告和最近的日志。": "Erstellt ein bereinigtes Diagnose-ZIP mit Bericht und letzten Logs.",
+  "无法保存引导完成状态，请重试。": "Der Abschluss der Einrichtung konnte nicht gespeichert werden. Versuche es erneut.",
+  "移除类别筛选": "Kategoriefilter entfernen",
+  "已导入": "Importiert",
+  "打开战役档案": "Kampagne öffnen",
+  "save games 里已有同名存档，复制后改名为 {0}。": "In save games gibt es bereits einen Spielstand mit diesem Namen; die Kopie wird in {0} umbenannt."
 }

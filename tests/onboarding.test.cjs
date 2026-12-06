@@ -20,7 +20,12 @@ const state = {
 test("the snapshot mirrors the state the wizard needs", () => {
   const snapshot = buildSnapshot({
     state,
-    steam: { connected: true, account: "me", items: [{}, {}], olderVersionCount: 1 },
+    steam: {
+      connected: true,
+      account: { name: "me", steamId: "76561198000000000" },
+      items: [{}, {}],
+      olderVersionCount: 1,
+    },
     official: {
       playsets: [
         { id: "a", name: "甲", modIds: ["1", "2"], pdxCount: 1, lastUsedAt: "2026-12-01" },
@@ -40,6 +45,7 @@ test("the snapshot mirrors the state the wizard needs", () => {
   });
   assert.equal(snapshot.userData.saveCount, 2);
   assert.equal(snapshot.userData.descriptorCount, 3);
+  assert.equal(snapshot.steam.account, "me");
   assert.equal(snapshot.steam.subscribedCount, 2);
   assert.equal(snapshot.steam.olderVersionCount, 1);
   assert.equal(snapshot.official.found, true);

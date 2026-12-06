@@ -124,6 +124,7 @@
       "src/language-info.json",
       "src/workshop-filters.json",
       "src/*.mjs",
+      "src/features/**/*.mjs",
       "assets/icon.ico",
       "package.json",
       "assets/tray.png",
