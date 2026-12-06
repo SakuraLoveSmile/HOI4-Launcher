@@ -578,7 +578,9 @@ Paradox 界面入口按合同 16.1 全部撤掉（目录、账户、存储位置
 
 第一轮失败及修复：① 启动器夹具里模组描述文件写错目录（应在 Paradox 用户目录的 `mod/` 而不是文档目录），导致模组全被当成“已移除”；② 停用问题模组时先用了 `app.updateMods`，在页面拿到的 app 上是空值、失败静默；改成直接 `api.saveSettings` 写回播放集；③ 页面在 Playwright 里点击「启动测试」时 React 的 onClick 不执行（元素可点、原生监听器能收到事件），测试改为直接调用同一个 IPC，这条留在未验收项里请人工在客户端点一次确认；④ 4 个模组的回答序列原本以为会出现确认轮，实际“单独启用并崩溃”会直接确认，改成第 2 轮答“没崩了”走确认轮。
 
-未验收项：`npm run build`（macOS 卡在 Windows 专有步骤）、`npm run test:desktop`、系统通知点击入口、命令面板入口（按计划在 P4d）。已知偏差：「结束排查」「从头开始」没接撤销提示栈；启动区排查中状态是整块替换，逐项样式与参考图有差距；「组内继续排查」有按钮和服务逻辑，但没有界面走查。
+未验收项：`npm run build`（macOS 卡在 Windows 专有步骤）、`npm run test:desktop`、系统通知点击入口、命令面板入口（按计划在 P4d）。已知偏差：启动区排查中状态是整块替换，逐项样式与参考图有差距。
+
+**2026-12-06 补齐撤销与组内走查**：`TriagePage` 的「从头开始」「结束排查」成功后分别压入撤销记录「已从头开始排查」「已结束崩溃排查」，`scope="triage"`；撤销调用 `api.restoreCrashTriage(previous)` 并刷新。`start/answer/step-back/restart/end/withinGroup` 每次写操作后 `recordWrite("triage")`，旧记录立即失效；页面内的停用/恢复属于播放集写入，不误伤 triage 记录。`test:triage-ui` 新增「从头开始 → 撤销恢复上一轮」「结束排查 → 撤销恢复会话」「多模组组内继续排查 → 第 1 轮只启用固定模组 → 回答确认固定模组」走查，**17 项通过**（原 11 项 + 6 项）。证据在 `test-results/roadmap-3/p4-tails/`。
 
 证据：`test-results/roadmap-3/p4c/verification-summary.json`、`triage-found.png`、`triage-round.png`、`logs/`。
 
@@ -596,7 +598,9 @@ Paradox 界面入口按合同 16.1 全部撤掉（目录、账户、存储位置
 
 第一轮失败及修复：① **命令面板打不开、整个外壳区域按钮失灵** —— `commands.js` 把 `when` 写成布尔值，建索引时 `entry.when()` 抛 TypeError，React 树被错误边界接管，外壳的合成事件全部失效；改成布尔与函数都接受。**这也是 P4c 遗留的「启动区启动测试按钮点不动」的真正原因**。② Esc 关不掉面板 —— 打开后没把焦点移进面板，且关闭函数声明在 effect 之后（TDZ）；改成打开即聚焦 + 文档级 Esc 监听。③ 拼音提示行不显示 —— `useI18n().locale` 是 BCP-47（zh-CN），应按 `language`（zh-hans/zh-hant）判断。④ 快捷键接上后整页白屏 —— effect 依赖数组引用了后面才声明的 `canLaunch`/`launch`（TDZ），把 effect 移到声明之后。
 
-未验收项：`npm run build`（macOS 卡在 Windows 专有步骤）、`npm run test:desktop`、真实桌面版里的 Ctrl+P 与 ⌘K。已知偏差：空查询的“最近使用”只记本次运行内执行过的条目，没有补齐到 4 条；设置项条目（需要稳定行 id）与模组条目的“清筛选 + 滚动闪烁”尚未做；Ctrl+P 在预览里只能退化为聚焦。
+未验收项：`npm run build`（macOS 卡在 Windows 专有步骤）、`npm run test:desktop`、真实桌面版里的 Ctrl+P 与 ⌘K。已知偏差：无（本轮补齐下述三项）。
+
+**2026-12-06 补齐 P4d 尾巴**：空查询改为只显示「最近使用」——本次运行最近 5 条、按 id 去重，新的在前；不足 4 条时用「启动游戏」「模组管理」、当前播放集、「检查创意工坊更新」补齐（不可用条目跳过），不写设置，键盘 ↑↓/Enter 可用。无结果时显示「没有找到“{查询}”。」并提供「在发现模组里搜索“{查询}”」，执行后 `openPage("discover", { search })`，`SteamWorkshop` 消费搜索参数。新增 `src/features/palette/settings-rows.mjs` 中央行清单（五组、含游戏版本提供的动态字段），命令面板生成「设置 › 组 › 行」条目，执行后 `openPage("settings", { group, focus })`；`SettingsPage` 按 `focus` 滚动 `[data-setting]` 并加 `is-flashing`（约 1 秒淡出）。模组条目执行后清筛选、滚动并闪烁库行，当前播放集成员行同时闪烁。`App.openDockPlayset` 先聚焦再调用 `showPicker()`，失败才回退到 focus；`test:palette-ui` 增加空查询、设置跳转、模组跳转与 Ctrl+P 断言，**24 项通过**；Node 新增 `palette-rows` 3 项。证据在 `test-results/roadmap-3/p4-tails/`。
 
 证据：`test-results/roadmap-3/p4d/verification-summary.json`、`palette-qh.png`、`palette-triage.png`、`palette-closed.png`、`logs/`。
 
@@ -612,7 +616,9 @@ Paradox 界面入口按合同 16.1 全部撤掉（目录、账户、存储位置
 
 第一轮失败及修复：① **第二次拖入“没反应”** —— 实际是测试等到了「正在识别…」的加载对话框就断言类型文案；改成等检查列表出现再断言。② `main-migration` 全线失败 —— 主进程新增 `./drop-import.cjs`，测试模块假件里没有，补假件恢复。③ preload 通道测试失败 —— `getDroppedFilePath` 不走 IPC，按合同 12.1 给它豁免并写明理由。④ `dependencies` 里带空格的名称被拆成两个 —— 改成先取引号内的整串。
 
-未验收项：`npm run build`（macOS 卡在 Windows 专有步骤）、`npm run test:desktop`、Windows 上真实拖放的路径解析。已知偏差：加载中的取消按钮没做；完成提示的“查看 / 去订阅”链接没做；“加入当前播放集”的插入位置按末尾处理（没有按加载顺序参考插到指定成员之后）。
+未验收项：`npm run build`（macOS 卡在 Windows 专有步骤）、`npm run test:desktop`、Windows 上真实拖放的路径解析。已知偏差：无（本轮补齐下述三项）。
+
+**2026-12-06 补齐 P4e 尾巴**：`inspectProject` 按描述文件声明顺序返回 `insertAfter`（最后一个属于当前播放集的参考，没有则 null）；确认框显示「导入后加入“{播放集}”，排在 {名称} 之后」。项目提交成功后由渲染层插入并启用，压全局撤销记录：撤销先恢复播放集快照，再调用 `drop:undo`；完成提示带「查看」。播放集导入在 `switchTo:false` 时恢复原播放集，完成提示带有未订阅成员时显示「去订阅」（先切到导入的播放集，再打开发现页的「补齐当前播放集」），否则「查看」；撤销切回原播放集后 `drop:undo`。存档完成后「查看」打开战役档案并选中该战役（`CampaignsPage` 消费 `campaignId`）。识别中关闭对话框会递增请求序号，晚到结果被丢弃，再次拖入可正常开始。`test:drop-import-ui` **23 项通过**；Node 新增 `insertAfter` 2 项与 `drop-placement` 2 项。证据在 `test-results/roadmap-3/p4-tails/`。
 
 证据：`test-results/roadmap-3/p4e/verification-summary.json`、`drop-overlay.png`、`drop-confirm.png`、`drop-playset.png`、`drop-done.png`、`logs/`。
 
