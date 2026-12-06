@@ -84,6 +84,7 @@ try {
   }
 
   let passes = 0;
+  let references = new Map();
   const triage = createCrashTriageService({
     storageDirectory: path.join(root, "triage"),
     context: async () => ({
@@ -91,7 +92,7 @@ try {
       playsetId: "default",
       playsetName: "我的 1936",
       mods: modIds.map((id) => ({ id, enabled: true, name: id })),
-      references: new Map(),
+      references,
       order: modIds,
       disabledDlcIds: null,
       crash: { code: 3, durationMs: 6 * 60000 },
@@ -301,6 +302,55 @@ try {
   await page.getByRole("button", { name: "退回上一轮", exact: true }).click();
   await page.getByRole("heading", { name: /第 3 轮 · 确认/ }).waitFor();
   check(true, "stepping back re-opens the confirmation round");
+
+  // P4c: restart offers an undo record and restore returns the previous round.
+  await page.getByRole("button", { name: "从头开始", exact: true }).click();
+  await page.getByRole("heading", { name: "还有 4 组嫌疑", exact: true }).waitFor();
+  await page.getByText("已从头开始排查", { exact: true }).waitFor();
+  check(true, "restart pushes the triage undo toast");
+  await page
+    .locator(".ui-undo__item")
+    .getByRole("button", { name: "撤销", exact: true })
+    .click();
+  await page.getByRole("heading", { name: /第 3 轮 · 确认/ }).waitFor();
+  check(true, "undoing restart restores the previous round");
+
+  // P4c: ending triage is undoable as well.
+  await page.getByRole("button", { name: "结束排查", exact: true }).click();
+  await page.getByRole("heading", { level: 1, name: "模组管理" }).waitFor();
+  await page.getByText("已结束崩溃排查", { exact: true }).waitFor();
+  await page
+    .locator(".ui-undo__item")
+    .getByRole("button", { name: "撤销", exact: true })
+    .click();
+  await until(async () => (await triage.state())?.status === "running");
+  check(true, "undoing end restores the running session");
+  await page.getByRole("button", { name: "找出导致崩溃的模组", exact: true }).click();
+  await page.getByRole("heading", { name: /第 3 轮 · 确认/ }).waitFor();
+  check(true, "the restored session is shown again");
+
+  // P4c: a found multi-mod group can be narrowed within the group. The first round
+  // enables only the pinned module (the one referenced by another member).
+  references = new Map([[modIds[0], [modIds[1]]]]);
+  await triage.end();
+  await triage.start({ playsetId: "default" });
+  await page.getByRole("heading", { name: "还有 3 组嫌疑", exact: true }).waitFor();
+  await answer("还会崩");
+  await page.getByRole("heading", { name: "还有 2 组嫌疑", exact: true }).waitFor();
+  await answer("还会崩");
+  await page.getByRole("heading", { name: /找到了/ }).waitFor();
+  await page
+    .getByRole("button", { name: "在这一组里继续排查", exact: true })
+    .click();
+  await page.getByRole("heading", { name: /第 1 轮 · 只启用固定模组/ }).waitFor();
+  check(
+    (await page.locator(".triage-pills .triage-pill.is-on").allInnerTexts()).join(",") ===
+      "模组1",
+    "the within-group round enables only the pinned module",
+  );
+  await answer("还会崩");
+  await page.getByRole("heading", { name: /找到了：模组1/ }).waitFor();
+  check(true, "the within-group round can confirm the pinned module");
 
   check(errors.length === 0, "no page errors: " + errors.join(" | "));
   check(external.length === 0, "no external requests: " + external.join(" | "));

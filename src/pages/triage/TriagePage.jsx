@@ -12,6 +12,7 @@ import { useI18n } from "../../i18n.jsx";
 import { api } from "../../app/env.js";
 import { openPage } from "../../app/navigation.js";
 import { deriveTriage, roundModIds } from "../../features/triage/triage.mjs";
+import { pushUndo, recordWrite } from "../../app/undo.js";
 import "./triage.css";
 
 const minutes = (value) => Math.max(1, Math.round((value || 0) / 60000));
@@ -65,12 +66,46 @@ export default function TriagePage({ app }) {
     return t("{0} + {1} 个模组", { 0: names[0], 1: names.length - 1 });
   };
 
-  async function action(kind, task) {
+  async function action(kind, task, { triageWrite = true } = {}) {
     return perform("triage-" + kind, async () => {
       const result = await task();
+      // Every triage write invalidates the previous restart/end undo record. A
+      // playset write made from this page (disable/enable) must not.
+      if (triageWrite) recordWrite("triage");
       await refresh();
       return result;
     });
+  }
+
+  async function restart() {
+    const result = await action("restart", () => api.restartCrashTriage());
+    if (!result?.previous) return result;
+    pushUndo({
+      label: t("已从头开始排查"),
+      scope: "triage",
+      apply: async () => {
+        await api.restoreCrashTriage(result.previous);
+        recordWrite("triage");
+        await refresh();
+      },
+    });
+    return result;
+  }
+
+  async function endTriage() {
+    const result = await action("end", () => api.endCrashTriage());
+    if (result?.previous)
+      pushUndo({
+        label: t("已结束崩溃排查"),
+        scope: "triage",
+        apply: async () => {
+          await api.restoreCrashTriage(result.previous);
+          recordWrite("triage");
+          await refresh();
+        },
+      });
+    openPage("mods");
+    return result;
   }
 
   const answers = session?.history?.length || 0;
@@ -134,15 +169,19 @@ export default function TriagePage({ app }) {
     if (!current) return;
     const next = (current.modIds || []).filter((id) => !ids.includes(id));
     setUndoIds(current.modIds || []);
-    await action("disable", async () => {
-      const state = await api.getState();
-      await api.saveSettings({
-        playsets: state.settings.playsets.map((item) =>
-          item.id === current.id ? { ...item, modIds: next } : item,
-        ),
-      });
-      return true;
-    });
+    await action(
+      "disable",
+      async () => {
+        const state = await api.getState();
+        await api.saveSettings({
+          playsets: state.settings.playsets.map((item) =>
+            item.id === current.id ? { ...item, modIds: next } : item,
+          ),
+        });
+        return true;
+      },
+      { triageWrite: false },
+    );
     setDisabled(true);
   }
 
@@ -183,7 +222,7 @@ export default function TriagePage({ app }) {
               type="button"
               className="ui-btn ui-btn--sm"
               disabled={busy}
-              onClick={() => action("restart", () => api.restartCrashTriage())}
+              onClick={restart}
             >
               {t("从头开始")}
             </button>
@@ -191,12 +230,7 @@ export default function TriagePage({ app }) {
               type="button"
               className="ui-btn ui-btn--sm"
               disabled={busy}
-              onClick={() =>
-                action("end", async () => {
-                  await api.endCrashTriage();
-                  openPage("mods");
-                })
-              }
+              onClick={endTriage}
             >
               {t("结束排查")}
             </button>
@@ -363,18 +397,22 @@ export default function TriagePage({ app }) {
                   className="ui-btn ui-btn--link"
                   disabled={busy || !undoIds}
                   onClick={() =>
-                    action("enable", async () => {
-                      const state = await api.getState();
-                      await api.saveSettings({
-                        playsets: state.settings.playsets.map((item) =>
-                          item.id === session.source.playsetId
-                            ? { ...item, modIds: undoIds }
-                            : item,
-                        ),
-                      });
-                      setDisabled(false);
-                      return true;
-                    })
+                    action(
+                      "enable",
+                      async () => {
+                        const state = await api.getState();
+                        await api.saveSettings({
+                          playsets: state.settings.playsets.map((item) =>
+                            item.id === session.source.playsetId
+                              ? { ...item, modIds: undoIds }
+                              : item,
+                          ),
+                        });
+                        setDisabled(false);
+                        return true;
+                      },
+                      { triageWrite: false },
+                    )
                   }
                 >
                   <Undo2 aria-hidden="true" size={13} />
