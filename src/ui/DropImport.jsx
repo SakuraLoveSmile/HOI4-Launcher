@@ -12,6 +12,8 @@ import {
 } from "lucide-react";
 import { useI18n } from "../i18n.jsx";
 import { api } from "../app/env.js";
+import { recordWrite, pushUndo } from "../app/undo.js";
+import { placeImportedMod } from "../features/drop/placement.mjs";
 import Dialog from "./Dialog.jsx";
 import "./drop-import.css";
 
@@ -53,8 +55,8 @@ export default function DropImport({ app }) {
   const [inspection, setInspection] = useState(null);
   const [name, setName] = useState("");
   const [options, setOptions] = useState({});
-  const [toast, setToast] = useState(null);
   const depth = useRef(0);
+  const inspectSeq = useRef(0);
   const blocked = Boolean(
     app.modal || app.campaignReview || app.changesOpen || app.paletteOpen,
   );
@@ -94,10 +96,13 @@ export default function DropImport({ app }) {
         return;
       }
       const path = api.getDroppedFilePath?.(files[0]) || "";
+      const request = ++inspectSeq.current;
       setBusy(t("正在识别 {0}…", { 0: files[0].name }));
       setError("");
       try {
         const result = await api.inspectDrop(path);
+        // Closing the loading dialog or starting a newer drag invalidates this reply.
+        if (request !== inspectSeq.current) return;
         setInspection(result);
         setOptions({
           addToPlayset: true,
@@ -111,13 +116,14 @@ export default function DropImport({ app }) {
               : files[0].name.replace(/\.[^.]+$/, "")),
         );
       } catch (failure) {
+        if (request !== inspectSeq.current) return;
         setError(
           String(failure?.message || "").includes("不能导入")
             ? t("不能导入这种文件。可以拖入模组 ZIP 或文件夹、播放集 JSON、.hoi4 存档。")
             : failure.message,
         );
       } finally {
-        setBusy("");
+        if (request === inspectSeq.current) setBusy("");
       }
     };
     window.addEventListener("dragenter", onEnter);
@@ -135,6 +141,11 @@ export default function DropImport({ app }) {
   const close = () => {
     setInspection(null);
     setError("");
+  };
+
+  const cancelInspection = () => {
+    inspectSeq.current += 1;
+    setBusy("");
   };
 
   const rowsFor = () => {
@@ -275,23 +286,139 @@ export default function DropImport({ app }) {
   const commit = async () => {
     setBusy(t("正在导入…"));
     try {
+      const beforeActive = app.settings?.activePlaysetId || null;
+      const beforePlayset = app.active ? structuredClone(app.active) : null;
       const result = await api.commitDrop({
         token: inspection.token,
         name: name.trim(),
         options,
       });
       close();
-      if (options.switchTo === false && inspection.kind === "playset")
-        app.closePalette?.();
-      setToast({
-        text:
-          inspection.kind === "project"
-            ? t("已导入本地项目“{0}”", { 0: name.trim() })
-            : inspection.kind === "playset"
-              ? t("已导入播放集“{0}”", { 0: name.trim() })
-              : t("已绑定到战役档案：{0}", { 0: name.trim() }),
-        undoToken: result.undoToken,
-      });
+      let text =
+        inspection.kind === "project"
+          ? t("已导入本地项目“{0}”", { 0: name.trim() })
+          : inspection.kind === "playset"
+            ? t("已导入播放集“{0}”", { 0: name.trim() })
+            : t("已绑定到战役档案：{0}", { 0: name.trim() });
+      let link = null;
+      let undo = null;
+      let added = false;
+      let scope = null;
+      if (inspection.kind === "project") {
+        // Contract 12.3/5.3: the renderer adds and enables the project; the main
+        // process only created it. insertAfter came from the declared references.
+        if (
+          options.addToPlayset !== false &&
+          beforePlayset &&
+          result.modId
+        ) {
+          try {
+            const next = placeImportedMod(
+              beforePlayset,
+              result.modId,
+              inspection.project?.insertAfter?.modId,
+            );
+            const settings = await api.saveSettings({
+              playsets: (app.settings?.playsets || []).map((playset) =>
+                playset.id === next.id ? next : playset,
+              ),
+            });
+            app.setState?.((previous) =>
+              previous ? { ...previous, settings } : previous,
+            );
+            added = true;
+            text += t("，并加入了“{0}”", { 0: beforePlayset.name });
+          } catch (failure) {
+            setError(failure.message);
+          }
+        }
+        link = {
+          label: t("查看"),
+          run: () => app.openPage?.("mods", { modId: result.modId }),
+        };
+        undo = async () => {
+          if (added) {
+            const latest = (await api.getState()).settings;
+            await api.saveSettings({
+              playsets: latest.playsets.map((playset) =>
+                playset.id === beforePlayset.id ? beforePlayset : playset,
+              ),
+            });
+            recordWrite("playset:" + beforePlayset.id);
+          }
+          await api.undoDrop(result.undoToken);
+          const state = await api.getState();
+          app.setState?.(state);
+        };
+        scope = added
+          ? "playset:" + beforePlayset.id
+          : "project:" + (result.projectId || "");
+      } else if (inspection.kind === "playset") {
+        const importedId = result.playsetId;
+        const target =
+          options.switchTo === false && beforeActive
+            ? beforeActive
+            : importedId;
+        if (
+          target &&
+          (options.switchTo === false ||
+            target !== app.settings?.activePlaysetId)
+        ) {
+          // service.importPlayset always activates the new playset; switchTo:false
+          // restores the previous one. Either way the UI follows the saved value.
+          const settings = await api.saveSettings({ activePlaysetId: target });
+          app.setState?.((previous) =>
+            previous ? { ...previous, settings } : previous,
+          );
+        }
+        const missing = inspection.playset?.mods?.missing?.length || 0;
+        if (missing)
+          text += t("，{0} 个模组等待订阅", { 0: missing });
+        link = missing
+          ? {
+              label: t("去订阅"),
+              run: async () => {
+                if (
+                  result.playsetId &&
+                  app.settings?.activePlaysetId !== result.playsetId
+                )
+                  await app.switchPlayset?.(result.playsetId);
+                app.openPage?.("discover", { fillCurrent: true });
+              },
+            }
+          : {
+              label: t("查看"),
+              run: () => app.openPage?.("mods"),
+            };
+        undo = async () => {
+          if (beforeActive) {
+            const settings = await api.saveSettings({
+              activePlaysetId: beforeActive,
+            });
+            app.setState?.((previous) =>
+              previous ? { ...previous, settings } : previous,
+            );
+          }
+          await api.undoDrop(result.undoToken);
+          const state = await api.getState();
+          app.setState?.(state);
+        };
+        scope = "playsets";
+      } else {
+        link = {
+          label: t("查看"),
+          run: () =>
+            app.openPage?.("campaigns", { campaignId: result.campaignId }),
+        };
+        undo = async () => {
+          await api.undoDrop(result.undoToken);
+          const state = await api.getState();
+          app.setState?.(state);
+        };
+        scope = "campaign:" + (result.campaignId || "");
+      }
+      recordWrite(scope);
+      pushUndo({ label: text, scope, apply: undo, link });
       app.refresh?.();
     } catch (failure) {
       setError(failure.message);
@@ -355,7 +482,7 @@ export default function DropImport({ app }) {
       ) : null}
 
       {busy && !inspection ? (
-        <Dialog title={busy} onClose={() => setBusy("")}>
+        <Dialog title={busy} onClose={cancelInspection}>
           <p className="drop-note">{t("正在识别…")}</p>
         </Dialog>
       ) : null}
@@ -446,7 +573,12 @@ export default function DropImport({ app }) {
                     }))
                   }
                 />
-                {t("导入后加入“{0}”", { 0: app.active?.name || "" })}
+                {inspection.project?.insertAfter
+                  ? t("导入后加入“{0}”，排在 {1} 之后", {
+                      0: app.active?.name || "",
+                      1: inspection.project.insertAfter.name,
+                    })
+                  : t("导入后加入“{0}”", { 0: app.active?.name || "" })}
               </label>
             ) : (
               <p className="drop-note">
@@ -469,35 +601,6 @@ export default function DropImport({ app }) {
             </div>
           </div>
         </Dialog>
-      ) : null}
-
-      {toast ? (
-        <div className="drop-toast" role="status">
-          <Check aria-hidden="true" size={15} />
-          <span>{toast.text}</span>
-          <button
-            type="button"
-            className="ui-btn ui-btn--link"
-            onClick={async () => {
-              try {
-                await api.undoDrop(toast.undoToken);
-                app.refresh?.();
-              } finally {
-                setToast(null);
-              }
-            }}
-          >
-            {t("撤销")}
-          </button>
-          <button
-            type="button"
-            className="drop-toast__close"
-            aria-label={t("关闭提示")}
-            onClick={() => setToast(null)}
-          >
-            <X aria-hidden="true" size={14} />
-          </button>
-        </div>
       ) : null}
 
       {error && !inspection ? (

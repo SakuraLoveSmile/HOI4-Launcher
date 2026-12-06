@@ -177,6 +177,22 @@ function createDropImportService({
       name,
       inLibrary: byName.has(name.toLowerCase()),
     }));
+    // Contract 12.2: the insertion point is the last declared reference that is a
+    // member of the current playset, in declaration order.
+    const playsets = state.settings?.playsets || [];
+    const active =
+      playsets.find((item) => item.id === state.settings?.activePlaysetId) ||
+      playsets[0];
+    const members = new Set([
+      ...(active?.modOrder || []),
+      ...(active?.modIds || []),
+    ]);
+    let insertAfter = null;
+    for (const name of descriptor.references) {
+      const known = byName.get(name.toLowerCase());
+      if (known && members.has(known.id))
+        insertAfter = { modId: known.id, name: known.name };
+    }
     return {
       file,
       project: {
@@ -190,6 +206,7 @@ function createDropImportService({
         fileCount,
         topDirectory,
         nestedRoot,
+        insertAfter,
         limitError,
         unsafeError,
         insideDirectory: isDirectory,
@@ -389,7 +406,11 @@ function createDropImportService({
         baselineKnown: false,
       });
       if (staging) await fs.rm(staging, { recursive: true, force: true });
-      const record = { kind: "project", projectId: created.project?.id || created.id };
+      const record = {
+        kind: "project",
+        projectId: created.project?.id || created.id,
+        modId: created.modId || null,
+      };
       undoable = { ...record, undoToken: randomUUID(), expiresAt: now() + TOKEN_MS };
       return { ...record, undoToken: undoable.undoToken };
     }

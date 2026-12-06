@@ -89,9 +89,31 @@ try {
   });
   await page.waitForTimeout(200);
 
-  // ZIP -> project dialog.
+  const storedSettings = () =>
+    page.evaluate(() => JSON.parse(localStorage.getItem("ironclad-preview")));
+  const activePlayset = async () => {
+    const settings = await storedSettings();
+    return settings.playsets.find(
+      (item) => item.id === settings.activePlaysetId,
+    );
+  };
+
+  // Closing the identification dialog ignores the late reply and a new drag starts
+  // cleanly.
+  await drop("slow.zip", "application/zip");
+  await page.getByRole("dialog").waitFor();
+  await page.getByRole("button", { name: "关闭对话框" }).click();
+  await page.getByRole("dialog").waitFor({ state: "hidden" });
+  await page.waitForTimeout(900);
+  check(
+    (await page.getByRole("dialog").count()) === 0,
+    "cancelling identification ignores the late result",
+  );
+
+  // ZIP -> project dialog. The preview declares Kaiserreich as a reference and the
+  // active playset contains The Road to 56, so the insertion point is explicit.
   await drop("MyMod.zip", "application/zip");
-  const dialog = page.getByRole("dialog");
+  let dialog = page.getByRole("dialog");
   await dialog.waitFor();
   check(
     (await dialog.getByText("导入本地项目", { exact: true }).count()) >= 1,
@@ -101,33 +123,111 @@ try {
     (await dialog.getByText("42 个文件", { exact: false }).count()) === 1,
     "the dialog lists the content summary",
   );
+  check(
+    await dialog
+      .getByText("导入后加入“我的 1936”，排在 The Road to 56 之后", {
+        exact: true,
+      })
+      .isVisible(),
+    "the project option names the insertAfter member",
+  );
   await page.screenshot({ path: path.join(output, "drop-confirm.png") });
   await page.getByRole("button", { name: "导入本地项目", exact: true }).click();
-  await page.locator(".drop-toast").waitFor();
-  check(true, "confirming shows the done toast");
-  await page.getByRole("button", { name: "撤销", exact: true }).click();
-  await page.locator(".drop-toast").waitFor({ state: "hidden" });
-  check(true, "undo closes the toast");
-
-  // JSON -> playset dialog.
-  await drop("playset.json", "application/json");
-  await page.locator(".drop-checks").first().waitFor();
+  await page.locator(".ui-undo__item").waitFor();
   check(
-    (await page
-      .getByRole("dialog")
-      .getByText("导入播放集", { exact: true })
-      .count()) >= 1,
+    await page
+      .locator(".ui-undo__item")
+      .getByText("已导入本地项目“MyMod”，并加入了“我的 1936”", {
+        exact: true,
+      })
+      .isVisible(),
+    "the project toast reports the playset addition",
+  );
+  const projectModId = "local:ironclad_project_preview.mod";
+  const afterImport = await activePlayset();
+  check(
+    afterImport.modIds.includes(projectModId) &&
+      afterImport.modOrder.indexOf(projectModId) ===
+        afterImport.modOrder.indexOf("demo-road") + 1,
+    "the imported project is enabled directly after insertAfter",
+  );
+  await page.getByRole("button", { name: "撤销", exact: true }).click();
+  await page.locator(".ui-undo__item").waitFor({ state: "hidden" });
+  check(
+    !(await activePlayset()).modIds.includes(projectModId),
+    "undo first restores the playset snapshot",
+  );
+  check(
+    (await page.evaluate(() => window.__ironcladPreviewDrop.undoCalls)) === 1,
+    "undo then calls drop:undo",
+  );
+
+  // The completion link opens the mod library at the imported project.
+  await drop("MyMod2.zip", "application/zip");
+  await page.getByRole("button", { name: "导入本地项目", exact: true }).click();
+  await page.locator(".ui-undo__item").waitFor();
+  await page.getByRole("button", { name: "查看", exact: true }).click();
+  await page.getByRole("heading", { level: 1, name: "模组管理" }).waitFor();
+  check(true, "the project completion link opens the mod library");
+
+  // JSON -> playset dialog with switchTo off: the previous active playset returns.
+  await drop("playset.json", "application/json");
+  dialog = page.getByRole("dialog");
+  await dialog.waitFor();
+  check(
+    (await dialog.getByText("导入播放集", { exact: true }).count()) >= 1,
     "a playset JSON opens the playset dialog",
   );
   check(
     (await page.getByText("还没订阅", { exact: true }).count()) === 1,
     "missing members are called out",
   );
+  const previousActive = (await storedSettings()).activePlaysetId;
+  await dialog.getByRole("checkbox").uncheck();
   await page.screenshot({ path: path.join(output, "drop-playset.png") });
-  await page.getByRole("button", { name: "取消", exact: true }).click();
-  await page.getByRole("dialog").waitFor({ state: "hidden" });
+  await page.getByRole("button", { name: "导入播放集", exact: true }).click();
+  await page.locator(".ui-undo__item").waitFor();
+  check(
+    (await storedSettings()).activePlaysetId === previousActive,
+    "switchTo:false restores the previous playset",
+  );
+  check(
+    await page
+      .locator(".ui-undo__item")
+      .getByText("，1 个模组等待订阅", { exact: false })
+      .isVisible(),
+    "the playset toast mentions waiting subscriptions",
+  );
+  await page.getByRole("button", { name: "去订阅", exact: true }).click();
+  await page.locator(".workshop").waitFor();
+  const afterSubscribeLink = (await storedSettings()).activePlaysetId;
+  check(
+    afterSubscribeLink !== previousActive &&
+      afterSubscribeLink.startsWith("playset-preview-"),
+    "去订阅 switches to the imported playset before opening Discover",
+  );
+  check(
+    await page.locator(".workshop-repair").isVisible(),
+    "去订阅 opens the fill-current-playset card",
+  );
 
-  // .hoi4 -> save dialog.
+  // A second import can be undone: the renderer restores the playset before drop:undo.
+  const activeBeforeSecond = (await storedSettings()).activePlaysetId;
+  await drop("playset2.json", "application/json");
+  await page.getByRole("button", { name: "导入播放集", exact: true }).click();
+  await page.locator(".ui-undo__item").waitFor();
+  await page.getByRole("button", { name: "撤销", exact: true }).click();
+  await page.locator(".ui-undo__item").waitFor({ state: "hidden" });
+  check(
+    (await storedSettings()).activePlaysetId === activeBeforeSecond,
+    "playset undo switches back to the previous playset",
+  );
+  check(
+    (await page.evaluate(() => window.__ironcladPreviewDrop.undoCalls)) === 2,
+    "playset undo calls drop:undo",
+  );
+
+  // .hoi4 -> save dialog, with a link to the selected campaign.
   await drop("China.hoi4", "");
   await page.locator(".drop-checks").first().waitFor();
   check(
@@ -140,10 +240,21 @@ try {
   await page
     .getByRole("button", { name: "绑定到战役档案", exact: true })
     .click();
-  await page.locator(".drop-toast").waitFor();
-  check(true, "the save binds and reports it");
+  await page.locator(".ui-undo__item").waitFor();
+  check(
+    await page
+      .locator(".ui-undo__item")
+      .getByText("已绑定到战役档案：CHI", { exact: true })
+      .isVisible(),
+    "the save binds and reports it",
+  );
   await page.screenshot({ path: path.join(output, "drop-done.png") });
-  await page.locator(".drop-toast__close").click();
+  await page.getByRole("button", { name: "查看", exact: true }).click();
+  await page.getByRole("heading", { level: 1, name: "战役档案" }).waitFor();
+  check(
+    (await page.locator("#camp-title").innerText()) === "CHI",
+    "the save link opens and selects the campaign",
+  );
 
   check(errors.length === 0, "no page errors: " + errors.join(" | "));
 } finally {

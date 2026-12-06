@@ -419,6 +419,15 @@ export default function AppOverlays({ app }) {
         toasts={undoToasts.map((toast) => ({
           id: toast.id,
           text: toast.label,
+          ...(toast.link
+            ? {
+                actionLabel: toast.link.label,
+                onAction: async () => {
+                  dismissUndo(toast.id);
+                  await toast.link.run?.();
+                },
+              }
+            : {}),
         }))}
         drawerOpen={Boolean(app.depsOpen)}
         onDismiss={dismissUndo}

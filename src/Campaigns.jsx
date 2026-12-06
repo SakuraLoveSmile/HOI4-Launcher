@@ -140,6 +140,7 @@ export default function Campaigns({
   onState,
   onReview,
   onPrepared,
+  selectCampaignId,
 }) {
   const { t, message } = useI18n();
   const [data, setData] = useState(null);
@@ -159,6 +160,14 @@ export default function Campaigns({
   const selected =
     data?.campaigns.find((item) => item.id === selectedId) ||
     data?.campaigns[0];
+  useEffect(() => {
+    // Drop import / command links can open the page on a specific campaign.
+    if (
+      selectCampaignId &&
+      data?.campaigns?.some((item) => item.id === selectCampaignId)
+    )
+      setSelectedId(selectCampaignId);
+  }, [selectCampaignId, data]);
 
   async function refresh() {
     try {

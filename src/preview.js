@@ -219,6 +219,11 @@ export function createPreviewApi() {
   const onboardingBindings = [];
   if (typeof window !== "undefined")
     window.__ironcladPreviewOnboarding = { bindings: onboardingBindings };
+  // Drop-import fixtures: the browser preview simulates the main-process writes so
+  // the UI script can check playset placement, undo and links.
+  const dropDebug = { undoCalls: 0, playsetId: null, playsetSeq: 0 };
+  if (typeof window !== "undefined") window.__ironcladPreviewDrop = dropDebug;
+  let previewCampaigns = [];
   try {
     performanceEnabled =
       localStorage.getItem("ironclad-preview-performance") !== "disabled";
@@ -465,7 +470,10 @@ export function createPreviewApi() {
     createPlaysetSnapshot: async () => {
       throw new Error("请在桌面启动器中保存实际 Mod 文件。");
     },
-    getCampaigns: async () => ({ campaigns: [], notices: [] }),
+    getCampaigns: async () => ({
+      campaigns: structuredClone(previewCampaigns),
+      notices: [],
+    }),
     planCampaignFreeze: async () => ({ mods: [], modCount: 0, bytes: 0 }),
     freezeCampaign: async () => {
       throw new Error("请在桌面启动器中冻结战役。");
@@ -938,6 +946,9 @@ export function createPreviewApi() {
     inspectDrop: async (path) => {
       const name = String(path || "").replace(/^preview:\/\//, "");
       const lower = name.toLowerCase();
+      // The UI script uses this to close the loading dialog before the reply lands.
+      if (lower.includes("slow"))
+        await new Promise((resolve) => setTimeout(resolve, 600));
       if (lower.endsWith(".zip"))
         return {
           token: "preview-zip",
@@ -953,6 +964,7 @@ export function createPreviewApi() {
             replacePaths: [],
             fileCount: 42,
             topDirectory: "mod",
+            insertAfter: { modId: "demo-road", name: "The Road to 56" },
             limitError: null,
             unsafeError: null,
             insideDirectory: false,
@@ -993,19 +1005,72 @@ export function createPreviewApi() {
         };
       throw new Error("不能导入这种文件。");
     },
-    commitDrop: async (input) => ({
-      kind:
-        input?.token === "preview-save"
-          ? "save"
-          : input?.token === "preview-json"
-            ? "playset"
-            : "project",
-      projectId: "project-preview",
-      playsetId: "playset-preview",
-      campaignId: "campaign-preview",
-      undoToken: "undo-preview",
-    }),
-    undoDrop: async () => ({ ok: true }),
+    commitDrop: async (input) => {
+      if (input?.token === "preview-save") {
+        const campaign = {
+          id: "campaign-preview",
+          name: input.name?.trim() || "预览战役",
+          filename: "China.hoi4",
+          country: "CHI",
+          gameDate: "1936.1.1",
+          notes: "",
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+          environment: {
+            playset: {
+              id: settings.activePlaysetId,
+              name:
+                settings.playsets.find(
+                  (item) => item.id === settings.activePlaysetId,
+                )?.name || "",
+            },
+            gameVersion: "1.19.4",
+          },
+          playtime: { totalMs: 0, lastPlayedAt: null },
+          comparison: [],
+          status: { kind: "new" },
+          available: true,
+          history: [],
+          backups: [],
+          instanceId: "default",
+          userData: "示例文档目录 / Hearts of Iron IV",
+        };
+        previewCampaigns = [campaign];
+        return {
+          kind: "save",
+          campaignId: campaign.id,
+          undoToken: "undo-preview",
+        };
+      }
+      if (input?.token === "preview-json") {
+        const playset = {
+          id: "playset-preview-" + (dropDebug.playsetSeq += 1),
+          name: input.name?.trim() || "导入的播放集",
+          modOrder: [],
+          modIds: [],
+        };
+        await saveSettings({
+          playsets: [...settings.playsets, playset],
+          activePlaysetId: playset.id,
+        });
+        dropDebug.playsetId = playset.id;
+        return {
+          kind: "playset",
+          playsetId: playset.id,
+          undoToken: "undo-preview",
+        };
+      }
+      return {
+        kind: "project",
+        projectId: "project-preview",
+        modId: "local:ironclad_project_preview.mod",
+        undoToken: "undo-preview",
+      };
+    },
+    undoDrop: async () => {
+      dropDebug.undoCalls += 1;
+      return { ok: true };
+    },
     launchGame: async () => {
       throw new Error("当前为界面预览，请打开桌面版启动游戏。");
     },

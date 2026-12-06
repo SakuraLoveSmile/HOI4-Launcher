@@ -34,6 +34,7 @@ export default function CampaignsPage({ app }) {
         Dialog={Dialog}
         onState={setState}
         onReview={setCampaignReview}
+        selectCampaignId={app.pageParams?.campaignId}
       />
     </>
   );

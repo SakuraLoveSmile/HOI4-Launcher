@@ -23,8 +23,21 @@ async function fixture(t) {
       getState: async () => ({
         game: { version: "1.19.4" },
         paths: { userData },
-        mods: [{ id: "workshop:1", name: "Kaiserreich", source: "workshop" }],
-        settings: { playsets: [] },
+        mods: [
+          { id: "workshop:1", name: "Kaiserreich", source: "workshop" },
+          { id: "workshop:2", name: "Another", source: "workshop" },
+        ],
+        settings: {
+          playsets: [
+            {
+              id: "default",
+              name: "Current",
+              modOrder: ["workshop:1", "workshop:2"],
+              modIds: ["workshop:1", "workshop:2"],
+            },
+          ],
+          activePlaysetId: "default",
+        },
       }),
       importPlayset: async (text) => ({
         settings: {
@@ -41,7 +54,10 @@ async function fixture(t) {
     projects: {
       create: async (input) => {
         created.push(input);
-        return { project: { id: "project-1" } };
+        return {
+          project: { id: "project-1" },
+          modId: "local:ironclad_project_project-1.mod",
+        };
       },
       remove: async (id) => removed.push(id),
     },
@@ -50,12 +66,16 @@ async function fixture(t) {
   return { root, userData, service, created, removed };
 }
 
-async function modFolder(root, name = "Test Mod") {
+async function modFolder(root, name = "Test Mod", dependencies = ["Kaiserreich", "Not Installed"]) {
   const folder = path.join(root, "mod-src");
   await fs.mkdir(folder, { recursive: true });
   await fs.writeFile(
     path.join(folder, "descriptor.mod"),
-    'name="' + name + '"\nversion="1.2"\ndependencies={\n\t"Kaiserreich"\n\t"Not Installed"\n}\nreplace_path="history"\n',
+    'name="' +
+      name +
+      '"\nversion="1.2"\ndependencies={\n' +
+      dependencies.map((entry) => '\t"' + entry + '"').join("\n") +
+      "\n}\nreplace_path=\"history\"\n",
   );
   await fs.writeFile(path.join(folder, "events.txt"), "x");
   return folder;
@@ -74,6 +94,40 @@ test("a folder with descriptor.mod is recognised as a project", async (t) => {
     { name: "Kaiserreich", inLibrary: true },
     { name: "Not Installed", inLibrary: false },
   ]);
+  assert.deepEqual(result.project.insertAfter, {
+    modId: "workshop:1",
+    name: "Kaiserreich",
+  });
+});
+
+test("insertAfter uses the last declared reference that is in the current playset", async (t) => {
+  const { root, service } = await fixture(t);
+  const folder = await modFolder(root, "Ordered", ["Kaiserreich", "Another"]);
+  const result = await service.inspect(folder);
+  assert.deepEqual(result.project.insertAfter, {
+    modId: "workshop:2",
+    name: "Another",
+  });
+});
+
+test("insertAfter is null when no declared reference is in the current playset", async (t) => {
+  const { root, service } = await fixture(t);
+  const other = path.join(root, "other-src");
+  await fs.mkdir(other, { recursive: true });
+  await fs.writeFile(
+    path.join(other, "descriptor.mod"),
+    'name="No known reference"\ndependencies={"Missing"}\n',
+  );
+  const missing = await service.inspect(other);
+  assert.equal(missing.project.insertAfter, null);
+  const noReferences = path.join(root, "no-references");
+  await fs.mkdir(noReferences, { recursive: true });
+  await fs.writeFile(
+    path.join(noReferences, "descriptor.mod"),
+    'name="No references"\n',
+  );
+  const none = await service.inspect(noReferences);
+  assert.equal(none.project.insertAfter, null);
 });
 
 test("a folder without descriptor.mod is refused", async (t) => {
@@ -128,6 +182,7 @@ test("committing a project creates it at the folder and undo removes it", async 
   const result = await service.inspect(folder);
   const committed = await service.commit({ token: result.token, name: "导入的名字" });
   assert.equal(committed.kind, "project");
+  assert.equal(committed.modId, "local:ironclad_project_project-1.mod");
   assert.equal(created[0].name, "导入的名字");
   assert.equal(created[0].sourcePath, folder);
   await service.undo(committed.undoToken);
