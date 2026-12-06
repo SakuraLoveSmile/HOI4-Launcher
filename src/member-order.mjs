@@ -53,6 +53,45 @@ export function sameOrder(a, b) {
   return true;
 }
 
+// Where a dragged member lands when it is dropped on another row. The pointer's half
+// of the target decides before/after, so the insertion line the user sees and the
+// resulting order cannot disagree. Returns the index `moveTo` expects (in the list
+// after the dragged id is removed), or -1 when the drop is meaningless. A null target
+// means "after the last member".
+export function dropIndex(order, draggedId, targetId, after) {
+  const list = Array.isArray(order) ? order : [];
+  if (!list.includes(draggedId)) return -1;
+  if (targetId === null || targetId === undefined) return list.length - 1;
+  if (draggedId === targetId) return -1;
+  const without = list.filter((id) => id !== draggedId);
+  const base = without.indexOf(targetId);
+  if (base < 0) return -1;
+  return after ? base + 1 : base;
+}
+
+// The optimistic order is a *preview* of a write that may still be in flight; the
+// saved playset is authoritative for which mods are members at all. Rendering the
+// preview as-is made a mod removed during that window keep its row until the window
+// was restarted. Merge instead: keep the preview's relative order for ids the saved
+// playset still has, then append any member the preview has not seen yet.
+export function mergeOrder(preview, saved) {
+  const members = Array.isArray(saved) ? saved : [];
+  const known = new Set(members);
+  const seen = new Set();
+  const merged = [];
+  for (const id of Array.isArray(preview) ? preview : []) {
+    if (!known.has(id) || seen.has(id)) continue;
+    seen.add(id);
+    merged.push(id);
+  }
+  for (const id of members) {
+    if (seen.has(id)) continue;
+    seen.add(id);
+    merged.push(id);
+  }
+  return merged;
+}
+
 // Coalescing writer: `enqueue` keeps only the newest value, and the loop writes
 // values until nothing new arrived. A burst of presses therefore costs one save,
 // not one save per press — and none of them are dropped.

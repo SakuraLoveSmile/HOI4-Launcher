@@ -251,6 +251,30 @@
   padding: 10px 8px 10px 6px;
 }
 
+/* Pointer reordering: the dragged row fades, and a line on the half of the target
+   row the pointer is in shows exactly where it will land. */
+.mods .mod-row[draggable="true"] {
+  cursor: grab;
+}
+.mods .mod-row.is-dragging {
+  cursor: grabbing;
+  opacity: 0.45;
+}
+.mods .mod-row.is-drop-before {
+  box-shadow: inset 0 2px 0 var(--gold);
+}
+.mods .mod-row.is-drop-after {
+  box-shadow: inset 0 -2px 0 var(--gold);
+}
+.mods-list.is-drop-end::after {
+  content: "";
+  display: block;
+  height: 2px;
+  margin: 0 10px;
+  border-radius: 1px;
+  background: var(--gold);
+}
+
 .mods-row__grip {
   display: grid;
   flex: 0 0 auto;

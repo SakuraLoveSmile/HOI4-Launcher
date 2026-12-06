@@ -8,6 +8,8 @@ import { duplicatePlaysetName, uniquePlaysetName } from "../playset-name.mjs";
 import { deleteOutcome } from "../playset-delete.mjs";
 import {
   createOrderQueue,
+  dropIndex,
+  mergeOrder,
   moveBy,
   moveTo,
   sameOrder,
@@ -352,6 +354,7 @@ export default function App() {
         const result = await (detect ? api.detectGame() : api.getState());
         setState(result);
         setLoadError("");
+        clearPendingOrder();
         // An explicit refresh is the only action that re-reads covers: a cover
         // file can be replaced without its descriptor path changing.
         invalidateThumbnails();
@@ -371,6 +374,7 @@ export default function App() {
     return perform("game-instance", async () => {
       const result = await api.switchGameInstance(id);
       if (result) setState(result);
+      clearPendingOrder();
       return result;
     });
   }
@@ -389,20 +393,37 @@ export default function App() {
   // writer reads the newest order it was handed, so a burst of presses costs one save.
   useEffect(() => {
     const queue = createOrderQueue(async ({ order, playsetId }) => {
-      const settings = await api.saveSettings({
-        playsets: (stateRef.current?.settings.playsets || []).map((item) =>
-          item.id === playsetId
-            ? {
-                ...item,
-                modOrder: order,
-                modIds: order.filter((key) =>
-                  (item.modIds || []).includes(key),
-                ),
-              }
-            : item,
-        ),
-      });
-      setState((previous) => ({ ...previous, settings }));
+      try {
+        const settings = await api.saveSettings({
+          playsets: (stateRef.current?.settings.playsets || []).map((item) => {
+            if (item.id !== playsetId) return item;
+            // A mod removed while this write was queued must not come back: only ids
+            // the playset still lists as members survive the previewed order.
+            const members = new Set([
+              ...(item.modOrder || []),
+              ...(item.modIds || []),
+            ]);
+            const nextOrder = order.filter((key) => members.has(key));
+            return {
+              ...item,
+              modOrder: nextOrder,
+              modIds: nextOrder.filter((key) =>
+                (item.modIds || []).includes(key),
+              ),
+            };
+          }),
+        });
+        setState((previous) => ({ ...previous, settings }));
+        const pending = pendingOrderRef.current;
+        if (pending?.playsetId === playsetId && sameOrder(pending.order, order))
+          clearPendingOrder();
+      } catch (error) {
+        // A failed write leaves the saved order authoritative; the preview must not
+        // keep describing an order that was never stored.
+        if (pendingOrderRef.current?.playsetId === playsetId)
+          clearPendingOrder();
+        throw error;
+      }
     });
     orderQueueRef.current = queue;
     return () => {
@@ -437,6 +458,9 @@ export default function App() {
     );
     const next = await api.saveSettings({ playsets });
     setState((previous) => ({ ...previous, settings: next }));
+    // A restored snapshot is authoritative for both membership and order; a preview
+    // left over from an earlier reorder would keep showing the order that was undone.
+    clearPendingOrder();
     recordWrite("playset:" + snapshot.id);
     rescan();
   }
@@ -479,11 +503,13 @@ export default function App() {
   const selected = new Set(active?.modIds || []);
   const mods = state?.mods || [];
   // While a reordering write is in flight the optimistic order wins, so consecutive
-  // presses build on each other instead of on a stale render.
+  // presses build on each other instead of on a stale render. It is only a preview:
+  // membership still comes from the saved playset, so a mod removed in the meantime
+  // disappears at once instead of waiting for the preview to be dropped.
   const savedOrder = active?.modOrder || active?.modIds || [];
   const modOrder =
     pendingOrder && active?.id === pendingOrder.playsetId
-      ? pendingOrder.order
+      ? mergeOrder(pendingOrder.order, savedOrder)
       : savedOrder;
   const members = modOrder.map(
     (id) =>
@@ -654,6 +680,21 @@ export default function App() {
         : [...active.modIds, id],
     );
   }
+  // The newest order the user is building: the optimistic preview while one is
+  // pending, otherwise the saved order. Either way the saved playset decides which
+  // ids are still members.
+  function newestOrder() {
+    const pending = pendingOrderRef.current;
+    return pending && active?.id === pending.playsetId
+      ? mergeOrder(pending.order, savedOrder)
+      : modOrder;
+  }
+  // The preview stops being useful once the write that carries it lands (or fails):
+  // keeping it made the next removal look like it had not happened until a restart.
+  function clearPendingOrder() {
+    pendingOrderRef.current = null;
+    setPendingOrder(null);
+  }
   // Reordering is the one editing gesture people repeat, and a 398-member playset
   // makes the repeat long: hundreds of presses to walk a mod to the top. Measured in
   // round 30, 20 rapid ↑ presses applied only 5 (gap 120 ms) or 14 (gap 400 ms) of
@@ -687,13 +728,13 @@ export default function App() {
     return undefined;
   }
   function moveMemberBy(id, delta) {
-    const base = pendingOrderRef.current?.order ?? modOrder;
+    const base = newestOrder();
     const next = moveBy(base, id, delta);
     if (sameOrder(next, base)) return undefined;
     return queueOrder(next);
   }
   function moveMemberTo(id, index, undoLabel) {
-    const base = pendingOrderRef.current?.order ?? modOrder;
+    const base = newestOrder();
     const next = moveTo(base, id, index);
     if (sameOrder(next, base)) return undefined;
     // A move that came from a dependency card is a named operation: it reports itself
@@ -717,6 +758,15 @@ export default function App() {
       );
     }
     return queueOrder(next);
+  }
+  // Drag and drop lands next to the row under the pointer, on the half the pointer is
+  // in. The main page passes the target id, not an index, so a played member being
+  // moved cannot disagree with the order the list is showing.
+  function moveMemberRelative(id, targetId, after) {
+    const base = newestOrder();
+    const index = dropIndex(base, id, targetId, after);
+    if (index < 0) return undefined;
+    return queueOrder(moveTo(base, id, index));
   }
   function removeMember(id) {
     const snapshot = structuredClone(active);
@@ -1063,6 +1113,7 @@ export default function App() {
     mods,
     moveMemberBy,
     moveMemberTo,
+    moveMemberRelative,
     name,
     nameTaken,
     onlineSource,

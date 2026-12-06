@@ -102,6 +102,7 @@ export default function ModsPage({ app }) {
     mods,
     moveMemberBy,
     moveMemberTo,
+    moveMemberRelative,
     openModal,
     openPage,
     pageParams,
@@ -129,6 +130,15 @@ export default function ModsPage({ app }) {
   const [suggestMode, setSuggestMode] = useState("fix");
   const [libraryStop, setLibraryStop] = useState(null);
   const [memberStop, setMemberStop] = useState(null);
+  // Reordering with a pointer: which row is being dragged, where it would land (and
+  // on which side), and whether the list is auto-scrolling while the pointer sits
+  // near an edge. The insertion line and the write come from the same value.
+  const [draggingId, setDraggingId] = useState(null);
+  const [dropHint, setDropHint] = useState(null);
+  const autoScrollRef = useRef({ raf: 0, dir: 0 });
+  // The dragged id lives in a ref too: dragstart and drop can be dispatched in the
+  // same task, before React has re-rendered the state set by dragstart.
+  const draggingRef = useRef(null);
   const libraryListRef = useRef(null);
   const memberListRef = useRef(null);
 
@@ -380,7 +390,8 @@ export default function ModsPage({ app }) {
     const params = pageParams || {};
     if (params.status === "problem")
       updateView({ status: "problem", query: "", source: "all" });
-    else if (params.modId) updateView({ query: "", source: "all", status: "all" });
+    else if (params.modId)
+      updateView({ query: "", source: "all", status: "all" });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [paramsKey]);
 
@@ -391,7 +402,8 @@ export default function ModsPage({ app }) {
       const index = list.findIndex((item) => item.id === mod.id);
       if (index < 0) return;
       let next = index;
-      if (event.key === "ArrowDown") next = Math.min(list.length - 1, index + 1);
+      if (event.key === "ArrowDown")
+        next = Math.min(list.length - 1, index + 1);
       else if (event.key === "ArrowUp") next = Math.max(0, index - 1);
       else if (event.key === "Home") next = 0;
       else if (event.key === "End") next = list.length - 1;
@@ -404,7 +416,10 @@ export default function ModsPage({ app }) {
       focusRow(container.current, target.id);
       return;
     }
-    if (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10")) {
+    if (
+      event.key === "ContextMenu" ||
+      (event.shiftKey && event.key === "F10")
+    ) {
       event.preventDefault();
       event.stopPropagation();
       openModMenu(event, mod);
@@ -416,44 +431,146 @@ export default function ModsPage({ app }) {
     const rect = event.currentTarget?.getBoundingClientRect?.();
     setModContext({
       mod,
-      x: Number.isFinite(event.clientX) ? event.clientX : (rect?.left || 0) + 30,
+      x: Number.isFinite(event.clientX)
+        ? event.clientX
+        : (rect?.left || 0) + 30,
       y: Number.isFinite(event.clientY) ? event.clientY : (rect?.top || 0) + 20,
     });
   }
 
+  function currentDragId(event) {
+    if (isBusy || !draggingRef.current) return null;
+    return event.dataTransfer.types.includes("application/x-ironclad-member")
+      ? draggingRef.current
+      : null;
+  }
+  function dragPayload(event) {
+    try {
+      return JSON.parse(
+        event.dataTransfer.getData("application/x-ironclad-member"),
+      );
+    } catch {
+      return null;
+    }
+  }
   function onRowDragStart(event, mod) {
     event.dataTransfer.setData(
       "application/x-ironclad-member",
       JSON.stringify({ playset: active?.id, id: mod.id }),
     );
     event.dataTransfer.effectAllowed = "move";
+    draggingRef.current = mod.id;
+    setDraggingId(mod.id);
+    setDropHint(null);
   }
-  function onRowDragOver(event) {
-    if (
-      !isBusy &&
-      event.dataTransfer.types.includes("application/x-ironclad-member")
-    )
-      event.preventDefault();
+  // The half of the row under the pointer decides the side, and the same value drives
+  // the line and the write below it.
+  function dropSideFor(event) {
+    const rect = event.currentTarget?.getBoundingClientRect?.();
+    if (!rect) return true;
+    return event.clientY > rect.top + rect.height / 2;
+  }
+  function onRowDragOver(event, mod) {
+    if (!currentDragId(event)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (mod.id === draggingRef.current) {
+      setDropHint(null);
+      return;
+    }
+    const after = dropSideFor(event);
+    setDropHint((previous) =>
+      previous?.id === mod.id && previous.after === after
+        ? previous
+        : { id: mod.id, after },
+    );
+    keepScrolling(event);
   }
   function onRowDrop(event, mod) {
     event.preventDefault();
-    if (isBusy) return;
-    try {
-      const value = JSON.parse(
-        event.dataTransfer.getData("application/x-ironclad-member"),
-      );
-      const target = modOrderIds.indexOf(mod.id);
-      if (
-        value.playset === active?.id &&
-        target >= 0 &&
-        value.id !== mod.id &&
-        modOrderIds.includes(value.id)
-      )
-        moveMemberTo(value.id, target);
-    } catch {
-      /* Ignore unrelated drag payloads. */
+    event.stopPropagation();
+    const value = dragPayload(event);
+    const id = value?.id || draggingRef.current;
+    if (!id || isBusy) {
+      endDrag();
+      return;
     }
+    const after = dropSideFor(event);
+    endDrag();
+    if (value?.playset !== active?.id || id === mod.id) return;
+    moveMemberRelative(id, mod.id, after);
   }
+  // Dropping on the empty space below the rows appends the member at the end.
+  function onListDragOver(event) {
+    if (!currentDragId(event)) return;
+    event.preventDefault();
+    keepScrolling(event);
+    if (event.target === event.currentTarget) setDropHint({ end: true });
+  }
+  function onListDrop(event) {
+    event.preventDefault();
+    const value = dragPayload(event);
+    const id = value?.id || draggingRef.current;
+    endDrag();
+    if (!id || isBusy || value?.playset !== active?.id) return;
+    moveMemberRelative(id, null, true);
+  }
+  function onListDragLeave(event) {
+    if (event.currentTarget.contains(event.relatedTarget)) return;
+    stopScrolling();
+    if (!draggingRef.current) return;
+    setDropHint(null);
+  }
+  function endDrag() {
+    stopScrolling();
+    draggingRef.current = null;
+    setDraggingId(null);
+    setDropHint(null);
+  }
+
+  // Dragging inside a 400-member list is useless if the list will not follow the
+  // pointer: keep scrolling while the pointer sits near the top or bottom edge.
+  function stopScrolling() {
+    if (autoScrollRef.current.raf)
+      cancelAnimationFrame(autoScrollRef.current.raf);
+    autoScrollRef.current = { raf: 0, dir: 0 };
+  }
+  function keepScrolling(event) {
+    const list = memberListRef.current;
+    if (!list) return;
+    const rect = list.getBoundingClientRect();
+    const edge = 56;
+    const dir =
+      event.clientY < rect.top + edge
+        ? -1
+        : event.clientY > rect.bottom - edge
+          ? 1
+          : 0;
+    if (autoScrollRef.current.dir === dir) return;
+    if (autoScrollRef.current.raf)
+      cancelAnimationFrame(autoScrollRef.current.raf);
+    autoScrollRef.current = { raf: 0, dir };
+    if (!dir) return;
+    const tick = () => {
+      const target = memberListRef.current;
+      if (!target || !autoScrollRef.current.dir) {
+        autoScrollRef.current = { raf: 0, dir: 0 };
+        return;
+      }
+      target.scrollTop += autoScrollRef.current.dir * 16;
+      const atTop = autoScrollRef.current.dir < 0 && target.scrollTop <= 0;
+      const atBottom =
+        autoScrollRef.current.dir > 0 &&
+        target.scrollTop + target.clientHeight >= target.scrollHeight - 1;
+      if (atTop || atBottom) {
+        autoScrollRef.current = { raf: 0, dir: 0 };
+        return;
+      }
+      autoScrollRef.current.raf = requestAnimationFrame(tick);
+    };
+    autoScrollRef.current.raf = requestAnimationFrame(tick);
+  }
+  useEffect(() => stopScrolling, []);
 
   // ------- row renderers -------------------------------------------------------
   function sourceLabel(mod) {
@@ -463,7 +580,8 @@ export default function ModsPage({ app }) {
   }
 
   function categoryFallback(mod, size) {
-    const Icon = LIBRARY_ICON[CATEGORY_ICONS[mod.category]] || SlidersHorizontal;
+    const Icon =
+      LIBRARY_ICON[CATEGORY_ICONS[mod.category]] || SlidersHorizontal;
     return <Icon size={size} aria-hidden="true" />;
   }
 
@@ -596,13 +714,7 @@ export default function ModsPage({ app }) {
         onFocus={() => setLibraryStop(mod.id)}
         onContextMenu={(event) => openModMenu(event, mod)}
         onKeyDown={(event) =>
-          onRowKeyDown(
-            event,
-            filtered,
-            mod,
-            setLibraryStop,
-            libraryListRef,
-          )
+          onRowKeyDown(event, filtered, mod, setLibraryStop, libraryListRef)
         }
       >
         {emblem(mod, card)}
@@ -642,24 +754,24 @@ export default function ModsPage({ app }) {
           "mods-row mod-row" +
           (card ? " is-card" : "") +
           (enabled ? "" : " is-off") +
-          (mod.available ? "" : " is-problem")
+          (mod.available ? "" : " is-problem") +
+          (draggingId === mod.id ? " is-dragging" : "") +
+          (dropHint?.id === mod.id && !dropHint.after
+            ? " is-drop-before"
+            : "") +
+          (dropHint?.id === mod.id && dropHint.after ? " is-drop-after" : "")
         }
         tabIndex={inTabOrder ? 0 : -1}
         aria-haspopup="menu"
         draggable={!isBusy}
         onDragStart={(event) => onRowDragStart(event, mod)}
-        onDragOver={onRowDragOver}
+        onDragEnd={endDrag}
+        onDragOver={(event) => onRowDragOver(event, mod)}
         onDrop={(event) => onRowDrop(event, mod)}
         onFocus={() => setMemberStop(mod.id)}
         onContextMenu={(event) => openModMenu(event, mod)}
         onKeyDown={(event) =>
-          onRowKeyDown(
-            event,
-            visibleMembers,
-            mod,
-            setMemberStop,
-            memberListRef,
-          )
+          onRowKeyDown(event, visibleMembers, mod, setMemberStop, memberListRef)
         }
       >
         <span className="mods-row__grip" aria-hidden="true">
@@ -916,9 +1028,7 @@ export default function ModsPage({ app }) {
             >
               {libraryEmpty ? (
                 <li className="mods-empty empty-state">
-                  <p className="mods-empty__title">
-                    {t("模组库还没有模组。")}
-                  </p>
+                  <p className="mods-empty__title">{t("模组库还没有模组。")}</p>
                   <p>
                     {t(
                       "在 Steam 订阅模组或添加本地 .mod 文件后，点击刷新资料。",
@@ -934,9 +1044,7 @@ export default function ModsPage({ app }) {
                 </li>
               ) : filtered.length === 0 ? (
                 <li className="mods-empty empty-state">
-                  <p className="mods-empty__title">
-                    {t("没有找到匹配的模组")}
-                  </p>
+                  <p className="mods-empty__title">{t("没有找到匹配的模组")}</p>
                   <p>
                     {t("没有符合筛选条件的模组。")}
                     {emptyReason ? " " + emptyReason : ""}
@@ -1050,10 +1158,13 @@ export default function ModsPage({ app }) {
             </div>
           </div>
           <ol
-            className="mods-list"
+            className={"mods-list" + (dropHint?.end ? " is-drop-end" : "")}
             role="list"
             aria-label={t("当前播放集模组")}
             ref={memberListRef}
+            onDragOver={onListDragOver}
+            onDragLeave={onListDragLeave}
+            onDrop={onListDrop}
           >
             {visibleMembers.length === 0 ? (
               <li className="mods-empty empty-state">
@@ -1166,10 +1277,7 @@ export default function ModsPage({ app }) {
               ) : null}
               {depsModel.notes.map((note) =>
                 note.kind === "many" ? (
-                  <li
-                    className="mods-deps-card"
-                    key={`${note.memberId}:many`}
-                  >
+                  <li className="mods-deps-card" key={`${note.memberId}:many`}>
                     <div className="mods-deps-card__head">
                       <span className="mods-deps-card__icon">
                         <TriangleAlert size={15} aria-hidden="true" />
@@ -1200,20 +1308,14 @@ export default function ModsPage({ app }) {
                       <div className="mods-deps-card__text">
                         <span className="mods-deps-card__title">
                           {note.kind === "disabled"
-                            ? t(
-                                "{0} 声明的加载顺序参考 {1} 已停用",
-                                {
-                                  0: note.memberName,
-                                  1: note.referenceName,
-                                },
-                              )
-                            : t(
-                                "{0} 声明的加载顺序参考 {1} 不在播放集里",
-                                {
-                                  0: note.memberName,
-                                  1: note.referenceName,
-                                },
-                              )}
+                            ? t("{0} 声明的加载顺序参考 {1} 已停用", {
+                                0: note.memberName,
+                                1: note.referenceName,
+                              })
+                            : t("{0} 声明的加载顺序参考 {1} 不在播放集里", {
+                                0: note.memberName,
+                                1: note.referenceName,
+                              })}
                         </span>
                         <span className="mods-deps-card__body">
                           {t(
@@ -1409,7 +1511,9 @@ export default function ModsPage({ app }) {
                     {delta === 0 ? (
                       <strong>—</strong>
                     ) : (
-                      <strong>{delta > 0 ? `↑ ${delta}` : `↓ ${-delta}`}</strong>
+                      <strong>
+                        {delta > 0 ? `↑ ${delta}` : `↓ ${-delta}`}
+                      </strong>
                     )}
                     <span>{t("原第 {0} 位", { 0: was + 1 })}</span>
                   </span>

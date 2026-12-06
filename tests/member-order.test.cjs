@@ -86,3 +86,43 @@ test("a failing write is reported once and does not wedge the queue", async () =
   assert.equal(attempts, 2);
   assert.deepEqual(queue.latest, ["x", "y"]);
 });
+
+// The previewed order only decides *relative* order; the saved playset decides which
+// mods are members. Rendering a stale preview made a removed mod keep its row (and
+// the member count stay wrong) until the window was restarted.
+test("a stale preview cannot keep a removed member on screen", async () => {
+  const { mergeOrder } = await import("../src/member-order.mjs");
+  // `c` was removed from the playset while the preview still listed it. The preview
+  // still decides the relative order of the survivors; it just cannot resurrect `c`.
+  assert.deepEqual(mergeOrder(["b", "a", "c"], ["b", "a"]), ["b", "a"]);
+  assert.deepEqual(mergeOrder(["a", "b", "c"], ["b", "a"]), ["a", "b"]);
+  // A member added after the preview was taken appears at the end.
+  assert.deepEqual(mergeOrder(["b"], ["b", "a", "d"]), ["b", "a", "d"]);
+  // Duplicates collapse and unknown ids do not leak into the playset.
+  assert.deepEqual(mergeOrder(["b", "zz", "b", "a"], ["a", "b", "c"]), [
+    "b",
+    "a",
+    "c",
+  ]);
+  // Missing input degrades to the saved order.
+  assert.deepEqual(mergeOrder(undefined, ["a"]), ["a"]);
+  assert.deepEqual(mergeOrder(["a"], undefined), []);
+});
+
+test("a drop lands on the half of the row the pointer is in", async () => {
+  const { dropIndex } = await import("../src/member-order.mjs");
+  const order = ["a", "b", "c", "d"];
+  // Dragging down: the upper half of a row means "before it", the lower half "after".
+  assert.equal(dropIndex(order, "a", "c", false), 1);
+  assert.equal(dropIndex(order, "a", "c", true), 2);
+  // Dragging up behaves the same way.
+  assert.equal(dropIndex(order, "d", "b", false), 1);
+  assert.equal(dropIndex(order, "d", "b", true), 2);
+  // Empty space below the rows appends at the end.
+  assert.equal(dropIndex(order, "a", null, true), 3);
+  // Dropping on itself, unknown ids or a missing list does nothing.
+  assert.equal(dropIndex(order, "a", "a", true), -1);
+  assert.equal(dropIndex(order, "zzz", "a", true), -1);
+  assert.equal(dropIndex(order, "a", "zzz", true), -1);
+  assert.equal(dropIndex(undefined, "a", "b", true), -1);
+});

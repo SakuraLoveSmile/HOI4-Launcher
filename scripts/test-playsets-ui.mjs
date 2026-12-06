@@ -457,7 +457,7 @@ try {
 
   await memberRow("gamma").dragTo(memberRow("alpha"), {
     sourcePosition: { x: 8, y: 12 },
-    targetPosition: { x: 8, y: 12 },
+    targetPosition: { x: 8, y: 36 },
   });
   await until(
     async () => (await order())[2] === "local:gamma.mod",
@@ -469,7 +469,35 @@ try {
     "local:alpha.mod",
     "local:gamma.mod",
   ]);
-  check(true, "downward drag places the member at the target position");
+  check(true, "a drop on the lower half of a row inserts after it");
+
+  // The insertion line follows the half of the row the pointer is in, not the drag
+  // direction: dropping on the upper half of a row below still inserts *before* it.
+  await memberRow("beta").dragTo(memberRow("gamma"), {
+    sourcePosition: { x: 8, y: 12 },
+    targetPosition: { x: 8, y: 12 },
+  });
+  await until(
+    async () => (await active()).modOrder[0] === "local:alpha.mod",
+    "upper-half drop inserts before the target",
+  );
+  await settled();
+  assert.deepEqual((await active()).modOrder, [
+    "local:alpha.mod",
+    "local:beta.mod",
+    "local:gamma.mod",
+  ]);
+  check(true, "a drop on the upper half of a row inserts before it");
+  // Put the order back for the checks below.
+  await memberRow("beta").dragTo(memberRow("alpha"), {
+    sourcePosition: { x: 8, y: 12 },
+    targetPosition: { x: 8, y: 12 },
+  });
+  await until(
+    async () => (await active()).modOrder[0] === "local:beta.mod",
+    "restore order after the drop-side check",
+  );
+  await settled();
 
   const beforeDensity = await fs.readFile(settingsPath, "utf8");
   const ordinaryHeight = await memberRow("beta").evaluate(
@@ -702,6 +730,31 @@ try {
     fullPage: true,
     animations: "disabled",
   });
+
+  // Removing a member right after a reorder must settle in the same interaction.
+  // The optimistic load order used to outlive the write that carried it, so the
+  // removed row stayed on screen (and the member count stayed wrong) until the
+  // window was restarted — the user saw "needs a restart to take effect".
+  await memberRow("beta").dragTo(memberRow("alpha"), {
+    sourcePosition: { x: 8, y: 12 },
+    targetPosition: { x: 8, y: 12 },
+  });
+  await until(
+    async () => (await active()).modOrder[0] === "local:beta.mod",
+    "reorder before removal",
+  );
+  await settled();
+  await members
+    .getByRole("button", { name: `从播放集移除 ${names.alpha}`, exact: true })
+    .click();
+  await members
+    .locator('[data-mod-id="local:alpha.mod"]')
+    .waitFor({ state: "hidden", timeout: 4000 });
+  await settled();
+  check(
+    !(await active()).modOrder.includes("local:alpha.mod"),
+    "removing a member right after a reorder hides it without a restart",
+  );
 
   await page.getByRole("button", { name: "播放集操作", exact: true }).click();
   await page.getByRole("menuitem", { name: "删除播放集", exact: true }).click();
