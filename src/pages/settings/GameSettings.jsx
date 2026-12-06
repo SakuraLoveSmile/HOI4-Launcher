@@ -39,7 +39,7 @@ export default function GameSettings({ app }) {
         <p className="settings-card__note">
           {t("选择包含 hoi4.exe 的钢铁雄心 IV 安装目录。")}
         </p>
-        <div className="settings-row">
+        <div className="settings-row" data-setting="game-directory">
           <div className="settings-path">
             <code title={settings.gameDirectory} translate="no">
               {settings.gameDirectory || t("尚未配置游戏目录")}
@@ -65,7 +65,11 @@ export default function GameSettings({ app }) {
           </div>
         </div>
       </section>
-      <section className="settings-card" aria-labelledby="settings-instances">
+      <section
+        className="settings-card"
+        aria-labelledby="settings-instances"
+        data-setting="game-versions"
+      >
         <div className="settings-card__head">
           <h2 id="settings-instances">{t("版本隔离")}</h2>
         </div>

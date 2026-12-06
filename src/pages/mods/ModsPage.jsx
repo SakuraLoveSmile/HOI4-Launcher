@@ -34,6 +34,7 @@ import { explainEmpty } from "../../library-empty.mjs";
 import { analyzeDeps, resolveReferences } from "../../features/deps/deps.mjs";
 import { suggestOrder } from "../../features/deps/suggest-order.mjs";
 import { CATEGORY_ICONS } from "../../mod-category.mjs";
+import { flashElement } from "../../ui/flash.js";
 import ModThumbnail from "../../ModThumbnail.jsx";
 import PlaysetSnapshots from "../../PlaysetSnapshots.jsx";
 import ModCoverage from "../../ModCoverage.jsx";
@@ -382,18 +383,47 @@ export default function ModsPage({ app }) {
   }, [ioOpen, setMenuOpen]);
 
   // The command palette / launch dock hand the page a filter request (mods.md 5).
-  const paramsKey = JSON.stringify(pageParams || {});
-  const paramsRef = useRef(paramsKey);
+  // Compare the params object, not its JSON: opening the same mod again must clear the
+  // filters and flash the row again.
+  const paramsRef = useRef(pageParams);
+  const [pendingFocus, setPendingFocus] = useState(null);
   useEffect(() => {
-    if (paramsKey === paramsRef.current) return;
-    paramsRef.current = paramsKey;
+    if (pageParams === paramsRef.current) return;
+    paramsRef.current = pageParams;
     const params = pageParams || {};
     if (params.status === "problem")
       updateView({ status: "problem", query: "", source: "all" });
-    else if (params.modId)
+    else if (params.modId) {
       updateView({ query: "", source: "all", status: "all" });
+      setPendingFocus({ id: params.modId });
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [paramsKey]);
+  }, [pageParams]);
+
+  useEffect(() => {
+    if (!pendingFocus?.id) return undefined;
+    let tries = 0;
+    let timer = null;
+    const attempt = () => {
+      const row = libraryListRef.current?.querySelector?.(
+        `li[data-mod-id="${pendingFocus.id}"]`,
+      );
+      if (!row) {
+        if (tries++ < 30) timer = setTimeout(attempt, 50);
+        else setPendingFocus(null);
+        return;
+      }
+      row.scrollIntoView?.({ block: "center" });
+      flashElement(row);
+      const member = memberListRef.current?.querySelector?.(
+        `li[data-mod-id="${pendingFocus.id}"]`,
+      );
+      if (member) flashElement(member);
+      setPendingFocus(null);
+    };
+    timer = setTimeout(attempt, 0);
+    return () => clearTimeout(timer);
+  }, [pendingFocus]);
 
   // ------- row behaviours ------------------------------------------------------
   function onRowKeyDown(event, list, mod, setStop, container) {

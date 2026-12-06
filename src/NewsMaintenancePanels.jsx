@@ -237,15 +237,26 @@ export function MaintenancePanel({
           className="button subtle"
           disabled={busy || running}
           onClick={showPlan}
+          data-setting="cache-backup"
         >
           <Trash2 size={15} />
           <T id={"备份并清理缓存"} />
         </button>
-        <button className="button subtle" disabled={busy} onClick={showBackups}>
+        <button
+          className="button subtle"
+          disabled={busy}
+          onClick={showBackups}
+          data-setting="cache-backups"
+        >
           <Archive size={15} />
           <T id={"缓存备份"} />
         </button>
-        <button className="button subtle" disabled={busy} onClick={showTrash}>
+        <button
+          className="button subtle"
+          disabled={busy}
+          onClick={showTrash}
+          data-setting="deleted-mods"
+        >
           <RotateCcw size={15} />
           <T id={"已删除的本地模组"} />
         </button>
@@ -259,6 +270,7 @@ export function MaintenancePanel({
               "诊断文件已导出",
             )
           }
+          data-setting="diagnostics-export"
         >
           <FileDown size={15} />
           <T id={"导出诊断"} />

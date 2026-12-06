@@ -88,6 +88,7 @@ export default function SteamWorkshop({
   Dialog,
   onState,
   setPageActions,
+  pageParams,
 }) {
   const { t, message, locale } = useI18n();
   const [steam, setSteam] = useState(offline);
@@ -122,6 +123,38 @@ export default function SteamWorkshop({
     setView({ subscriptionSort });
   const setLibraryQuery = (libraryQuery) => setView({ libraryQuery });
   const setLibraryFilter = (libraryFilter) => setView({ libraryFilter });
+  // Command palette / drop import can open Discover with a search term, a category, or
+  // the "补齐当前播放集" card in mind (command-palette.md 3.2/3.5, drop-import.md 3.2).
+  const paramsRef = useRef(null);
+  useEffect(() => {
+    if (!pageParams || paramsRef.current === pageParams) return;
+    paramsRef.current = pageParams;
+    if (typeof pageParams.search === "string" && pageParams.search.trim()) {
+      const term = pageParams.search.trim();
+      setView((previous) => ({
+        tab: "browse",
+        query: term,
+        request: { ...previous.request, query: term, page: 1 },
+      }));
+    } else if (pageParams.category) {
+      setView((previous) => ({
+        tab: "browse",
+        request: {
+          ...previous.request,
+          tags: [pageParams.category],
+          excludedTags: [],
+          page: 1,
+        },
+      }));
+    }
+    if (pageParams.fillCurrent) {
+      setTimeout(() => {
+        const card = document.querySelector(".workshop-repair");
+        card?.scrollIntoView?.({ block: "center" });
+        card?.querySelector?.("summary")?.focus?.();
+      }, 120);
+    }
+  }, [pageParams, setView]);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [filterDraft, setFilterDraft] = useState(emptyFilters);
   const [feed, setFeed] = useState(null);

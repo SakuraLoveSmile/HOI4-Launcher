@@ -16,6 +16,7 @@ export default function DiscoverPage({ app }) {
       Dialog={Dialog}
       onState={app.setState}
       setPageActions={app.setPageActions}
+      pageParams={app.pageParams}
     />
   );
 }

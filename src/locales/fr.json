@@ -2707,5 +2707,19 @@
   "已订阅 {0}，并加入了“{1}”": "{0} abonné et ajouté à « {1} »",
   "Paradox（旧）": "Paradox (ancien)",
   "Paradox 上游已不支持。": "La source Paradox n’est plus prise en charge.",
-  "请选择 Steam 来源模组。": "Sélectionnez un mod source Steam."
+  "请选择 Steam 来源模组。": "Sélectionnez un mod source Steam.",
+  "最近使用": "Utilisé récemment",
+  "在发现模组里搜索“{0}”": "Rechercher « {0} » dans Mods à découvrir",
+  "设置 › {0} › {1}": "Paramètres › {0} › {1}",
+  "当前 {0}%": "Actuellement {0} %",
+  "当前版本实例的存档、模组登记与本地模组目录。": "Sauvegardes, enregistrement des mods et dossier de mods locaux de l’instance actuelle.",
+  "Steam 下载的创意工坊内容目录。": "Contenu Workshop téléchargé par Steam.",
+  "启动器设置文件与播放集数据所在位置。": "Emplacement des paramètres du lanceur et des listes.",
+  "在系统缩放之外单独调整，只影响 IRONCLAD。": "Ajuste uniquement IRONCLAD, indépendamment de la mise à l’échelle du système.",
+  "导入后加入“{0}”，排在 {1} 之后": "Ajouter à « {0} » après {1} lors de l’importation",
+  "，并加入了“{0}”": ", ajouté à « {0} »",
+  "，{0} 个模组等待订阅": ", {0} mods en attente d’abonnement",
+  "去订阅": "S’abonner",
+  "已从头开始排查": "Analyse des plantages relancée",
+  "已结束崩溃排查": "Analyse des plantages terminée"
 }

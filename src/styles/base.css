@@ -97,6 +97,21 @@ kbd {
   background: transparent;
 }
 
+/* Command-palette jump target (command-palette.md 3.2/3.4). */
+.is-flashing {
+  animation: ironclad-flash 1s ease-out;
+}
+
+@keyframes ironclad-flash {
+  0%,
+  35% {
+    background-color: var(--gold-soft);
+  }
+  100% {
+    background-color: transparent;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

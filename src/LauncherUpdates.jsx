@@ -103,7 +103,10 @@ export default function LauncherUpdates({ api, busy, running, Dialog }) {
     ["available", "error", "cancelled"].includes(update.status);
 
   return (
-    <section className="panel settings-panel launcher-updates">
+    <section
+      className="panel settings-panel launcher-updates"
+      data-setting="launcher-update"
+    >
       <div className="section-heading">
         <h2>{t("启动器更新")}</h2>
         <span className="section-count" translate="no">

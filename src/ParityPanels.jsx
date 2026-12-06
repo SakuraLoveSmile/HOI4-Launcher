@@ -22,16 +22,7 @@ import {
   Upload,
   X,
 } from "lucide-react";
-const settingLabels = {
-  display_mode: "显示模式",
-  display_index: "显示器",
-  vsync: "垂直同步",
-  fullscreen_resolution: "全屏分辨率",
-  windowed_resolution: "窗口分辨率",
-  refreshRate: "刷新率",
-  renderer: "渲染器",
-  language: "游戏语言",
-};
+import { GAME_OPTION_LABELS as settingLabels } from "./game-option-labels.mjs";
 const valueLabels = {
   fullscreen: "全屏",
   borderless_fullscreen: "无边框全屏",
@@ -571,7 +562,11 @@ export function GameOptionsPanel({ state, persist, api, busy }) {
                   ...options,
                 ];
               return (
-                <label className="game-option" key={setting.name}>
+                <label
+                  className="game-option"
+                  key={setting.name}
+                  data-setting={"game-option." + setting.name}
+                >
                   <span>
                     {t(settingLabels[setting.name] || setting.label)}
                     {Object.hasOwn(

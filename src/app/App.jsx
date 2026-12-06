@@ -1025,17 +1025,29 @@ export default function App() {
 
   // Ctrl+Enter launches, Ctrl+P opens the dock's playset picker, Alt+1…8 switch pages
   // (command-palette.md 5). Ctrl+K and Ctrl+Z have their own installers.
+  function openDockPlayset() {
+    const select = document.querySelector(
+      '.dock__select[aria-label="播放集"]',
+    );
+    if (!select) return false;
+    select.focus?.();
+    try {
+      if (typeof select.showPicker === "function") {
+        select.showPicker();
+        return true;
+      }
+    } catch {
+      /* Some Chromium builds need a user gesture; focusing is the documented fallback. */
+    }
+    return true;
+  }
   useEffect(
     () =>
       installGlobalShortcuts({
         onLaunch: () => {
           if (canLaunch && !stateRef.current?.launchStatus?.running) launch();
         },
-        onPlayset: () => {
-          const select = document.querySelector('.dock__select[aria-label="播放集"]');
-          if (select?.showPicker) select.showPicker();
-          else select?.focus?.();
-        },
+        onPlayset: openDockPlayset,
         onPage: (index) => {
           const item = nav[index];
           if (item) setPage(item.id);
@@ -1066,6 +1078,7 @@ export default function App() {
     },
     saveSettings: (patch) => persist(patch),
     closePalette: () => setPaletteOpen(false),
+    openDockPlayset,
     triage,
     triageRound,
     triageRoundMods,

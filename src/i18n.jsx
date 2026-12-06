@@ -128,7 +128,7 @@ export function LanguagePanel({ settings, persist, busy }) {
       <p className="section-description">
         {t("只改变启动器界面，不修改游戏语言、模组名称或预设内容。")}
       </p>
-      <label className="game-option">
+      <label className="game-option" data-setting="language">
         <span>{t("界面语言")}</span>
         <select
           aria-label={t("界面语言")}

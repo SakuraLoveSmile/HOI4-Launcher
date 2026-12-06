@@ -14,6 +14,10 @@ import {
 } from "lucide-react";
 import nav from "../../app/nav-items.js";
 import workshopFilters from "../../workshop-filters.json";
+import {
+  SETTINGS_GROUPS,
+  settingsRows,
+} from "./settings-rows.mjs";
 
 // Command registry (roadmap-3 contract 11.2). Every entry carries its own label, the
 // subtitle built from state, an optional shortcut and a run() that works with the app
@@ -187,11 +191,34 @@ export function buildCommands(ctx) {
       id: "page.discover." + id,
       label: t("发现模组 › {0}", { 0: label }),
       text: t("发现模组 › {0}", { 0: label }) + " " + label,
-    icon: Settings,
-    group: "pages",
+      icon: Settings,
+      group: "pages",
       sub: t("按“{0}”分类浏览创意工坊", { 0: label }),
       run: () => ctx.openPage?.("discover", { category: id }),
     }));
+
+  const settingPages = settingsRows(state).map((row) => {
+    const groupLabel = SETTINGS_GROUPS[row.group] || row.group;
+    const hint = row.hintValues
+      ? t(
+          row.hint,
+          Object.fromEntries(row.hintValues.map((value, index) => [index, value])),
+        )
+      : t(row.hint);
+    return {
+      id: "setting." + row.group + "." + row.id,
+      label: t("设置 › {0} › {1}", {
+        0: t(groupLabel),
+        1: t(row.label),
+      }),
+      text: t(row.label) + " " + hint + " " + t(groupLabel),
+      icon: Settings,
+      group: "pages",
+      sub: hint,
+      run: () =>
+        ctx.openPage?.("settings", { group: row.group, focus: row.id }),
+    };
+  });
 
   const playsetEntries = (triaging ? [] : playsets)
     .slice()
@@ -233,7 +260,7 @@ export function buildCommands(ctx) {
           : entry.when !== false,
       ),
     },
-    { id: "pages", entries: [...pages, ...categoryPages] },
+    { id: "pages", entries: [...pages, ...categoryPages, ...settingPages] },
     { id: "playsets", entries: playsetEntries },
     { id: "mods", entries: modEntries },
   ];

@@ -1,8 +1,9 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef } from "react";
 import { Gamepad2, HardDrive, Settings2, User, Wrench } from "lucide-react";
 import { useI18n } from "../../i18n.jsx";
 import { useRememberedView } from "../../view-state.js";
 import { version as launcherVersion } from "../../../package.json";
+import { flashElement, revealSetting } from "../../ui/flash.js";
 import GeneralSettings from "./GeneralSettings.jsx";
 import GameSettings from "./GameSettings.jsx";
 import SteamSettings from "./SteamSettings.jsx";
@@ -22,11 +23,30 @@ const GROUPS = [
 export default function SettingsPage({ app }) {
   const { t } = useI18n();
   const [view, setView] = useRememberedView("settings", { group: "general" });
-  const [params] = useState(() => app.pageParams || {});
+  const params = app.pageParams || {};
+  const handledParams = useRef(null);
   useEffect(() => {
     // openPage("settings", { group }) jumps straight to a group (e.g. the dock's 去处理).
     if (params.group) setView({ group: params.group });
-  }, [params.group, setView]);
+    // A focus target arrives from the command palette. Page params are a fresh object
+    // on every openPage call, so running the same command again flashes again; manual
+    // group switches do not replay it.
+    if (!params.focus || handledParams.current === params) return undefined;
+    handledParams.current = params;
+    let tries = 0;
+    let timer = null;
+    const attempt = () => {
+      const node = revealSetting(params.focus);
+      if (!node) {
+        if (tries++ < 30) timer = setTimeout(attempt, 50);
+        return;
+      }
+      node.scrollIntoView?.({ block: "center" });
+      flashElement(node);
+    };
+    timer = setTimeout(attempt, 0);
+    return () => clearTimeout(timer);
+  }, [params, setView]);
   const group = GROUPS.some(([id]) => id === view.group)
     ? view.group
     : "general";

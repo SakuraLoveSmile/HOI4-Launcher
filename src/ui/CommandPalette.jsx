@@ -4,6 +4,11 @@ import { useI18n } from "../i18n.jsx";
 import { buildCommands } from "../features/palette/commands.js";
 import { buildIndex, search } from "../features/palette/match.mjs";
 import { toPinyinSync, warmIndex } from "../features/palette/pinyin.js";
+import {
+  nextRecent,
+  recentIds,
+  RECENT_PADDING,
+} from "../features/palette/recent.mjs";
 import "./palette.css";
 
 const HINTS = [
@@ -15,6 +20,7 @@ const HINTS = [
 ];
 
 const GROUPS = {
+  recent: "最近使用",
   actions: "操作",
   pages: "页面",
   playsets: "播放集",
@@ -117,6 +123,24 @@ export default function CommandPalette({ app, open, onOpen, onClose }) {
 
   const results = useMemo(() => {
     if (!index.length) return [];
+    if (!query.trim()) {
+      // Contract 3.5: remember this run's commands, newest first and unique. Pad to
+      // four with the documented quick actions; entries that are not currently
+      // available (for example Steam disconnected) are skipped.
+      const entries = index.flatMap((group) => group.entries);
+      const byId = new Map(entries.map((entry) => [entry.id, entry]));
+      const ids = recentIds(
+        recent,
+        [
+          ...RECENT_PADDING,
+          app.active ? "playset." + app.active.id : "",
+          "action.steam-updates",
+        ],
+        new Set(byId.keys()),
+      );
+      const items = ids.map((id) => byId.get(id)).filter(Boolean);
+      return items.length ? [{ id: "recent", items }] : [];
+    }
     const withExtra = index.map((group) => ({
       id: group.id,
       entries: group.entries.map((entry) =>
@@ -133,8 +157,7 @@ export default function CommandPalette({ app, open, onOpen, onClose }) {
           : entry,
       ),
     }));
-    if (!query.trim()) return [];
-    return search(
+    const found = search(
       withExtra.map((group) => ({
         id: group.id,
         entries: group.entries.map((entry) => entry.index),
@@ -144,7 +167,23 @@ export default function CommandPalette({ app, open, onOpen, onClose }) {
       id: group.id,
       items: group.items.map((item) => withExtra.find((g) => g.id === group.id).entries[item.order]),
     }));
-  }, [index, query]);
+    if (found.length) return found;
+    const term = query.trim();
+    return [
+      {
+        id: "suggestion",
+        items: [
+          {
+            id: "action.discover-search",
+            label: t("在发现模组里搜索“{0}”", { 0: term }),
+            icon: Search,
+            group: "suggestion",
+            run: () => app.openPage?.("discover", { search: term }),
+          },
+        ],
+      },
+    ];
+  }, [index, query, recent, app.active, app.openPage, t]);
 
   const flat = useMemo(() => results.flatMap((group) => group.items), [results]);
   useEffect(() => {
@@ -160,8 +199,7 @@ export default function CommandPalette({ app, open, onOpen, onClose }) {
   const run = async (entry) => {
     if (!entry) return;
     close();
-    if (!recent.some((item) => item.id === entry.id))
-      setRecent([entry, ...recent].slice(0, 5));
+    setRecent((previous) => nextRecent(previous, entry));
     await entry.run?.();
   };
 
@@ -246,23 +284,21 @@ export default function CommandPalette({ app, open, onOpen, onClose }) {
           </div>
         ) : null}
         <div className="palette__list" id="palette-results" role="listbox" aria-label={t("搜索结果")} ref={listRef}>
-          {!query.trim() ? (
-            recent.length ? (
-              <p className="palette__empty">{t("还没有最近使用的条目。")}</p>
-            ) : (
-              <p className="palette__empty">
-                {t("输入关键词搜索页面、模组、播放集或操作。")}
-              </p>
-            )
+          {!query.trim() && !results.length ? (
+            <p className="palette__empty">
+              {t("输入关键词搜索页面、模组、播放集或操作。")}
+            </p>
           ) : null}
-          {query.trim() && !flat.length ? (
+          {query.trim() && results.some((group) => group.id === "suggestion") ? (
             <p className="palette__empty">{t("没有找到“{0}”。", { 0: query })}</p>
           ) : null}
           {results.map((group) => (
             <div key={group.id} className="palette__group">
-              <p className="palette__group-title" role="presentation">
-                {t(GROUPS[group.id])}
-              </p>
+              {GROUPS[group.id] ? (
+                <p className="palette__group-title" role="presentation">
+                  {t(GROUPS[group.id])}
+                </p>
+              ) : null}
               {group.items.map((entry) => {
                 const mode = index
                   .find((item) => item.id === group.id)
