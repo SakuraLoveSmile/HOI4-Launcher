@@ -251,6 +251,11 @@ try {
     // error and must render the translated, nested sentence (including the literal
     // news reason, which is not translated because it is a raw reason string).
     await page.locator(".home-news").waitFor();
+    // The language catalog loads asynchronously; wait for the target translation
+    // instead of racing the first render (the ja run was the flaky one).
+    await page
+      .getByText(expected.news, { exact: true })
+      .waitFor();
     assert.equal(
       await page.locator(".home-news__item span").first().innerText(),
       "设置",
@@ -263,6 +268,13 @@ try {
     // settings diagnostic keeps its user-supplied path exactly as given.
     const warning = page.locator(".ui-callout--warn .ui-callout__body");
     await warning.waitFor();
+    await page.waitForFunction(
+      (text) =>
+        document
+          .querySelector(".ui-callout--warn .ui-callout__body")
+          ?.textContent?.includes(text),
+      expected.game,
+    );
     assert.ok((await warning.innerText()).includes(expected.game));
     assert.ok((await warning.innerText()).includes(filePath));
     if (language.id === "en")

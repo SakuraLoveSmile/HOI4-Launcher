@@ -200,6 +200,32 @@ try {
   });
   check(true, "the library row and the member row flash together");
 
+  // P2-3: the translation-only action sets a removable category filter.
+  await page.keyboard.press("Control+k");
+  await page.locator(".palette__input").fill("只看汉化模组");
+  await page
+    .locator(".palette__item")
+    .filter({ has: page.locator(".palette__label", { hasText: "只看汉化模组" }) })
+    .first()
+    .click();
+  await page.locator(".mods-filter-tag").waitFor();
+  check(
+    (await page.locator(".mods-filter-tag").innerText()).includes("类别：汉化"),
+    "the translation command adds a category filter tag",
+  );
+  check(
+    (await page
+      .getByRole("list", { name: "模组库列表" })
+      .locator("li[data-mod-id]")
+      .count()) === 1,
+    "the category filter only shows translation mods",
+  );
+  await page.locator(".mods-filter-tag").click();
+  check(
+    (await page.locator(".mods-filter-tag").count()) === 0,
+    "the category filter can be removed",
+  );
+
   // P4d: no results still offers the Discover search entry.
   await page.keyboard.press("Control+k");
   await page.locator(".palette__input").fill("zzzznotfound");

@@ -301,6 +301,7 @@ export default function LaunchDock({ app }) {
         <span className="dock__label">{t("播放集")}</span>
         <select
           className="dock__select"
+          data-dock-select="playset"
           translate="no"
           aria-label={t("播放集")}
           value={active?.id || ""}

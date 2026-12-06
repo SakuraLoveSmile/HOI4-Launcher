@@ -49,3 +49,29 @@ test("no enabled update returns ready, and bytes clamp to the known total", asyn
   assert.equal(state.percent, 100);
   assert.equal(state.downloadedBytes, 100);
 });
+
+test("jump-list launches fail open without Steam state and respect the switch", async () => {
+  const { jumpListWaitState } = await import("../src/workshop-wait.mjs");
+  const playset = { modIds: ["workshop:101"] };
+  const items = [
+    { id: "101", downloading: true, downloadedBytes: 1, totalBytes: 2 },
+  ];
+  assert.equal(
+    jumpListWaitState({ enabled: false, playset, steamState: { items } })
+      .waiting,
+    false,
+  );
+  assert.equal(
+    jumpListWaitState({ playset, steamState: null }).waiting,
+    false,
+  );
+  assert.equal(
+    jumpListWaitState({ playset, steamState: { connected: false, items: [] } })
+      .waiting,
+    false,
+  );
+  assert.equal(
+    jumpListWaitState({ playset, steamState: { items } }).waiting,
+    true,
+  );
+});

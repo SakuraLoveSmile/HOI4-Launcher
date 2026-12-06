@@ -238,7 +238,19 @@ test("a save outside save games is copied in, and undo removes the copy", async 
   const file = path.join(root, "France.hoi4");
   await fs.writeFile(file, 'HOI4txt\nplayer="FRA"\ndate="1936.1.1"\n');
   const result = await service.inspect(file);
+  assert.equal(result.save.insideSaveGames, false);
+  assert.equal(result.save.renamedTo, null);
   const committed = await service.commit({ token: result.token, name: "法国战役" });
   await service.undo(committed.undoToken);
   assert.equal(await fs.stat(committed.copiedSave).then(() => true, () => false), false);
+});
+
+test("a copy that collides with an existing save reports the renamed target", async (t) => {
+  const { root, userData, service } = await fixture(t);
+  const file = path.join(root, "France.hoi4");
+  await fs.writeFile(file, 'HOI4txt\nplayer="FRA"\ndate="1936.1.1"\n');
+  await fs.mkdir(path.join(userData, "save games"), { recursive: true });
+  await fs.writeFile(path.join(userData, "save games", "France.hoi4"), "old");
+  const result = await service.inspect(file);
+  assert.equal(result.save.renamedTo, "France_1.hoi4");
 });

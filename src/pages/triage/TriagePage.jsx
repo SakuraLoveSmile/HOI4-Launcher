@@ -94,7 +94,8 @@ export default function TriagePage({ app }) {
 
   async function endTriage() {
     const result = await action("end", () => api.endCrashTriage());
-    if (result?.previous)
+    if (!result) return null;
+    if (result.previous)
       pushUndo({
         label: t("已结束崩溃排查"),
         scope: "triage",
@@ -178,6 +179,7 @@ export default function TriagePage({ app }) {
             item.id === current.id ? { ...item, modIds: next } : item,
           ),
         });
+        recordWrite("playset:" + current.id);
         return true;
       },
       { triageWrite: false },
@@ -408,6 +410,7 @@ export default function TriagePage({ app }) {
                               : item,
                           ),
                         });
+                        recordWrite("playset:" + session.source.playsetId);
                         setDisabled(false);
                         return true;
                       },

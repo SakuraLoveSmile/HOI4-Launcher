@@ -352,12 +352,17 @@ if (!app.requestSingleInstanceLock()) {
               (item) => item.id === action.playsetId,
             );
             const steamState = await steam?.call("getState").catch(() => null);
-            const { workshopWaitState } = await import(
+            const { jumpListWaitState } = await import(
               "../src/workshop-wait.mjs"
             );
             if (
-              workshopWaitState(playset?.modIds || [], steamState?.items || [])
-                .waiting
+              jumpListWaitState({
+                enabled:
+                  settings.launcherPreferences?.checkWorkshopBeforeLaunch !==
+                  false,
+                playset,
+                steamState,
+              }).waiting
             ) {
               desktopIntegration.showWindow(true);
               desktopIntegration.navigate({ page: "home" });

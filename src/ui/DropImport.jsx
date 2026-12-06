@@ -334,7 +334,7 @@ export default function DropImport({ app }) {
         }
         link = {
           label: t("查看"),
-          run: () => app.openPage?.("mods", { modId: result.modId }),
+          run: () => app.openPage?.("mods", { focusModId: result.modId }),
         };
         undo = async () => {
           if (added) {
@@ -383,7 +383,7 @@ export default function DropImport({ app }) {
                   app.settings?.activePlaysetId !== result.playsetId
                 )
                   await app.switchPlayset?.(result.playsetId);
-                app.openPage?.("discover", { fillCurrent: true });
+                app.openPage?.("discover", { panel: "missing" });
               },
             }
           : {
@@ -580,9 +580,15 @@ export default function DropImport({ app }) {
                     })
                   : t("导入后加入“{0}”", { 0: app.active?.name || "" })}
               </label>
-            ) : (
+            ) : inspection.save?.insideSaveGames ? null : (
               <p className="drop-note">
                 {t("会先复制到当前版本的存档目录 save games，原文件不动。")}
+                {inspection.save?.renamedTo
+                  ? " " +
+                    t("save games 里已有同名存档，复制后改名为 {0}。", {
+                      0: inspection.save.renamedTo,
+                    })
+                  : null}
               </p>
             )}
             {error ? <p className="drop-error">{error}</p> : null}
@@ -593,10 +599,26 @@ export default function DropImport({ app }) {
               <button
                 type="button"
                 className="ui-btn ui-btn--gold"
-                disabled={Boolean(busy) || bad || !name.trim()}
-                onClick={commit}
+                disabled={
+                  Boolean(busy) ||
+                  (bad && !inspection.save?.existingCampaign) ||
+                  !name.trim()
+                }
+                onClick={() => {
+                  if (inspection.save?.existingCampaign) {
+                    const campaignId = inspection.save.existingCampaign.id;
+                    close();
+                    app.openPage?.("campaigns", { campaignId });
+                    return;
+                  }
+                  commit();
+                }}
               >
-                {busy ? t("正在导入…") : title()}
+                {busy
+                  ? t("正在导入…")
+                  : inspection.save?.existingCampaign
+                    ? t("打开战役档案")
+                    : title()}
               </button>
             </div>
           </div>

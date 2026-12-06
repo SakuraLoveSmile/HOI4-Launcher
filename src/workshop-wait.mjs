@@ -44,3 +44,14 @@ export function workshopWaitState(enabledModIds = [], items = []) {
     items: waiting,
   };
 }
+
+// Jump-list launches run in the main process before the dock exists. Missing Steam
+// state (worker not started, client not connected) must fail open rather than block.
+export function jumpListWaitState({
+  enabled = true,
+  playset,
+  steamState,
+} = {}) {
+  if (enabled === false) return workshopWaitState([], []);
+  return workshopWaitState(playset?.modIds || [], steamState?.items || []);
+}

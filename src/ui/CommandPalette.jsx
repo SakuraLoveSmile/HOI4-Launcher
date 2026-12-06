@@ -178,7 +178,7 @@ export default function CommandPalette({ app, open, onOpen, onClose }) {
             label: t("在发现模组里搜索“{0}”", { 0: term }),
             icon: Search,
             group: "suggestion",
-            run: () => app.openPage?.("discover", { search: term }),
+            run: () => app.openPage?.("discover", { query: term }),
           },
         ],
       },

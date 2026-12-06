@@ -246,7 +246,7 @@ export function buildCommands(ctx) {
     sub: (active?.modIds || []).includes(mod.id)
       ? t("{0} · 在“{1}”里", { 0: ctx.sourceName(mod.source), 1: active?.name || "" })
       : t("{0} · 不在当前播放集", { 0: ctx.sourceName(mod.source) }),
-    run: () => ctx.openPage?.("mods", { modId: mod.id }),
+    run: () => ctx.openPage?.("mods", { focusModId: mod.id }),
   }));
 
   return [

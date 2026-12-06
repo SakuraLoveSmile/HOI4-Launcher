@@ -27,6 +27,7 @@ export default function CampaignsPage({ app }) {
   return (
     <>
       <Campaigns
+        key={app.pageParams?.campaignId || "campaigns"}
         api={api}
         state={state}
         perform={perform}

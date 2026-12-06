@@ -261,6 +261,18 @@ function createDropImportService({
     };
   }
 
+  async function availableSaveTarget(directory, filename) {
+    const extension = path.extname(filename);
+    const stem = path.basename(filename, extension);
+    let candidate = path.join(directory, path.basename(filename));
+    let index = 1;
+    while (await fs.stat(candidate).then(() => true, () => false)) {
+      candidate = path.join(directory, stem + "_" + index + extension);
+      index += 1;
+    }
+    return candidate;
+  }
+
   async function inspectSave(target, file, userData) {
     const stat = await fs.stat(target);
     if (stat.size > SAVE_BYTES) return { error: "存档超过 1 GB" };
@@ -281,11 +293,18 @@ function createDropImportService({
     const existing = (known.campaigns || []).find(
       (item) => path.resolve(path.join(saveGames, item.filename)) === path.resolve(target),
     );
+    let renamedTo = null;
+    if (!insideSaveGames) {
+      const copy = await availableSaveTarget(saveGames, path.basename(target));
+      if (path.basename(copy) !== path.basename(target))
+        renamedTo = path.basename(copy);
+    }
     return {
       file,
       save: {
         header,
         insideSaveGames,
+        renamedTo,
         existingCampaign: existing ? { id: existing.id, name: existing.name } : null,
         saveGames,
       },
@@ -436,14 +455,10 @@ function createDropImportService({
     let copied = false;
     if (!info.save.insideSaveGames) {
       await fs.mkdir(info.save.saveGames, { recursive: true });
-      const extension = path.extname(info.path);
-      const stem = path.basename(info.path, extension);
-      target = path.join(info.save.saveGames, path.basename(info.path));
-      let index = 1;
-      while (await fs.stat(target).then(() => true, () => false)) {
-        target = path.join(info.save.saveGames, stem + "_" + index + extension);
-        index += 1;
-      }
+      target = await availableSaveTarget(
+        info.save.saveGames,
+        path.basename(info.path),
+      );
       await fs.copyFile(info.path, target);
       copied = true;
     }

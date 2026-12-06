@@ -136,6 +136,9 @@ async function fixture(t) {
     forgetMod: method("launcher.forgetMod", { settings: {} }),
     updateLocalModMetadata: method("launcher.updateLocalModMetadata"),
     getOfficialPlaysets: method("launcher.getOfficialPlaysets", []),
+    getOtherGameInstalls: method("launcher.getOtherGameInstalls", [
+      { directory: "C:\\\Games\\HOI4 Old", version: "1.14.10" },
+    ]),
     importOfficialPlaysets: method("launcher.importOfficialPlaysets"),
     importPlayset: method("launcher.importPlayset"),
     exportPlayset: method("launcher.exportPlayset"),
@@ -1098,6 +1101,35 @@ test("context delete respects source capabilities and running-game exclusion bef
   f.flags.gameRunning = false;
   await f.invoke("mods:delete", "local:owned.mod");
   assert.equal(f.count("launcher.removeLocalMod"), 1);
+});
+
+test("instances:create accepts only directories from the latest onboarding snapshot", async (t) => {
+  const f = await fixture(t);
+  f.hooks["fs.readdir"] = async () => [];
+  await f.invoke("onboarding:snapshot");
+  await assert.rejects(
+    f.invoke("instances:create", {
+      name: "Other",
+      gameDirectory: "C:\\\Games\\NotDiscovered",
+    }),
+    /版本实例配置无效/,
+  );
+  assert.equal(f.count("launcher.createGameInstance"), 0);
+  assert.equal(f.count("dialog.open"), 0);
+  const created = await f.invoke("instances:create", {
+    name: "Old version",
+    gameDirectory: "C:\\\Games\\HOI4 Old",
+  });
+  assert.equal(created.created, true);
+  const createdCall = f.calls.find(
+    (call) => call.name === "launcher.createGameInstance",
+  ).args[0];
+  assert.equal(createdCall.name, "Old version");
+  assert.equal(
+    path.resolve(createdCall.gameDirectory),
+    path.resolve("C:/Games/HOI4 Old"),
+  );
+  assert.equal(f.count("dialog.open"), 0);
 });
 
 test("instance native selection reserves launch and file operations until cancel", async (t) => {

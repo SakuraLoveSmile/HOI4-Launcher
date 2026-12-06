@@ -177,11 +177,32 @@
   color: var(--muted);
   font-size: 12px;
 }
-.mods-panel__summary > span:first-child {
+.mods-summary-filters {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  overflow: hidden;
+}
+.mods-summary-filters > span {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.mods-filter-tag {
+  display: inline-flex;
+  height: 22px;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 4px;
+  padding: 0 7px;
+  border: 1px solid var(--gold-mid);
+  border-radius: 999px;
+  background: var(--gold-soft);
+  color: var(--gold);
+  font-size: 12px;
+  cursor: pointer;
 }
 .mods-summary-actions {
   display: inline-flex;

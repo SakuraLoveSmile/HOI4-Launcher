@@ -237,6 +237,20 @@ try {
       .count()) >= 1,
     "a save opens the campaign dialog",
   );
+  check(
+    await page
+      .getByText("会先复制到当前版本的存档目录 save games，原文件不动。", {
+        exact: false,
+      })
+      .isVisible(),
+    "an outside save explains the copy step",
+  );
+  check(
+    await page
+      .getByText("复制后改名为 China_1.hoi4。", { exact: false })
+      .isVisible(),
+    "a duplicate save name explains the rename",
+  );
   await page
     .getByRole("button", { name: "绑定到战役档案", exact: true })
     .click();
@@ -254,6 +268,22 @@ try {
   check(
     (await page.locator("#camp-title").innerText()) === "CHI",
     "the save link opens and selects the campaign",
+  );
+
+  // An already bound save changes the primary action to opening the campaign.
+  await drop("existing.hoi4", "");
+  await page.getByRole("dialog").waitFor();
+  check(
+    await page
+      .getByRole("button", { name: "打开战役档案", exact: true })
+      .isVisible(),
+    "an existing campaign replaces the bind action",
+  );
+  await page.getByRole("button", { name: "打开战役档案", exact: true }).click();
+  await page.getByRole("heading", { level: 1, name: "战役档案" }).waitFor();
+  check(
+    (await page.locator("#camp-title").innerText()) === "旧战役",
+    "the existing save opens the matching campaign",
   );
 
   check(errors.length === 0, "no page errors: " + errors.join(" | "));

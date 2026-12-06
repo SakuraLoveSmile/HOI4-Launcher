@@ -34,6 +34,7 @@ import { explainEmpty } from "../../library-empty.mjs";
 import { analyzeDeps, resolveReferences } from "../../features/deps/deps.mjs";
 import { suggestOrder } from "../../features/deps/suggest-order.mjs";
 import { CATEGORY_ICONS } from "../../mod-category.mjs";
+import { CATEGORY_LABELS } from "../../features/deps/labels.mjs";
 import { flashElement } from "../../ui/flash.js";
 import ModThumbnail from "../../ModThumbnail.jsx";
 import PlaysetSnapshots from "../../PlaysetSnapshots.jsx";
@@ -69,6 +70,7 @@ const MODS_VIEW_DEFAULTS = {
   memberQuery: "",
   source: "all",
   status: "all",
+  category: "",
   sort: "name-asc",
   density: "compact",
 };
@@ -95,6 +97,7 @@ export default function ModsPage({ app }) {
     addMembers,
     applyMemberOrder,
     coverageReport,
+    depsOpen,
     isBusy,
     launchChanges,
     launchPending,
@@ -111,6 +114,7 @@ export default function ModsPage({ app }) {
     removeMember,
     selected,
     setCoverageReport,
+    setDepsOpen,
     setDetailMod,
     setModal,
     setModContext,
@@ -126,7 +130,6 @@ export default function ModsPage({ app }) {
   const [ioOpen, setIoOpen] = useState(false);
   const [ioMode, setIoMode] = useState(null);
   const [setMenuOpen, setSetMenuOpen] = useState(false);
-  const [depsOpen, setDepsOpen] = useState(false);
   const [suggestOpen, setSuggestOpen] = useState(false);
   const [suggestMode, setSuggestMode] = useState("fix");
   const [libraryStop, setLibraryStop] = useState(null);
@@ -180,12 +183,14 @@ export default function ModsPage({ app }) {
       return !mod.available || mod.compatibility === "different";
     return true;
   };
+  const inCategory = (mod, value) => !value || mod.category === value;
 
   const filtered = useMemo(() => {
     const list = modsList.filter(
       (mod) =>
         inSource(mod, view.source) &&
         inStatus(mod, view.status) &&
+        inCategory(mod, view.category) &&
         matches(mod, view.query),
     );
     const sorted = [...list];
@@ -209,6 +214,7 @@ export default function ModsPage({ app }) {
         (mod) =>
           inSource(mod, next.source) &&
           inStatus(mod, next.status) &&
+          inCategory(mod, next.category) &&
           matches(mod, next.query),
       ).length;
     };
@@ -392,10 +398,30 @@ export default function ModsPage({ app }) {
     paramsRef.current = pageParams;
     const params = pageParams || {};
     if (params.status === "problem")
-      updateView({ status: "problem", query: "", source: "all" });
-    else if (params.modId) {
-      updateView({ query: "", source: "all", status: "all" });
-      setPendingFocus({ id: params.modId });
+      updateView({
+        status: "problem",
+        query: "",
+        source: "all",
+        category: "",
+        memberQuery: "",
+      });
+    else if (params.category)
+      updateView({
+        category: params.category,
+        query: "",
+        source: "all",
+        status: "all",
+        memberQuery: "",
+      });
+    else if (params.focusModId || params.modId) {
+      updateView({
+        query: "",
+        source: "all",
+        status: "all",
+        category: "",
+        memberQuery: "",
+      });
+      setPendingFocus({ id: params.focusModId || params.modId });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pageParams]);
@@ -886,7 +912,13 @@ export default function ModsPage({ app }) {
     updateMods(next);
   }
   function clearFilters() {
-    updateView({ query: "", source: "all", status: "all" });
+    updateView({
+      query: "",
+      source: "all",
+      status: "all",
+      category: "",
+      memberQuery: "",
+    });
   }
   function fixOrderProblem(problem) {
     const target = modOrderIds.indexOf(problem.fixTargetId);
@@ -1034,12 +1066,27 @@ export default function ModsPage({ app }) {
                 />
               </div>
               <div className="mods-panel__summary playset-list-summary">
-                <span>
-                  {t("显示 {0} / {1} 项", {
-                    0: filtered.length,
-                    1: modsList.length,
-                  })}
-                </span>
+                <div className="mods-summary-filters">
+                  <span>
+                    {t("显示 {0} / {1} 项", {
+                      0: filtered.length,
+                      1: modsList.length,
+                    })}
+                  </span>
+                  {view.category ? (
+                    <button
+                      type="button"
+                      className="mods-filter-tag"
+                      onClick={() => updateView({ category: "" })}
+                      aria-label={t("移除类别筛选")}
+                    >
+                      {t("类别：{0}", {
+                        0: t(CATEGORY_LABELS[view.category] || view.category),
+                      })}
+                      <X aria-hidden="true" size={12} />
+                    </button>
+                  ) : null}
+                </div>
                 <button
                   type="button"
                   className="ui-btn ui-btn--link mods-add-filtered"

@@ -129,8 +129,12 @@ export default function SteamWorkshop({
   useEffect(() => {
     if (!pageParams || paramsRef.current === pageParams) return;
     paramsRef.current = pageParams;
-    if (typeof pageParams.search === "string" && pageParams.search.trim()) {
-      const term = pageParams.search.trim();
+    const search =
+      typeof pageParams.query === "string"
+        ? pageParams.query
+        : pageParams.search;
+    if (typeof search === "string" && search.trim()) {
+      const term = search.trim();
       setView((previous) => ({
         tab: "browse",
         query: term,
@@ -147,7 +151,7 @@ export default function SteamWorkshop({
         },
       }));
     }
-    if (pageParams.fillCurrent) {
+    if (pageParams.panel === "missing" || pageParams.fillCurrent) {
       setTimeout(() => {
         const card = document.querySelector(".workshop-repair");
         card?.scrollIntoView?.({ block: "center" });
