@@ -88,6 +88,7 @@ async function main() {
           modOrder: ["workshop:1", "workshop:2", "workshop:3"],
           modIds: ["workshop:1", "workshop:2", "workshop:3"],
         },
+        { id: "other", name: "别的", modOrder: [], modIds: [] },
       ],
       activePlaysetId: "mine",
       launcherPreferences: { language: "zh-hans", closeOnLaunch: false },
@@ -211,6 +212,23 @@ async function main() {
     () => document.querySelectorAll(".ui-undo__item").length === 0,
   );
   check(true, "a later write to the playset removes the stale toast");
+
+  // 3b. Switching the active playset also drops playset-scoped records, even when the
+  // switch comes from the dock rather than a page save.
+  await page
+    .getByRole("button", { name: "从播放集移除 Gamma", exact: true })
+    .click();
+  await toast.waitFor();
+  await page
+    .locator('select[data-dock-select="playset"]')
+    .selectOption("other");
+  await page.waitForFunction(
+    () => document.querySelectorAll(".ui-undo__item").length === 0,
+  );
+  check(true, "switching playsets removes playset undo records");
+  await page
+    .locator('select[data-dock-select="playset"]')
+    .selectOption("mine");
 
   // 4. Ctrl+Z with nothing to undo says so instead of doing something surprising.
   await page.keyboard.press("Control+z");

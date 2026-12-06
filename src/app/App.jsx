@@ -33,6 +33,7 @@ import {
   clearPlaysetRecords,
   pushUndo,
   recordWrite,
+  syncActivePlayset,
   undoLatest,
 } from "./undo.js";
 import HomePage from "../pages/home/HomePage.jsx";
@@ -56,6 +57,12 @@ export default function App() {
       setLanguage(state.settings.launcherPreferences?.language || "zh-hans");
   }, [state?.settings.launcherPreferences?.language, setLanguage]);
   const [page, setPage] = useState("home");
+  // Any activePlaysetId change makes old playset-scoped undo records describe a
+  // playset the user has left — including switches made by the main process.
+  useEffect(() => {
+    const id = state?.settings?.activePlaysetId;
+    if (id) syncActivePlayset(id);
+  }, [state?.settings?.activePlaysetId]);
   // Parameters handed to the target page by openPage(); the pages that use them are
   // rewritten in P3, so for now they only travel with the navigation call.
   const [pageParams, setPageParams] = useState({});
@@ -117,6 +124,7 @@ export default function App() {
 
   useEffect(() => {
     scrollToTop();
+    if (page !== "mods") setDepsOpen(false);
   }, [page]);
   // Esc closes exactly one layer, in reverse opening order (shell.md 6).
   useEffect(() => installEscapeShortcut(document), []);
@@ -151,6 +159,7 @@ export default function App() {
   // Crash triage session (contract 10.1): the dock shows the test launcher while one
   // runs, so the session lives in the app shell, not only on the triage page.
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [depsOpen, setDepsOpen] = useState(false);
   const [triage, setTriage] = useState(null);
   const [triageRound, setTriageRound] = useState(1);
   const [triageRoundMods, setTriageRoundMods] = useState(0);
@@ -387,6 +396,17 @@ export default function App() {
         return result;
       },
       "游戏目录已更新",
+    );
+  }
+  async function connectSteam() {
+    return perform(
+      "steam",
+      async () => {
+        const result = await api.connectSteam();
+        if (result) setState((previous) => previous ? { ...previous, steam: result } : previous);
+        return result;
+      },
+      "已连接 Steam",
     );
   }
   // One coalescing writer for load-order changes (see queueOrder). Created once; the
@@ -971,6 +991,7 @@ export default function App() {
     );
     if (!playset) return;
     const label = t("已切换到「{0}」", { 0: playset.name });
+    syncActivePlayset(next.activePlaysetId);
     pushUndo({
       label,
       scope: "playsets",
@@ -1027,7 +1048,7 @@ export default function App() {
   // (command-palette.md 5). Ctrl+K and Ctrl+Z have their own installers.
   function openDockPlayset() {
     const select = document.querySelector(
-      '.dock__select[aria-label="播放集"]',
+      '.dock__select[data-dock-select="playset"]',
     );
     if (!select) return false;
     select.focus?.();
@@ -1058,6 +1079,9 @@ export default function App() {
 
   const app = {
     state,
+    api,
+    selectGameDirectory: chooseDirectory,
+    connectSteam,
     paletteOpen,
     openPalette: () => setPaletteOpen(true),
     // Command palette actions call the same helpers the UI uses (contract 11.2).
@@ -1105,6 +1129,7 @@ export default function App() {
     deleteNext,
     deletePlayset,
     deletingActive,
+    depsOpen,
     detailMod,
     enabled,
     exitFailure,
@@ -1156,6 +1181,7 @@ export default function App() {
     setCampaignReview,
     setCopyMods,
     setCoverageReport,
+    setDepsOpen,
     setDetailMod,
     setLanguage,
     setLaunchPending,

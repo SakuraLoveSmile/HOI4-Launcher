@@ -105,32 +105,51 @@ export function clearPlaysetRecords() {
   if (records.length !== before) emit();
 }
 
+// Any activePlaysetId change (dock, command palette, campaign continue, drop import,
+// undo restore) makes playset-scoped records describe a page the user has left.
+let activePlayset = null;
+export function syncActivePlayset(id) {
+  if (!id) return;
+  if (activePlayset !== null && activePlayset !== id) clearPlaysetRecords();
+  activePlayset = id;
+}
+
 export function resetUndo() {
   for (const record of records) clearSchedule(record.timer);
   records = [];
   revisions.clear();
   writes = 0;
   sequence = 0;
+  activePlayset = null;
   emit();
 }
 
 async function applyRecord(record) {
   if (revisionOf(record.scope) !== record.revision)
     return { ok: false, reason: "stale" };
+  // Capture "newer" before apply(): the operation itself usually writes to its own
+  // scope, which removes this record from the list. Looking it up afterwards made
+  // the index -1 and dropped every older record as well.
+  const index = records.findIndex((item) => item.id === record.id);
+  const newer = new Set(
+    (index >= 0 ? records.slice(index + 1) : []).map((item) => item.id),
+  );
   try {
     await record.apply();
   } catch (error) {
     dismissUndo(record.id);
     return { ok: false, reason: error?.message || String(error) };
   }
-  // Undoing drops everything newer than the record it restored.
-  const index = records.findIndex((item) => item.id === record.id);
-  const newer = records.slice(index + 1);
-  for (const item of newer) clearSchedule(item.timer);
-  records = records.filter((item) => !newer.includes(item));
+  for (const item of records) {
+    if (item.id === record.id || newer.has(item.id))
+      clearSchedule(item.timer);
+  }
+  records = records.filter(
+    (item) => item.id !== record.id && !newer.has(item.id),
+  );
   writes += 1;
   revisions.set(record.scope, revisionOf(record.scope) + 1);
-  dismissUndo(record.id);
+  emit();
   return { ok: true };
 }
 

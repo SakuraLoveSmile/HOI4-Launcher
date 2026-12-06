@@ -61,6 +61,36 @@ test("undoing a record runs its apply and drops newer records", async () => {
   assert.deepEqual(listUndo(), []);
 });
 
+test("undo keeps older records from other scopes even when apply writes its own scope", async () => {
+  const { pushUndo, recordWrite, undoRecord, listUndo } = await load();
+  pushUndo({ label: "older-dlc", scope: "dlc", apply: async () => {} });
+  const newer = pushUndo({
+    label: "newer-playset",
+    scope: "playset:p1",
+    apply: async () => recordWrite("playset:p1"),
+  });
+  const result = await undoRecord(newer);
+  assert.equal(result.ok, true);
+  assert.deepEqual(
+    listUndo().map((item) => item.label),
+    ["older-dlc"],
+  );
+});
+
+test("an active playset change clears playset records, including restores", async () => {
+  const { pushUndo, syncActivePlayset, listUndo } = await load();
+  syncActivePlayset("p1");
+  pushUndo({ label: "playset-record", scope: "playset:p1", apply: async () => {} });
+  pushUndo({ label: "switch-record", scope: "playsets", apply: async () => {} });
+  syncActivePlayset("p1");
+  assert.equal(listUndo().length, 2);
+  syncActivePlayset("p2");
+  assert.deepEqual(
+    listUndo().map((item) => item.label),
+    ["switch-record"],
+  );
+});
+
 test("undoing a stale record refuses instead of restoring old state", async () => {
   const { pushUndo, recordWrite, undoRecord } = await load();
   const id = pushUndo({
