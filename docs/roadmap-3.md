@@ -650,9 +650,11 @@ Paradox 界面入口按合同 16.1 全部撤掉（目录、账户、存储位置
 
 第一轮失败及修复：① 设置里的“重新运行”点了没反应 —— `bindNavigation` 只放行导航表里的页面和 `triage`，把 `onboarding` 也放行；② `onboarding-no-game` 场景仍显示“找到游戏了” —— 预览的快照桩写死了数据，改成基于场景状态生成；③ 首启标记让两个夹具 UI 脚本（战役、崩溃排查）被引导页挡住 —— 夹具的 `saveSettings` 补上 `closeOnLaunch: false` 与 `onboardingCompleted: true`。
 
-**未完成**：“开始使用”目前只写入引导已完成并回到总览，**没有**调用 `importOfficialPlaysets` 导入勾选的播放集、也没有绑定存档；两个开关的运行时行为（启动区“等待更新”状态、新订阅自动加入播放集）还没接；`otherInstalls` 仍为空（没有安装目录发现接口），二次安装卡片不会出现。
+**2026-12-06 补齐已确认缺口**：① “开始使用”先 `importOfficialPlaysets` 导入勾选的官方播放集，再以导入后的当前配置用 `bindCampaignFile({ filename, name })` 绑定最近存档（重跑时跳过已有战役档案）；任一步失败保留已完成部分，按钮恢复、错误显示在底部，并出现“仍然开始使用”（只写完成标记）；“跳过”仍只写完成标记。② `otherInstalls` 由 `electron/game-discovery.cjs` 从 Steam 库清单/默认目录发现，复用 launcher-service 的 `steamRoots` 与 `readGameMetadata`，排除当前游戏目录和已有版本实例，必须含 `hoi4.exe`；第 1 步显示“同时添加另一个游戏版本”选项卡片（默认勾选），点“下一步”调用 `createGameInstance` 并切回原实例，主进程只接受最近一次引导快照里的目录。③ `checkWorkshopBeforeLaunch`：`src/workshop-wait.mjs` 选出当前播放集启用且 `downloading`/`needsUpdate`/`pending` 的 Steam 模组并按字节计算进度，启动区显示“{0} 个模组正在更新（{1}%）”、禁用启动按钮，金色“仍然启动”只跳过本次；跳转列表启动在主进程用同一模块判断，等待时不启动并显示窗口。④ `autoAddSubscribed`：发现页订阅成功后把 `workshop:{id}` 加到当前播放集末尾并启用，压入只撤加入的撤销记录；scope 用播放集并先 `recordWrite`，Steam 客户端里的订阅不处理。⑤ 新增文案补齐 11 个语言文件。
 
-未验收：Windows 上的实际首启流程、`npm run build`、`npm run test:desktop`。
+本轮验证：`npm test` **1083/1083** 通过（新增 `game-discovery`、`onboarding-finish`、`workshop-wait`、`steam-auto-add` 用例）；`test:onboarding-ui` **16 项**通过（含二次安装卡片、添加实例、导入播放集、绑定存档）；`test:dock-ui` 四种语言通过；`test:workshop-ui` **95 项**通过（含订阅自动加入与撤销）；`test:steam-missing-ui` 通过；渲染层 `vite build` 通过。证据在 `test-results/roadmap-3/p4g/`。
+
+未验收：Windows 上的实际首启流程（真实 Steam 库多安装发现、创建实例后切回）、跳转列表启动的等待分支实机表现、`npm run build`、`npm run test:desktop`。
 
 证据：`test-results/roadmap-3/p4g/verification-summary.json`、`onboarding-step-1/2/3.png`、`onboarding-no-game.png`、`logs/`。
 
