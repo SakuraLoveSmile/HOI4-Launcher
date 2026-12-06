@@ -11,6 +11,7 @@ import {
 import { useI18n } from "../i18n.jsx";
 import ChangesOverlay from "./ChangesOverlay.jsx";
 import Menu from "../ui/Menu.jsx";
+import { workshopWaitState } from "../workshop-wait.mjs";
 import "./shell.css";
 
 function clock(ms) {
@@ -47,6 +48,14 @@ export default function LaunchDock({ app }) {
   } = app;
   const [modeOpen, setModeOpen] = useState(false);
   const [now, setNow] = useState(() => Date.now());
+  // Contract 15.3: the dock reads Steam's own item states, then polls only while a
+  // download can still change the shown percentage. A focus read covers the user
+  // coming back from the Steam client.
+  const [steamItems, setSteamItems] = useState([]);
+  const [skipWorkshopOnce, setSkipWorkshopOnce] = useState(false);
+  const checkWorkshop =
+    settings?.launcherPreferences?.checkWorkshopBeforeLaunch !== false;
+  const activePlaysetId = active?.id || "";
   // Contract 14.1: stack the launch and mode segments when their natural text
   // widths do not fit. Every hook lives above the first early return.
   const { language } = useI18n();
@@ -79,12 +88,61 @@ export default function LaunchDock({ app }) {
     return () => observer.disconnect();
   }, [mainLabel, modeLabelForMeasure, language, uiScale]);
 
+  useEffect(() => {
+    if (!checkWorkshop || typeof api?.getSteamState !== "function") {
+      setSteamItems([]);
+      return undefined;
+    }
+    let alive = true;
+    const read = () => {
+      Promise.resolve(api.getSteamState())
+        .then((next) => {
+          if (alive && next)
+            setSteamItems(Array.isArray(next.items) ? next.items : []);
+        })
+        .catch(() => {
+          /* The dock simply stays ready when Steam is unavailable. */
+        });
+    };
+    read();
+    window.addEventListener("focus", read);
+    return () => {
+      alive = false;
+      window.removeEventListener("focus", read);
+    };
+  }, [checkWorkshop, activePlaysetId, api]);
+
+  const workshopWait = checkWorkshop
+    ? workshopWaitState(active?.modIds || [], steamItems)
+    : { waiting: false, count: 0, percent: 0 };
+  useEffect(() => {
+    if (!checkWorkshop || !workshopWait.waiting) return undefined;
+    const read = () => {
+      Promise.resolve(api.getSteamState?.())
+        .then((next) => {
+          if (next) setSteamItems(Array.isArray(next.items) ? next.items : []);
+        })
+        .catch(() => {});
+    };
+    const timer = setInterval(read, 5000);
+    return () => clearInterval(timer);
+  }, [checkWorkshop, workshopWait.waiting, api]);
+
   const running = Boolean(state?.launchStatus?.running);
+  // Order of precedence from the spec: running > starting > blocked > waiting >
+  // triage > crashed > changes > ready.
+  const starting = launchPending || busy === "launch";
   useEffect(() => {
     if (!running) return;
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
   }, [running]);
+  // "仍然启动" skips exactly one launch check. Keep the bypass through the start-up
+  // handshake so the wait state does not flip back before the game marks itself
+  // running; reset after that attempt settles.
+  useEffect(() => {
+    if (skipWorkshopOnce && !starting && !running) setSkipWorkshopOnce(false);
+  }, [skipWorkshopOnce, starting, running]);
 
   const changeCount = app.launchChanges?.items?.length || 0;
 
@@ -113,11 +171,21 @@ export default function LaunchDock({ app }) {
     (item) => !disabledDlc.has(item.id),
   ).length;
 
-  // Order of precedence from the spec: running > starting > blocked > crashed > ready.
-  const starting = launchPending || busy === "launch";
+  // Order of precedence from the spec (shell.md 3.1): running > starting > blocked
+  // > waiting > triage > crashed > changes > ready.
   const blocked = !running && !starting && Boolean(launchBlocker);
+  const waiting =
+    !running &&
+    !starting &&
+    !blocked &&
+    !skipWorkshopOnce &&
+    workshopWait.waiting;
   const crashed =
-    !running && !starting && !blocked && Boolean(exitFailure?.crashed);
+    !running &&
+    !starting &&
+    !blocked &&
+    !waiting &&
+    Boolean(exitFailure?.crashed);
 
   const mode = settings.launchMode === "debug" ? "debug" : "normal";
   const modeLabel = mode === "debug" ? t("调试") : t("标准");
@@ -269,7 +337,8 @@ export default function LaunchDock({ app }) {
           ref={launchRef}
           className={
             "dock__launch" +
-            (blocked ? " dock__launch--blocked" : "") +
+            (blocked || waiting ? " dock__launch--blocked" : "") +
+            (waiting ? " dock__launch--waiting" : "") +
             (stacked ? " dock__launch--stacked" : "")
           }
         >
@@ -285,7 +354,7 @@ export default function LaunchDock({ app }) {
           <button
             type="button"
             className="dock__launch-main"
-            disabled={!canLaunch || isBusy || launchPending}
+            disabled={!canLaunch || isBusy || launchPending || waiting}
             onClick={() => startGame()}
           >
             {starting ? (
@@ -301,7 +370,7 @@ export default function LaunchDock({ app }) {
             aria-label={t("启动模式")}
             aria-haspopup="menu"
             aria-expanded={modeOpen}
-            disabled={!canLaunch || isBusy || launchPending}
+            disabled={!canLaunch || isBusy || launchPending || waiting}
             onClick={() => setModeOpen((open) => !open)}
           >
             {modeLabel}
@@ -353,6 +422,29 @@ export default function LaunchDock({ app }) {
               {t("移除缺失项")}
             </button>
           ) : null}
+        </div>
+      ) : waiting ? (
+        <div className="dock__next">
+          <div className="dock__status dock__status--warn">
+            <span className="dock__status-dot dock__status-dot--warn" />
+            <span>
+              {t("{0} 个模组正在更新（{1}%）", {
+                0: workshopWait.count,
+                1: workshopWait.percent,
+              })}
+            </span>
+          </div>
+          <button
+            type="button"
+            className="dock__link"
+            onClick={() => {
+              setSkipWorkshopOnce(true);
+              startGame();
+            }}
+          >
+            {t("仍然启动")}
+            <ArrowRight aria-hidden="true" size={12} />
+          </button>
         </div>
       ) : crashed ? (
         <div className="dock__next">

@@ -1,0 +1,51 @@
+"use strict";
+
+// Workshop wait state (roadmap-3 contract 15.3, shell.md 3.1): only enabled Steam
+// mods of the current playset that are downloading, queued or have an undownloaded
+// update keep the launch button disabled; progress uses those entries' bytes.
+
+const test = require("node:test");
+const assert = require("node:assert/strict");
+
+test("waiting counts only enabled Steam mods that still need updates", async () => {
+  const { workshopWaitState } = await import("../src/workshop-wait.mjs");
+  const items = [
+    {
+      id: "101",
+      downloading: true,
+      downloadedBytes: 30,
+      totalBytes: 100,
+    },
+    { id: "102", pending: true, downloadedBytes: null, totalBytes: null },
+    { id: "103", needsUpdate: true, downloadedBytes: 50, totalBytes: 100 },
+    { id: "104", downloading: true, downloadedBytes: 10, totalBytes: 10 },
+    { id: "105", installed: true },
+  ];
+  const state = workshopWaitState(
+    ["workshop:101", "workshop:102", "workshop:103", "workshop:105", "local:x"],
+    items,
+  );
+  assert.equal(state.waiting, true);
+  assert.equal(state.count, 3);
+  assert.deepEqual(
+    state.items.map((item) => item.id),
+    ["101", "102", "103"],
+  );
+  // 30 + 50 of 200 known bytes; the entry without byte counts contributes nothing.
+  assert.equal(state.percent, 40);
+});
+
+test("no enabled update returns ready, and bytes clamp to the known total", async () => {
+  const { workshopWaitState } = await import("../src/workshop-wait.mjs");
+  assert.equal(
+    workshopWaitState(["workshop:1"], [{ id: "2", downloading: true }]).waiting,
+    false,
+  );
+  const state = workshopWaitState(
+    ["workshop:1"],
+    [{ id: "1", downloading: true, downloadedBytes: 120, totalBytes: 100 }],
+  );
+  assert.equal(state.count, 1);
+  assert.equal(state.percent, 100);
+  assert.equal(state.downloadedBytes, 100);
+});

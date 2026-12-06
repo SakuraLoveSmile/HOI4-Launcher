@@ -338,31 +338,51 @@ if (!app.requestSingleInstanceLock()) {
         }
         // A jump-list launch keeps the window hidden while it starts (and stays
         // hidden when it goes to the tray); only a failed launch shows it.
-        service
-          .saveSettings({ activePlaysetId: action.playsetId })
-          .then(() => service.launchGame({}))
-          .then(async (result) => {
-            refreshJumpList();
-            if (result?.closeOnLaunch === false) {
-              // Contract 13.1: keep the window hidden only when it really goes to
-              // the tray; otherwise a jump-list launch that hid it would leave the
-              // user with neither a window nor a tray icon.
-              const preferences = (await service.getState()).settings
-                .launcherPreferences;
-              if (preferences?.trayWhileRunning === true) {
-                mainWindow?.hide();
-                await desktopIntegration?.showTray?.();
-              } else {
-                desktopIntegration.showWindow(true);
-              }
-            } else {
-              closeAfterJumpListLaunch();
-            }
-          })
-          .catch(() => {
-            // The dock already explains why; the window stays visible.
-            desktopIntegration.navigate({ page: "home" });
+        (async () => {
+          // Contract 13.1: the jump-list launch applies the same Workshop check as
+          // the dock (15.3). The playset is switched first so a visible wait state
+          // describes the same playset the user asked to launch.
+          const settings = await service.saveSettings({
+            activePlaysetId: action.playsetId,
           });
+          if (
+            settings.launcherPreferences?.checkWorkshopBeforeLaunch !== false
+          ) {
+            const playset = settings.playsets.find(
+              (item) => item.id === action.playsetId,
+            );
+            const steamState = await steam?.call("getState").catch(() => null);
+            const { workshopWaitState } = await import(
+              "../src/workshop-wait.mjs"
+            );
+            if (
+              workshopWaitState(playset?.modIds || [], steamState?.items || [])
+                .waiting
+            ) {
+              desktopIntegration.showWindow(true);
+              desktopIntegration.navigate({ page: "home" });
+              return;
+            }
+          }
+          const result = await service.launchGame({});
+          refreshJumpList();
+          if (result?.closeOnLaunch === false) {
+            // Contract 13.1: keep the window hidden only when it really goes to
+            // the tray; otherwise a jump-list launch that hid it would leave the
+            // user with neither a window nor a tray icon.
+            if (settings.launcherPreferences?.trayWhileRunning === true) {
+              mainWindow?.hide();
+              await desktopIntegration?.showTray?.();
+            } else {
+              desktopIntegration.showWindow(true);
+            }
+          } else {
+            closeAfterJumpListLaunch();
+          }
+        })().catch(() => {
+          // The dock already explains why; the window stays visible.
+          desktopIntegration.navigate({ page: "home" });
+        });
       },
     });
     refreshJumpList();
