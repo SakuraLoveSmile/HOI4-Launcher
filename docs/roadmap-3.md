@@ -842,7 +842,7 @@ Paradox 界面入口按合同 16.1 全部撤掉（目录、账户、存储位置
 | `npm run package` | 第一次失败：`EPERM: unlink release/win-unpacked/d3dcompiler_47.dll`。原因是 2026-12-04 打包产物实跑留下的 4 个 `IRONCLAD.exe`（PID 10628/14632/29172/19148）仍占用目录；结束进程后重试通过 |
 | `npm run verify:package` | 通过：84 个源码/构建文件一致；licenses 完整；性能监视器哈希一致、MZ/PE x64 头正确；Koffi 3.3.6 运行时与原生件解包且可加载；yauzl/yazl/sanitize-html 一致。`IRONCLAD-0.41.0-portable.exe` **115,385,243 B**，SHA-256 `a79096a634a7d8b54328d4d7df6eb0e1aece703ed1dd601423cba7f1ecfb72aa`（`sha256sum` 独立复核一致） |
 | `npm run verify:desktop-integration` | 通过：**23/23**；会话已解锁；真实 Tray/Menu/Notification，三种系统通知 `shown=true`，托盘菜单截图已留 |
-| `npm run verify:app-acceptance` | **有阻断**：已执行 33 项，31 通过、2 失败；同块后续 6 项未执行。原因见下 |
+| `npm run verify:app-acceptance` | 第一次运行**有阻断**：已执行 33 项，31 通过、2 失败；同块后续 6 项未执行（真实游戏占用）。**关闭游戏后复查已闭环**：重跑 **38/38，退出码 0**，`workAreaFallback.triggered=false`（本机工作区放得下最大档） |
 
 **UI 脚本（全部通过）**：`test:onboarding-ui` 26、`test:palette-ui` 27、`test:drop-import-ui` 27、`test:triage-ui` 17、`test:dock-ui` 7、`test:workshop-ui` 95、`test:diagnostics-ui` 通过（en/de/ja × news-cache/shell-warning）、`test:i18n-ui` 通过（真实设置服务、11 种语言）、`test:shell-ui` 37、`test:undo-ui` 11、`test:mod-menu-ui` 42、`test:pseudo-ui` 0 漏翻、`test:scale-ui` 14（四档）、`test:ui` 64；夹具回归 `test:coverage-ui` 17、`test:instances-ui` 21、`test:updates-ui` 28、`test:projects-ui` 17、`test:thumbnails-ui` 通过、`test:performance-comparison-ui` 18、`test:performance-ui` 28、`test:playsets-ui` 50、`test:snapshots-ui` 12、`test:steam-missing-ui` 通过。
 
@@ -855,14 +855,16 @@ Paradox 界面入口按合同 16.1 全部撤掉（目录、账户、存储位置
 5. `test:dock-ui`：zh-hans、de（以及 ru、pseudo）下 Ctrl+P 都聚焦播放集下拉；等待更新场景显示「1 个模组正在更新（42%）」、启动按钮禁用、「仍然启动」存在。
 6. 打包：asar、licenses、监视器、Koffi、产物字节数与 SHA-256 全部按上面命令复核。
 
-**阻断与未验证**
+**复查后已闭环（2026-12-06 23:38 本地，命令 `npm run verify:app-acceptance`）**：用户关闭游戏后复查环境，`tasklist //FI "IMAGENAME eq hoi4.exe"` 与 `IRONCLAD.exe` 均为空；重跑退出码 **0**，**38/38 全部通过，0 失败**，报告 `startedAt 2026-12-06T15:38:41Z`（= 本地 23:38）。端到端路径全部实际执行并通过：新配置进入引导、升级配置不进入引导、四档缩放与最小尺寸、跳转列表真实写入 Windows（命中 `6bbb7d623bb09eee.customDestinations-ms`）、`--ironclad-open=mods` 首启、跳转启动隐藏窗口、游戏退出后恢复窗口且保持缩放、桩游戏非零退出写入崩溃记录（`exit.code=1, crashed=true`）、两个第二实例命令行检查。`workAreaFallback.triggered=false` 与预期一致（本机工作区放得下 1250×925，该场景需换机）。第一次运行的 2 项失败确认为环境占用，不是产品回归，不需要任何代码修改。日志 `test-results/roadmap-3/acceptance/logs/verify-app-acceptance-final.log`，报告 `acceptance/app-acceptance-final-report.json`。
 
-1. `verify:app-acceptance` 的 2 项失败：真实 `hoi4.exe` 已在运行（PID 29880，`D:\Steam\steamapps\common\Hearts of Iron IV\hoi4.exe`，12:44 启动，不是本轮启动），启动器因此显示「游戏运行中」，跳转启动被拒、没有崩溃记录；`--ironclad-open=mods` 首启检查通过，端到端块等待「游戏已就绪」60s 超时。这是验收机环境占用，不是产品回归。关闭游戏后重跑 `npm run verify:app-acceptance` 即可闭环（上一轮完整运行为 38/38）。未执行的是：托盘隐藏/恢复、恢复后缩放、桩崩溃记录、两个第二实例命令行检查。
-2. 工作区回落：本机工作区放得下 1250×925，`workAreaFallback.triggered=false`，本机无法制造该场景；仍由 `tests/ui-scale.test.cjs` 覆盖，需换 1024×768 或 150% 缩放机器实机验证。
-3. 真实游戏启动按合同 1.1 不做自动化，桩 `hoi4.exe` 已覆盖启动/托盘/退出路径。
-4. `test:workflows-desktop`、`test:projects-desktop` 在 `190949d` 已失败（旧 `.compact-home-card` 断言/缺假 IPC），本轮未修、未重跑，不算回归。
-5. 跳转列表系统菜单项显示 `Electron` 是便携版无 AUMID 快捷方式的产品决策；Playwright 偶发关闭不返回已有 `taskkill /T /F` 兜底。
+**未验证（与产品无关，保留）**
 
-**结论**：P1 四项、P2 十项、P3 五项复核全部通过，环境命令、打包与 24 个 UI 脚本全部通过。本轮唯一阻断是验收机上真实游戏正在运行导致 `verify:app-acceptance` 的 2 项失败与 6 项未执行；这是环境阻断，不是本轮代码回归。按“可交付 / 有阻断”的口径记为**有阻断**，阻断解除方式是关闭 Hearts of Iron IV 后重跑该命令。
+1. 工作区回落：本机工作区放得下 1250×925，`workAreaFallback.triggered=false`，本机无法制造该场景；仍由 `tests/ui-scale.test.cjs` 覆盖，需换 1024×768 或 150% 缩放机器实机验证。
+2. 真实游戏启动按合同 1.1 不做自动化，桩 `hoi4.exe` 已覆盖启动/托盘/退出路径。
+3. `test:workflows-desktop`、`test:projects-desktop` 在 `190949d` 已失败（旧 `.compact-home-card` 断言/缺假 IPC），本轮未修、未重跑，不算回归。
+4. 跳转列表系统菜单项显示 `Electron` 是便携版无 AUMID 快捷方式的产品决策；Playwright 偶发关闭不返回已有 `taskkill /T /F` 兜底。
+5. 打包产物实跑仍是发版前人工步骤（`verify-package` 的 `portableExecuted:false`）。
 
-证据：`test-results/roadmap-3/acceptance/`（`acceptance-summary.json`；`logs/` 原始输出、探针与 asar 列表；`screenshots/` 英文标签、真实 Steam 引导、外部游戏阻断与桌面集成截图；`package-verification.json`、`app-acceptance-report.json`、`desktop-integration-report.json`）。
+**结论**：P1 四项、P2 十项、P3 五项复核全部通过，环境命令、打包与 24 个 UI 脚本全部通过；`verify:app-acceptance` 在关闭游戏后重跑 **38/38**。按“可交付 / 有阻断”的口径记为**可交付，无阻断**；剩余 5 项均为换机/人工/产品决策路径，不影响交付判断。
+
+证据：`test-results/roadmap-3/acceptance/`（`acceptance-summary.json`；`logs/` 原始输出、探针与 asar 列表；`screenshots/` 英文标签、真实 Steam 引导、外部游戏阻断与桌面集成截图；`package-verification.json`、`app-acceptance-report.json`、`app-acceptance-final-report.json`、`desktop-integration-report.json`；最终重跑日志 `logs/verify-app-acceptance-final.log`）。

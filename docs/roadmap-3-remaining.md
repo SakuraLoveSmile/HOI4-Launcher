@@ -5,12 +5,12 @@
 >
 > 2026-12-06：独立评审的 4 个 P1、10 个 P2 与 5 个 P3 已全部处置（见 `roadmap-3.md` 末节）。页面参数统一为合同名 `focusModId` / `query` / `panel:"missing"`，页面读取处仍兼容旧名 `modId` / `search` / `fillCurrent`。
 >
-> 2026-12-06 最终验收（Windows，`main` @ `1c65db6`）：`npm test` 1087/1087、`npm run build`、`npm run test:desktop` 12/12（真实 Steam 握手）、`npm run package` + `verify:package`、`verify:desktop-integration` 23/23，以及 24 个 UI 脚本全部通过。`verify:app-acceptance` 31 通过 / 2 失败 / 6 未执行，唯一原因是验收机上真实 `hoi4.exe`（PID 29880）正在运行，启动器显示「游戏运行中」；关闭游戏后重跑即可闭环。详见 `roadmap-3.md` 的「2026-12-06 本轮验收」。
+> 2026-12-06 最终验收（Windows，`main` @ `1c65db6`）：`npm test` 1087/1087、`npm run build`、`npm run test:desktop` 12/12（真实 Steam 握手）、`npm run package` + `verify:package`、`verify:desktop-integration` 23/23，以及 24 个 UI 脚本全部通过。`verify:app-acceptance` 第一次因验收机上真实 `hoi4.exe`（PID 29880）运行而 2 项失败；用户关闭游戏后复查无残留进程，重跑 **38/38、退出码 0**，已闭环。详见 `roadmap-3.md` 的「2026-12-06 本轮验收」。
 
 ## 0. 现在在哪
 
 - 代码：P0–P6 全部在本地 `main`；本地 `main` 比 `origin/main` 领先 35 个代码提交（另有验收文档提交），**尚未推送**（推送需用户授权）。干净检出可以构建。
-- Windows 侧 2026-12-06 完成最终验收（见 `docs/roadmap-3.md` 的「2026-12-06 本轮验收」）：环境命令、打包和 24 个 UI 脚本全部通过；唯一未闭环项是验收机上真实游戏正在运行，阻断 `verify:app-acceptance` 的托盘/崩溃记录端到端 2 项（另有 6 项未执行）。
+- Windows 侧 2026-12-06 完成最终验收（见 `docs/roadmap-3.md` 的「2026-12-06 本轮验收」）：环境命令、打包和 24 个 UI 脚本全部通过；`verify:app-acceptance` 在关闭游戏后重跑 **38/38**，无阻断。
 - macOS 侧旧记录：`vite build`、`test:pseudo-ui`、`test:scale-ui`、`test:dock-ui`、`test:mod-menu-ui` 通过；`game-performance` 的 9 项已在 2026-12-06 的 Windows `npm test`（1087/1087）中全部转绿。
 
 ## 1. 已关闭：把 Windows 的修复合并回来（本地完成，未推送）
@@ -93,7 +93,7 @@ test-playsets-ui  test-snapshots-ui  test-steam-missing-ui  test-workshop-ui
 
 **仍无法自动验证的 3 条路径**：① 工作区回落——换机验证；② 真实游戏启动——按合同 1.1 走发版前人工清单（`roadmap-3.md` 2026-12-04 收尾节）；③ 跳转列表系统菜单项显示 `Electron`——产品决策（NSIS 安装版 + AUMID 快捷方式）。另有 Playwright 偶发关闭不返回，已有 `taskkill /T /F` 兜底。
 
-**本轮环境阻断**：验收机上真实 `hoi4.exe`（PID 29880）正在运行，导致 `verify:app-acceptance` 的跳转启动崩溃记录与端到端托盘检查失败（2 项），另有 6 项未执行；关闭游戏后重跑该命令即可闭环，不是产品回归。
+**环境阻断已解除**：第一次运行时验收机上真实 `hoi4.exe`（PID 29880）在运行，导致 `verify:app-acceptance` 2 项失败、6 项未执行；用户关闭游戏后 `tasklist` 复查无 `hoi4.exe` / `IRONCLAD.exe`，2026-12-06 23:38 重跑 **38/38、退出码 0**，`workAreaFallback.triggered=false`（本机放得下最大档，换机场景照旧）。日志 `test-results/roadmap-3/acceptance/logs/verify-app-acceptance-final.log`。
 
 ## 5. 记录与提交规范
 
