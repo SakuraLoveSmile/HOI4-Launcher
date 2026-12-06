@@ -93,7 +93,6 @@ try {
     saveSettings: (patch) => launcher.saveSettings(patch),
     getNews: async () => ({ items: [], source: "fixture" }),
     getSteamMissingMods: async () => ({ job: null, plan: null }),
-    getAccount: async () => ({ status: "signed-out", canRemember: false }),
     getDisplays: async () => [],
     getLauncherUpdate: async () => {
       calls.reads++;

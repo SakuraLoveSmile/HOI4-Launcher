@@ -111,65 +111,6 @@ async function fixture(t) {
   };
 }
 
-function pdxFixture(f, onRefresh) {
-  let current = null;
-  const calls = [];
-  const bridge = {
-    call: async (method, ...args) => {
-      calls.push({ method, args });
-      if (method === "getState")
-        return {
-          connected: true,
-          accountId: "author-a",
-          displayName: "Fixture author",
-        };
-      if (method === "validatePublishTarget")
-        return {
-          itemId: args[0],
-          accountId: "author-a",
-          displayName: "Fixture author",
-        };
-      if (method === "startPublish")
-        return (current = {
-          id: args[0].id,
-          status: "queued",
-          itemId: args[0].existingItemId,
-          publicationName: "11111111-2222-3333-4444-555555555555",
-          accountId: args[0].actorId,
-          commitSent: false,
-        });
-      if (method === "getPublishStatus") return current;
-      if (method === "refreshPublish") {
-        current = {
-          ...args[0],
-          status: "succeeded",
-          itemId: "321",
-          error: null,
-        };
-        await onRefresh?.(current);
-        return current;
-      }
-      throw new Error("Unknown fixture method");
-    },
-  };
-  const options = {
-    provider: "pdx",
-    storageDirectory: f.storage,
-    resolveMod: async () => ({ ...f.metadata }),
-    isGameRunning: async () => f.behavior.running,
-    steam: bridge,
-  };
-  return {
-    service: createPublishService(options),
-    calls,
-    restart: () => createPublishService(options),
-    input: prepareInput({
-      shortDescription: "A detailed fixture summary",
-      recommendedVersion: "1.19.*",
-    }),
-  };
-}
-
 test("publication preparation reserves the launch gate before its first async check", async (t) => {
   const f = await fixture(t);
   const preparing = f.service.prepare(prepareInput());

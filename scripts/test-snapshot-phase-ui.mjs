@@ -93,28 +93,15 @@ async function main() {
         truncated: false,
       };
     if (n === "getNews") return { items: [], error: "" };
-    if (n === "getPdxStorageState")
-      return {
-        storage: { location: "sandbox" },
-        busy: false,
-        recoveryRequired: false,
-        job: null,
-      };
     if (n === "getLauncherUpdate")
       return { status: "idle", currentVersion: "0.30.0", canInstall: false };
     if (n === "getDisplays") return { displays: [], modes: {} };
     if (n === "getSteamState")
       return { connected: false, account: null, items: [] };
-    if (n === "getPdxSubscriptions") return { accountId: null, items: [] };
-    if (n === "getPdxDownloads" || n === "getPdxDownloadsState")
-      return { job: null, installations: [], bytesPerSecond: 0 };
-    if (n === "searchModCatalog")
-      return { items: [], totalCount: 0, totalPages: 0, page: 0 };
     if (n === "listModTrash") return [];
     if (n === "getLaunchStatus")
       return { running: false, pid: null, lastExitCode: null };
     if (n === "getModProjects") return { projects: [], busy: false };
-    if (n === "getAccount") return { status: "signed-out", canRemember: true };
     if (n === "createPlaysetSnapshot")
       // Keep the action pending so the global busy state mounts SnapshotProgress.
       return new Promise(() => {});
@@ -129,11 +116,9 @@ async function main() {
     "getLauncherUpdate",
     "getDisplays",
     "getSteamState",
-    "searchModCatalog",
     "listModTrash",
     "getLaunchStatus",
     "getModProjects",
-    "getAccount",
     "createPlaysetSnapshot",
   ];
   await page.addInitScript((names) => {

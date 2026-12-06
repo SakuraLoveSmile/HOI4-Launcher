@@ -93,12 +93,6 @@ try {
         },
       ],
     }),
-    getAccount: async () => ({
-      status: "signed-out",
-      account: null,
-      remembered: false,
-      canRemember: true,
-    }),
     getDisplays: async () => [
       {
         index: 0,
@@ -110,14 +104,6 @@ try {
     ],
     getCachePlan: async () => ({ targets: [], warnings: [] }),
     listCacheBackups: async () => [],
-    searchModCatalog: async () => ({
-      items: [],
-      page: 0,
-      totalCount: 0,
-      totalPages: 0,
-      source: "fixture",
-      error: "Paradox Mods 暂不可用（HTTP 503）。 当前显示该查询的上次缓存。",
-    }),
     getSteamState: async () => ({ connected: false, account: null, items: [] }),
   };
   const port = await freePort();
@@ -358,7 +344,7 @@ try {
     .locator(".shell-sidebar nav")
     .getByRole("button", { name: /^(发现模组|Discover mods)$/ })
     .click();
-  await capture("pdx");
+  await capture("discover");
   await page
     .getByRole("button", { name: /^Connect (to )?Steam$/, exact: true })
     .waitFor();

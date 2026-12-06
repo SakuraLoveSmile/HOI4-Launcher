@@ -93,8 +93,6 @@ async function main() {
     if (name === "getDisplays") return { displays: [], modes: {} };
     if (name === "getSteamState")
       return { connected: false, account: null, items: [] };
-    if (name === "searchModCatalog")
-      return { items: [], totalCount: 0, totalPages: 0, page: 0 };
     if (name === "listModTrash") return [];
     if (name === "getLaunchStatus")
       return { running: false, pid: null, lastExitCode: null };
@@ -106,8 +104,6 @@ async function main() {
         retainedDirectories: [],
         truncated: false,
       };
-    if (name === "getAccount")
-      return { status: "signed-out", canRemember: true };
     if (name === "getCachePlan") return { targets: [], warnings: [], plan: [] };
     if (name === "listCacheBackups") return [];
     if (name === "listModTrash") return [];
@@ -120,12 +116,10 @@ async function main() {
     "getLauncherUpdate",
     "getDisplays",
     "getSteamState",
-    "searchModCatalog",
     "listModTrash",
     "getLaunchStatus",
     "getModProjects",
     "getPlaysetSnapshots",
-    "getAccount",
     "getCachePlan",
     "listCacheBackups",
     "saveSettings",

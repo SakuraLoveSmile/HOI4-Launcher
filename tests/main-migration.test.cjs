@@ -43,14 +43,10 @@ async function fixture(t) {
     configs: {},
     handlers: new Map(),
     flags: {
-      relocationBusy: false,
-      recovery: false,
-      downloadsBusy: false,
       steamMissingBusy: false,
       projectsBusy: false,
       projectUpstreamBusy: false,
       steamPublishing: false,
-      pdxPublishing: false,
       gameRunning: false,
     },
     userData: path.join(root, "hoi4-user-data"),
@@ -164,54 +160,6 @@ async function fixture(t) {
       ),
     };
   }
-  const relocation = {
-    isBusy: () => f.flags.relocationBusy,
-    isBlocked: () => f.flags.relocationBusy || f.flags.recovery,
-    assertReady: method("relocation.assertReady", () => {
-      if (f.flags.relocationBusy || f.flags.recovery)
-        throw new Error("目录迁移或恢复尚未完成");
-    }),
-    getState: method("relocation.getState", () => ({
-      busy: f.flags.relocationBusy,
-      recoveryRequired: f.flags.recovery,
-    })),
-    prepare: method("relocation.prepare", (input) => ({
-      planId: "reviewed-plan",
-      ...input,
-    })),
-    commit: method("relocation.commit", (planId) => ({
-      planId,
-      status: "queued",
-    })),
-    discard: method("relocation.discard", true),
-    cancel: method("relocation.cancel", { status: "cancelling" }),
-    recover: method("relocation.recover", { recoveryRequired: false }),
-    dispose: method("relocation.dispose"),
-  };
-  // This adapter exercises the supplied guard exactly as the real downloads
-  // service contract requires; download internals are tested in their own suite.
-  const guardedDownload =
-    (name) =>
-    async (...args) => {
-      f.configs.downloads.assertOperationAllowed();
-      return call(
-        name,
-        args,
-        name === "downloads.uninstall" ? { removed: true } : { accepted: true },
-      );
-    };
-  const downloads = {
-    ready: method("downloads.ready"),
-    isBusy: () => f.flags.downloadsBusy,
-    start: guardedDownload("downloads.start"),
-    resume: guardedDownload("downloads.resume"),
-    pause: method("downloads.pause"),
-    uninstall: guardedDownload("downloads.uninstall"),
-    getState: method("downloads.getState", { jobs: [] }),
-    cancel: method("downloads.cancel"),
-    setLimit: method("downloads.setLimit"),
-    dispose: method("downloads.dispose"),
-  };
   const steamMissing = {
     isBusy: () => f.flags.steamMissingBusy,
     getState: method("steamMissing.getState", { job: null, plan: null }),
@@ -266,7 +214,7 @@ async function fixture(t) {
     sourceForMod: method("projectUpstream.sourceForMod", (id) => ({
       sourcePath: path.join(root, "original-content"),
       upstreamRef: {
-        provider: "pdx",
+        provider: "workshop",
         remoteId: "123",
         modId: id,
         revision: "2",
@@ -609,15 +557,6 @@ async function fixture(t) {
         getNews: method("news.getNews", { items: [] }),
       }),
     },
-    "./account-service.cjs": {
-      createAccountService: () =>
-        Object.fromEntries(
-          ["getAccount", "login", "logout", "cancelLogin"].map((name) => [
-            name,
-            method("account." + name),
-          ]),
-        ),
-    },
     "./steam-worker-client.cjs": {
       createSteamWorkerClient: (config) => {
         f.configs.steam = config;
@@ -658,53 +597,9 @@ async function fixture(t) {
     },
     "./publish-service.cjs": {
       createPublishService: (config) => {
-        const name =
-          config.provider === "pdx" ? "pdxPublisher" : "steamPublisher";
-        f.configs[name] = config;
-        return publisher(name);
+        f.configs.steamPublisher = config;
+        return publisher("steamPublisher");
       },
-    },
-    "./pdx-content.cjs": {
-      createPdxContentService: (config) => {
-        f.configs.content = config;
-        return {};
-      },
-    },
-    "./pdx-install.cjs": {
-      createPdxInstallService: (config) => {
-        f.configs.installer = config;
-        return { recover: method("installer.recover") };
-      },
-    },
-    "./pdx-downloads.cjs": {
-      createPdxDownloads: (config) => {
-        f.configs.downloads = config;
-        return downloads;
-      },
-    },
-    "./pdx-archive-cache.cjs": {
-      createPdxArchiveCache: (config) => {
-        f.configs.archiveCache = config;
-        return { put: method("archiveCache.put") };
-      },
-    },
-    "./pdx-relocation.cjs": {
-      createPdxRelocation: (config) => {
-        f.configs.relocation = config;
-        return relocation;
-      },
-    },
-    "./pdx-subscriptions.cjs": {
-      createPdxSubscriptions: () =>
-        Object.fromEntries(
-          ["getState", "subscribe", "unsubscribe"].map((name) => [
-            name,
-            method("subscriptions." + name),
-          ]),
-        ),
-    },
-    "./pdx-publisher.cjs": {
-      createPdxPublisher: () => ({ dispose: method("pdxBackend.dispose") }),
     },
     "./publish-archive.cjs": {
       createPublishArchiveService: () => ({
@@ -1067,10 +962,6 @@ test("project factories use source-only launcher scans and named version resolut
     path.basename(f.configs.projects.storageDirectory),
     "mod-projects",
   );
-  assert.equal(
-    path.basename(f.configs.projectUpstream.storageDirectory),
-    "project-downloads",
-  );
   f.gameFound = false;
   await assert.rejects(f.configs.projects.getUserDataPath(), /选择有效的 HOI4/);
 });
@@ -1089,7 +980,6 @@ test("project work and upstream retrieval exclude launch and competing mutations
       /本地项目/,
     );
     assert.equal(f.count("launcher.launchGame"), 0);
-    assert.equal(f.count("downloads.start"), 0);
     assert.equal(f.count("projects.checkpoint"), 0);
     await f.invoke("projects:get-mod-projects");
     await f.invoke("projects:get-mod-project-upstream");
@@ -1208,7 +1098,6 @@ test("context delete respects source capabilities and running-game exclusion bef
   f.flags.gameRunning = false;
   await f.invoke("mods:delete", "local:owned.mod");
   assert.equal(f.count("launcher.removeLocalMod"), 1);
-  assert.equal(f.count("downloads.uninstall"), 0);
 });
 
 test("instance native selection reserves launch and file operations until cancel", async (t) => {

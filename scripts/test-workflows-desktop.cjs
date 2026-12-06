@@ -160,11 +160,6 @@ app
     );
     handle("mods:thumbnail", () => null);
     handle("news:state", () => ({ items: [], source: "fixture" }));
-    handle("pdx-storage:state", () => ({
-      storage: {},
-      busy: false,
-      job: null,
-    }));
     handle("steam-missing:state", () => ({ job: null, plan: null }));
     handle("campaigns:state", () => campaigns.list());
     handle("campaigns:review", (id) => campaigns.review(id));

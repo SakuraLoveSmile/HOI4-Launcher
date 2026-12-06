@@ -12,7 +12,6 @@ const require = createRequire(import.meta.url);
 const { createLauncherService } = require("../electron/launcher-service.cjs");
 const {
   diagnostic,
-  sequence,
   original,
   plainDiagnostic,
 } = require("../electron/diagnostic-message.cjs");
@@ -28,11 +27,6 @@ const filePath = "C:\\用户\\设置，但总览 {1}\\pdx_settings.txt";
 const retainedPath = "D:\\设置，但总览 {1}\\ironclad-tmp-界面语言";
 const newsReason = "读取 Steam 官方新闻超时，请稍后重试。";
 const parseReason = "PDS 配置存在未闭合的块。";
-const moveReason = "迁移源文件在复制期间发生变化。";
-const recoveryReason = "原注册文件丢失或被修改，无法自动恢复。";
-const publishUnknown =
-  "发布请求已发出，但结果尚未确认。已保留发布标识，请只查询状态，勿重复提交。";
-const publishNetwork = "Paradox 发布请求未完成，请检查网络或账号状态。";
 const nodes = {
   news: diagnostic("{0} 当前显示上次缓存。", [diagnostic(newsReason)]),
   game: diagnostic("无法安全修改游戏设置，请修复该文件：{0}。{1}", [
@@ -46,15 +40,6 @@ const nodes = {
       ]),
     ]),
     retainedPath,
-  ]),
-  move: diagnostic("{0} 迁移恢复记录已保留，请重试恢复：{1}", [
-    diagnostic(moveReason),
-    diagnostic(recoveryReason),
-  ]),
-  publish: sequence([
-    diagnostic(publishUnknown),
-    " ",
-    diagnostic(publishNetwork),
   ]),
 };
 for (const value of Object.values(nodes)) assert.ok(plainDiagnostic(value));
@@ -142,39 +127,6 @@ try {
             },
           ],
         };
-      case "pdx-storage:state":
-        return {
-          busy: false,
-          recoveryRequired: false,
-          error: null,
-          storage: { location: "D:\\用户原文\\设置", isDefault: true },
-          job: {
-            id: "move-fixture",
-            status: "failed",
-            to: retainedPath,
-            error: original(nodes.move),
-            errorDiagnostic: nodes.move,
-          },
-        };
-      case "pdx:state":
-        return { job: null, installations: [], bytesPerSecond: 0 };
-      case "pdx:subscriptions":
-        return { accountId: null, items: [] };
-      case "catalog:search":
-        return {
-          items: [],
-          totalCount: 0,
-          totalPages: 0,
-          page: 0,
-          source: "fixture",
-        };
-      case "account:state":
-        return {
-          status: "signed-out",
-          account: null,
-          remembered: false,
-          canRemember: true,
-        };
       case "system:displays":
         return [];
       case "maintenance:plan":
@@ -195,19 +147,6 @@ try {
         return metadata;
       case "mods:update-metadata":
         return envelope(nodes.mod);
-      case "pdx-publish:draft":
-        return {
-          metadata,
-          lastJob: {
-            id: "publish-fixture",
-            status: "pending",
-            publicationName: "fixture-publication",
-            error: original(nodes.publish),
-            errorDiagnostic: nodes.publish,
-          },
-        };
-      case "pdx-publish:cancel":
-        return true;
       default:
         throw new Error("Unexpected fixture IPC: " + channel);
     }

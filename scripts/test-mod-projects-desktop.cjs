@@ -111,11 +111,6 @@ app
       launcher.getModThumbnail(id),
     );
     ipcMain.handle("news:state", () => ({ items: [], source: "fixture" }));
-    ipcMain.handle("pdx-storage:state", () => ({
-      storage: {},
-      busy: false,
-      job: null,
-    }));
     const errors = [];
     window = new BrowserWindow({
       show: false,

@@ -176,13 +176,6 @@ try {
     prepareSteamMissingMods: (input) => missing.prepare(input),
     commitSteamMissingMods: (id) => missing.commit(id),
     cancelSteamMissingMods: () => missing.cancel(),
-    searchModCatalog: async () => ({
-      items: [],
-      totalCount: 0,
-      totalPages: 0,
-      page: 0,
-      pageSize: 12,
-    }),
   };
   server = spawn(
     process.execPath,

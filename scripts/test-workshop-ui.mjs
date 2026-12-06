@@ -227,13 +227,6 @@ try {
     downloadWorkshop: (id) => steam.download(id),
     saveSettings: (patch) => launcher.saveSettings(patch),
     getSteamMissingMods: async () => ({ job: null, plan: null }),
-    searchModCatalog: async () => ({
-      items: [],
-      totalCount: 0,
-      totalPages: 0,
-      page: 0,
-      pageSize: 12,
-    }),
     openModPage: async (id) => {
       opened.push(id);
     },
