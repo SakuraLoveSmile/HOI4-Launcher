@@ -23,7 +23,9 @@ export async function waitForPreview({
   const address = origin.replace(/^https?:\/\//, "");
   const deadline = Date.now() + timeoutMs;
   for (;;) {
-    const log = getLog();
+    // Vite colorizes the ready line even on a piped stdout ("Local:   http://…:
+    // \x1b[1m4187\x1b[22m/"), so match on the log with ANSI escapes stripped.
+    const log = getLog().replace(/\x1b\[[0-9;]*m/g, "");
     if (log.includes("Local:") && log.includes(address)) return;
     if (
       server.exitCode !== null ||
