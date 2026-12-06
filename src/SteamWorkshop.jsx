@@ -5,6 +5,8 @@ import SteamMissingMods from "./SteamMissingMods.jsx";
 import ModThumbnail from "./ModThumbnail.jsx";
 import workshopFilters from "./workshop-filters.json";
 import { scrollToTop } from "./app/navigation.js";
+import { planAutoAdd } from "./steam-auto-add.mjs";
+import { pushUndo, recordWrite } from "./app/undo.js";
 import "./workshop.css";
 import {
   ArrowRight,
@@ -284,7 +286,49 @@ export default function SteamWorkshop({
     t,
   ]);
 
-  async function act(method, id) {
+  // Contract 15.3: a subscription made inside IRONCLAD joins the end of the current
+  // playset when the preference is on. Undo only removes that addition; the Steam
+  // subscription stays. Subscriptions made in the Steam client are not handled here.
+  async function addSubscribedToActivePlayset(id, item) {
+    const settings = state?.settings;
+    if (settings?.launcherPreferences?.autoAddSubscribed !== true) return null;
+    if (typeof api.saveSettings !== "function") return null;
+    const plan = planAutoAdd(
+      settings.playsets,
+      settings.activePlaysetId,
+      "workshop:" + id,
+    );
+    if (!plan?.changed) return null;
+    const scope = "playset:" + plan.playset.id;
+    const saved = await api.saveSettings({
+      playsets: settings.playsets.map((playset) =>
+        playset.id === plan.playset.id ? plan.playset : playset,
+      ),
+    });
+    // Invalidate older records for the playset, then record this addition.
+    recordWrite(scope);
+    pushUndo({
+      label: t("已订阅 {0}，并加入了“{1}”", {
+        0: item?.name || id,
+        1: plan.playset.name,
+      }),
+      scope,
+      apply: async () => {
+        const latest = (await api.getState()).settings;
+        await api.saveSettings({
+          playsets: latest.playsets.map((playset) =>
+            playset.id === plan.playset.id ? plan.previous : playset,
+          ),
+        });
+        recordWrite(scope);
+        onState?.(await api.getState());
+      },
+    });
+    if (saved) onState?.({ ...state, settings: saved });
+    return saved;
+  }
+
+  async function act(method, id, item) {
     epoch.current++;
     // The refresh below must not land after the user has moved to another page or
     // started another Workshop action, so it is keyed on the epoch it began in.
@@ -296,19 +340,29 @@ export default function SteamWorkshop({
       setSelected(null);
       setNotice("");
       setRequest((previous) => ({ ...previous }));
-      // Subscribing, downloading and unsubscribing all change whether the files
-      // exist on disk, and the launch blocker / "文件缺失" badge come from the
-      // launcher state, not from Steam's. Without this the unsubscribe
-      // confirmation ("已有预设会保留此项并提示缺失") was true only after the user
-      // pressed 刷新 somewhere else — measured in round 37. A full scan is ~300 ms,
-      // it is user-initiated, and it must not delay the action's own feedback.
-      if (!result?.error)
+      if (!result?.error) {
+        if (method === "subscribeWorkshop") {
+          try {
+            await addSubscribedToActivePlayset(id, item);
+          } catch (failure) {
+            // The subscription itself succeeded; surface the playset write failure
+            // without turning it into a failed Steam action.
+            setNotice(failure?.message || "");
+          }
+        }
+        // Subscribing, downloading and unsubscribing all change whether the files
+        // exist on disk, and the launch blocker / "文件缺失" badge come from the
+        // launcher state, not from Steam's. Without this the unsubscribe
+        // confirmation ("已有预设会保留此项并提示缺失") was true only after the user
+        // pressed 刷新 somewhere else — measured in round 37. A full scan is ~300 ms,
+        // it is user-initiated, and it must not delay the action's own feedback.
         api
           .getState?.()
           .then((next) => {
             if (next && epoch.current === actionEpoch) onState(next);
           })
           .catch(() => {});
+      }
       return result;
     });
   }
@@ -452,6 +506,7 @@ export default function SteamWorkshop({
           act(
             item.subscribed ? "downloadWorkshop" : "subscribeWorkshop",
             item.id,
+            item,
           )
         }
       >

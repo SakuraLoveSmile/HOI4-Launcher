@@ -80,7 +80,11 @@ try {
   await launcher.saveSettings({
     gameDirectory: game,
     // A harness profile has finished onboarding; the wizard is not under test here.
-    launcherPreferences: { closeOnLaunch: false, onboardingCompleted: true },
+    launcherPreferences: {
+      closeOnLaunch: false,
+      onboardingCompleted: true,
+      autoAddSubscribed: true,
+    },
   });
   const originalPlaysets = structuredClone(
     (await launcher.getState()).settings.playsets,
@@ -221,6 +225,7 @@ try {
     subscribeWorkshop: (id) => steam.subscribe(id),
     unsubscribeWorkshop: (id) => steam.unsubscribe(id),
     downloadWorkshop: (id) => steam.download(id),
+    saveSettings: (patch) => launcher.saveSettings(patch),
     getSteamMissingMods: async () => ({ job: null, plan: null }),
     searchModCatalog: async () => ({
       items: [],
@@ -907,6 +912,39 @@ try {
       .getByText("等待下载", { exact: true })
       .isVisible(),
     "updated subscription state displays pending download status",
+  );
+  // Contract 15.3: with autoAddSubscribed on, the subscription joins the end of the
+  // current playset and offers an undo that only removes that addition.
+  const autoAdded = (await launcher.getState()).settings;
+  const autoPlayset = autoAdded.playsets.find(
+    (item) => item.id === autoAdded.activePlaysetId,
+  );
+  check(
+    autoPlayset.modOrder.at(-1) === "workshop:9006" &&
+      autoPlayset.modIds.includes("workshop:9006"),
+    "a new subscription is appended and enabled in the current playset",
+  );
+  await page
+    .locator(".ui-undo__item")
+    .getByText("已订阅 China Radio Collection，并加入了“默认预设”", {
+      exact: true,
+    })
+    .waitFor();
+  check(true, "the automatic addition offers an undo toast");
+  await page
+    .locator(".ui-undo__item")
+    .getByRole("button", { name: "撤销", exact: true })
+    .click();
+  await until(async () => {
+    const state = (await launcher.getState()).settings;
+    const playset = state.playsets.find(
+      (item) => item.id === state.activePlaysetId,
+    );
+    return !playset.modIds.includes("workshop:9006");
+  });
+  check(
+    writes.at(-1)[0] === "subscribe",
+    "undo removes the automatic addition without canceling the subscription",
   );
   // discover.md 1: subscriptions are the rail list, not a tab.
   await page.locator(".workshop-library").scrollIntoViewIfNeeded();
