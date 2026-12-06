@@ -18,6 +18,7 @@ function buildSnapshot({ state, steam, official, saves = [], otherInstalls = [] 
     pdxCount: playset.pdxCount ?? 0,
     lastUsedAt: playset.lastUsedAt || null,
   }));
+  const account = steam?.account;
   return {
     game: {
       found: Boolean(game.found),
@@ -33,7 +34,8 @@ function buildSnapshot({ state, steam, official, saves = [], otherInstalls = [] 
     otherInstalls: otherInstalls.slice(0, 4),
     steam: {
       connected: Boolean(steam?.connected),
-      account: steam?.account?.name || steam?.account || null,
+      account:
+        typeof account === "string" ? account : account?.name || null,
       subscribedCount: (steam?.items || []).length,
       olderVersionCount: Number(steam?.olderVersionCount || 0),
     },
