@@ -816,3 +816,13 @@ Paradox 界面入口按合同 16.1 全部撤掉（目录、账户、存储位置
 **结论**：Roadmap 3 的 Windows 待办已有完整结论 —— 能自动化的全部自动化并通过；不能自动化的 3 项有明确的人工/换机/产品决策路径；1 项测试工具问题已有兜底。
 
 证据：`test-results/roadmap-3/windows/logs/closeout-*`、`app-acceptance/`、`desktop-integration/`、`package-verification.json`、`SHA256SUMS.txt`。
+
+### 2026-12-06 独立评审 P1/P2/P3 修复
+
+**P1（全部修复）**：① `App` 包补上 `api`、`selectGameDirectory`（复用 `chooseDirectory`）与 `connectSteam`（调用 `api.connectSteam`、更新 `state.steam`）；Onboarding 在改目录、重新检测、连接 Steam 后重新拉取 `onboarding:snapshot`，`test:onboarding-ui` 增加三条刷新断言。② `buildSnapshot` 把真实 `{name, steamId}` 账户收敛为 name 字符串，`SteamSettings` 同步读取 `.name`；预览的 `onboarding-no-game` 改为 Steam 未连接、官方播放集为空，并支持在测试中选目录/连接 Steam 后刷新。③ 补齐 8 个 `GAME_OPTION_LABELS` 与 `settings-rows` 动态 label/hint 的英文翻译，新增 Node 断言检查每个动态键在英语 catalog 中存在。④ `build.files` 增加 `src/features/**/*.mjs`；glob 证据匹配到 `triage.mjs`、`deps.mjs` 等 8 个运行时模块（`test-results/roadmap-3/review-fixes/probes.log`）。
+
+**P2（全部修复）**：① `applyRecord` 在调用 `apply()` 前记录「比它新」的 id 集合，撤销后只移除这些与自身；`undo-probe` 现在保留更早的 `older-dlc`，并补 Node 用例。② 新增 `syncActivePlayset(id)`：App 观察任何 `activePlaysetId` 变化（含主进程切播放集、拖入导入、撤销恢复）时清空 `playset:*` 记录；`notePreparedContinue` 也显式同步。`test:undo-ui` 增加从启动区切换播放集后撤销提示消失的断言。③ ModsPage 新增 `category` 视图状态、按 `mod.category` 过滤、可移除的「类别：{0}」标签；命令面板「只看汉化模组」走查只显示汉化模组。④ 预览新增 `workshop-waiting` 场景；`test:dock-ui` 断言「1 个模组正在更新（42%）」、按钮禁用与「仍然启动」；`workshop-wait.mjs` 新增 `jumpListWaitState` 并补 4 条主进程规则测试（开关关闭、无 Steam 状态 fail-open、等待命中）；排查中仍由现有 triage 早返回优先显示排查界面，不进入等待分支。⑤ 重跑引导时把已有 `origin === "paradox:<sourceId>"` 的官方播放集显示为「已导入」并禁用勾选、跳过导入，UI 断言播放集数量不增加。⑥ 存档识别返回 `renamedTo`（仅重名时），对话框显示复制/改名说明；`existingCampaign` 时主按钮换成「打开战役档案」并定位该战役，Node/UI 各补断言。⑦ 排查页停用/恢复播放集后补 `recordWrite("playset:<id>")`。⑧ `depsOpen` 上移到 App 包并由 ModsPage 使用，撤销提示的 `ui-undo--drawer-open` 生效。⑨ 启动区播放集下拉加 `data-dock-select="playset"`，Ctrl+P 不再依赖翻译后的 aria-label；`test:dock-ui` 在 zh-hans 与 de（以及 ru/pseudo）逐语言断言聚焦。⑩ 页面参数统一使用合同名 `focusModId`、`query`、`panel:"missing"`，页面读取处同时兼容旧名 `modId`、`search`、`fillCurrent`，避免旧链接失效。
+
+**P3（全部修复）**：① 「结束排查」失败时不再跳转。② 引导完成标记写入返回 null 时显示「无法保存引导完成状态，请重试。」并留在向导；「仍然开始使用」同路径。③ 删除 `legacy-05.css` 中已无引用的 `.catalog-card*` 规则。④ `test:diagnostics-ui` 在断言前等待目标翻译文本/警告出现，消除 ja 文案竞态。⑤ 新增 `instances:create({gameDirectory})` 白名单接受/拒绝测试、引导导入失败后的「仍然开始使用」UI 用例、等待更新 UI 用例。
+
+验证：`npm test` **1087/1087**；`test:onboarding-ui` 26 项、`test:palette-ui` 27 项、`test:drop-import-ui` 27 项、`test:triage-ui` 17 项、`test:dock-ui` 7 项、`test:workshop-ui` 95 项、`test:diagnostics-ui` 通过、`test:i18n-ui` 通过、`test:shell-ui` 37 项、`test:undo-ui` 11 项、`test:mod-menu-ui` 42 项；`vite build` 通过。证据在 `test-results/roadmap-3/review-fixes/`。
