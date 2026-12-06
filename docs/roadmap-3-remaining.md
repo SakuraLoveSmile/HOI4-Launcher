@@ -1,0 +1,101 @@
+# Roadmap 3 剩余工作
+
+> 记录于 2026-12-03。基线：`main` = `2553967`（含 `7169f9a` 修好干净检出、`2553967` 接上 `refreshSteam`），版本 0.41.0。
+> Roadmap 3 的 P0–P6 都已实现，下面的清单是**尚未完成或尚未验收**的部分，按优先级排列。
+
+## 0. 现在在哪
+
+- 代码：P0–P6 全部合并，`main` 与 `origin/main` 同步；干净检出可以构建。
+- macOS 侧通过：`vite build`、Node 1065 项（1040 通过 / 9 失败，全在 `game-performance`）、`test:pseudo-ui`、`test:scale-ui`、`test:dock-ui`、`test:mod-menu-ui`。
+- Windows 侧已做过一轮完整验收（见 `docs/roadmap-3.md` 的「Windows 验收记录」），但**那 6 个修复提交没有推送到远程**，远程只有 macOS 侧的提交。
+
+## 1. 阻塞项：把 Windows 的修复合并回来
+
+Windows 上做了 6 个提交，远程查不到（`git cat-file` 全部 missing）：
+
+| 提交 | 内容 |
+| --- | --- |
+| `42962b9` | `.gitignore` 吞掉 `src/pages/mods/`，并按截图重建模组页 |
+| `393db0c` | 真实 Steam 握手：`smoke-desktop.cjs` 在 win32 也 SKIP |
+| `350f508` | 启动按钮：`launchGame({ mode })` 被主进程白名单拒掉 |
+| `4483a83` | 托盘菜单插值没生效（`{0}` 字面量）等 4 项 |
+| `b43ef50` | 补 `npm run verify:package` 与 lockfile |
+| `1b69747` | 12 个 UI 夹具被首启引导挡住 |
+
+**合并注意**：`42962b9` 与已推送的 `7169f9a` 重叠。`7169f9a` 保留了 macOS 工作区里的**原始**模组页文件；`42962b9` 是从参考截图与 Playwright 脚本**重建**的同名文件。合并时只能留一份，建议：
+
+1. 以 `7169f9a` 的文件为底（原始实现），逐项对比 `42962b9` 的重建版，把重建版里更完整的地方（例如 `ImportExportDialogs.jsx`、`mods.css` 的细节）挑出来补进来；
+2. 其余 5 个提交直接 cherry-pick；
+3. 合完在 Windows 上重跑 `npm test`、`npm run build`、`npm run test:desktop`、`npm run verify:package`。
+
+## 2. macOS 侧可以立刻做
+
+### 2.1 十二个 UI 夹具补 `onboardingCompleted`
+
+P4g 把全新配置的 `onboardingCompleted` 默认改成 `false`，这些脚本启动真实 `createLauncherService` 后会落到引导页，导航按钮反复卸载：
+
+```
+test-coverage-ui  test-game-instances-ui  test-i18n-ui      test-launcher-updates-ui
+test-mod-projects-ui  test-mod-thumbnails-ui  test-performance-comparison-ui  test-performance-ui
+test-playsets-ui  test-snapshots-ui  test-steam-missing-ui  test-workshop-ui
+```
+
+做法：每个脚本第一次 `saveSettings({...})` 里补 `launcherPreferences: { closeOnLaunch: false, onboardingCompleted: true }`（照 `scripts/test-campaign-ui.mjs` 现有写法），**不改断言**。
+
+验收：`test:playsets-ui` 转绿；其余 11 个逐个跑一遍记录退出码。这是 Windows `1b69747` 的同款修复，先做完，那边就不必再改一遍。
+
+### 2.2 重写 `test:diagnostics-ui`
+
+现状：夹具已经能渲染（补了 `ipcRenderer.on/removeListener`、`app:runtime` 的 workArea），但断言的是 P3 之前的首页/新闻结构，卡在「远端原文 设置」。
+
+要覆盖的三条诊断文本：
+
+1. 新闻缓存提示（`{0} 当前显示上次缓存。`）—— 按 P3 之后的首页「官方公告」卡片重写定位；
+2. 游戏设置写入失败（`无法安全修改游戏设置，请修复该文件：{0}。{1}。`）；
+3. 模组临时文件被保留（`{0} 临时文件因权限或其他写入被保留，请检查：{1}`）。
+
+也可以把这三条并入 `test:i18n-ui`，避免再维护一套夹具。
+
+### 2.3 补全跳转列表「检查创意工坊更新」的语义
+
+`2553967` 让发现页消费 `pageParams.refreshSteam`，但当前只是 `app.refreshSteam()` 重读 Steam 状态。真正的「检查更新」应当触发一次工坊更新检查（读取订阅的 `needsUpdate`/`downloading`），并在有更新时按 `shell.md` 3.1 显示等待状态。需要先在 `getSteamState` 返回值上确认可用字段，再补 UI 断言。
+
+## 3. 产品功能的尾巴（来自各阶段记录的「未完成」）
+
+| 阶段 | 未完成 | 影响 |
+| --- | --- | --- |
+| P4c 崩溃排查 | 「结束排查」「从头开始」没接撤销提示；「组内继续排查」有逻辑没有界面走查 | 小 |
+| P4d 命令面板 | 空查询的「最近使用」没补满 4 条；设置项条目（要稳定行 id）与模组条目的「清筛选 + 滚动闪烁」未做；Ctrl+P 在浏览器预览里退化为聚焦 | 中 |
+| P4e 拖入导入 | 加载中的取消按钮；完成提示的「查看 / 去订阅」链接；「加入当前播放集」的插入位置按末尾处理（未按加载顺序插到指定成员之后） | 中 |
+| P4g 首次启动引导 | 「开始使用」只写完成标记，**没有**导入官方播放集、没有绑定存档；两个 Steam 开关的运行时行为（启动区「等待更新」、新订阅自动加入播放集）未接；`otherInstalls` 为空，二次安装卡片不会出现 | 大 |
+| P5 删除 Paradox | `grep -rniE "pdx|paradox"` 仍有数百行，多为合同 16.3 允许的兼容代码，需逐条在证据里写明理由 | 小（文档） |
+
+## 4. Windows 侧未验收（只能在 Windows 上做）
+
+1. `npm run build`（C# 性能监视器 + 打包）
+2. `npm run test:desktop`（真实 Steam 握手不应 SKIP）
+3. `npm run verify:package`（asar 内容、许可材料、监视器哈希与 PE 头）
+4. 桌面集成实机：跳转列表外观、托盘菜单、三种系统通知（上次验收时桌面被锁屏，只有 API 级证据）
+5. 界面缩放实机：`setZoomFactor` 视觉结果、最小尺寸随缩放、**工作区放不下的回落**（上次工作区 1920×1032，最大档也放得下，没触发）
+6. `game-performance.test.cjs` 的 9 项应全部转绿
+
+## 5. 记录与提交规范
+
+- 每完成一项，在 `docs/roadmap-3.md` 的「验证记录」追加一段：日期、做了什么、命令输出、失败与修法、仍未通过项。
+- 证据放 `test-results/roadmap-3/<阶段>/`（已被 `.gitignore` 忽略，只作本地证据；结论要写进文档）。
+- 一个提交只做一件事，提交信息写清「改了什么 / 为什么 / 怎么验证的」。
+- 不要靠改断言或删用例来让测试变绿；确需改，写清理由。
+
+## 6. 常用命令
+
+```bash
+npm test                      # Node 全量（含 i18n）
+node node_modules/vite/bin/vite.js build    # 渲染层构建（macOS 可用）
+npm run build                 # 完整构建（需要 Windows）
+npm run test:desktop          # Electron 冒烟（需要 Windows 才有真实 Steam 握手）
+npm run test:pseudo-ui        # 伪语言零漏翻
+npm run test:scale-ui         # 四档缩放
+npm run test:dock-ui          # 启动区两段布局
+npm run test:mod-menu-ui      # 右键菜单 44 项
+TEST_BROWSER_CHANNEL=chrome npm run test:<名称>   # macOS 上跑 UI 脚本
+```
