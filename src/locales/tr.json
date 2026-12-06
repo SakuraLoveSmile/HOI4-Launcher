@@ -2696,5 +2696,13 @@
   "显示": "Ekran",
   "界面缩放": "Arayüz ölçeği",
   "在系统缩放之外单独调整，只影响 IRONCLAD。当前 {0}%，窗口最小尺寸随之变为 {1} × {2}。": "Sistem ölçeğinden ayrı olarak yalnızca IRONCLAD'ı ölçekler. Şu an %{0}; pencere en küçük boyutu {1} × {2} olur.",
-  "当前屏幕放不下这一档。": "Bu kademe mevcut ekrana sığmıyor."
+  "当前屏幕放不下这一档。": "Bu kademe mevcut ekrana sığmıyor.",
+  "同时添加另一个游戏版本": "Başka bir oyun sürümü de ekle",
+  "在 {0} 找到 {1} 独立安装，添加后可以在启动区切换版本。": "{0} konumunda ayrı bir {1} kurulumu bulundu; ekledikten sonra başlatma alanında sürümler arasında geçiş yapabilirsiniz.",
+  "独立版本 {0}": "Yalıtılmış sürüm {0}",
+  "独立版本": "Yalıtılmış sürüm",
+  "仍然开始使用": "Yine de IRONCLAD kullanmaya başla",
+  "仍然启动": "Yine de başlat",
+  "{0} 个模组正在更新（{1}%）": "{0} mod güncelleniyor (%{1})",
+  "已订阅 {0}，并加入了“{1}”": "{0} abone olundu ve “{1}” listesine eklendi"
 }

@@ -4,6 +4,7 @@ import { useI18n } from "../../i18n.jsx";
 import { languages } from "../../i18n-runtime.mjs";
 import { api } from "../../app/env.js";
 import { openPage } from "../../app/navigation.js";
+import { importAndBindOnboarding } from "../../onboarding-finish.mjs";
 import Switch from "../../ui/Switch.jsx";
 import "./onboarding.css";
 
@@ -46,6 +47,8 @@ export default function OnboardingPage({ app }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [chosen, setChosen] = useState({});
+  const [chosenInstalls, setChosenInstalls] = useState({});
+  const [bindSaves, setBindSaves] = useState(true);
   const preferences = app.settings?.launcherPreferences || {};
 
   useEffect(() => {
@@ -66,7 +69,9 @@ export default function OnboardingPage({ app }) {
       launcherPreferences: { ...preferences, ...patch },
     });
 
-  const finish = async () => {
+  // Contract 15.3 / features/onboarding.md 3.4: skip and the fallback after a
+  // failed import only write the completion marker.
+  const completeOnly = async () => {
     setBusy(true);
     setError("");
     try {
@@ -79,18 +84,98 @@ export default function OnboardingPage({ app }) {
     }
   };
 
-  const skip = () => finish();
+  const finish = async () => {
+    setBusy(true);
+    setError("");
+    try {
+      const playsetIds = official.playsets
+        .filter((playset) => chosen[playset.id] !== false)
+        .map((playset) => playset.id);
+      const result = await importAndBindOnboarding({
+        api,
+        playsetIds,
+        saves: snapshot.recentSaves || [],
+        bindSaves,
+      });
+      // Binding above already ran against the imported active playset; the state
+      // update is only what the dashboard needs to show it.
+      if (result.imported?.state) app.setState?.(result.imported.state);
+      await savePreferences({ onboardingCompleted: true });
+      openPage("home");
+    } catch (failure) {
+      setError(failure.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const skip = () => completeOnly();
+
+  // Contract 15.2: add the detected second installation before moving on. The
+  // service switches to the new instance; switch back so the official playsets and
+  // recent saves of the current profile stay the basis of step 3.
+  const nextStep = async () => {
+    if (step !== 0) {
+      setStep(step + 1);
+      return;
+    }
+    const installs = (snapshot.otherInstalls || []).filter(
+      (install) => chosenInstalls[install.directory] !== false,
+    );
+    if (!installs.length) {
+      setStep(1);
+      return;
+    }
+    setBusy(true);
+    setError("");
+    const previousInstanceId = app.settings?.activeGameInstanceId || "default";
+    const added = [];
+    try {
+      let latest = null;
+      for (const install of installs) {
+        const result = await api.createGameInstance({
+          name: install.version
+            ? t("独立版本 {0}", { 0: install.version })
+            : t("独立版本"),
+          gameDirectory: install.directory,
+        });
+        if (result) {
+          latest = result;
+          added.push(install.directory);
+        }
+      }
+      if (latest) {
+        const restored =
+          latest.settings?.activeGameInstanceId !== previousInstanceId
+            ? await api.switchGameInstance(previousInstanceId)
+            : latest;
+        app.setState?.(restored || latest);
+      }
+      setStep(1);
+    } catch (failure) {
+      // Completed additions stay; take the successful ones off the retry path.
+      if (added.length)
+        setChosenInstalls((current) => ({
+          ...current,
+          ...Object.fromEntries(added.map((directory) => [directory, false])),
+        }));
+      setError(failure.message);
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const game = snapshot.game || {};
   const userData = snapshot.userData || {};
   const steam = snapshot.steam || {};
   const official = snapshot.official || { playsets: [] };
-  const totalMods = official.playsets
-    .filter((playset) => chosen[playset.id] !== false)
-    .reduce(
-      (sum, playset) => sum + (playset.importableCount ?? playset.modCount),
-      0,
-    );
+  const selectedPlaysets = official.playsets.filter(
+    (playset) => chosen[playset.id] !== false,
+  );
+  const totalMods = selectedPlaysets.reduce(
+    (sum, playset) => sum + (playset.importableCount ?? playset.modCount),
+    0,
+  );
 
   const body = () => {
     if (step === 0)
@@ -98,36 +183,73 @@ export default function OnboardingPage({ app }) {
         <>
           <h2>{game.found ? t("找到游戏了") : t("没有找到游戏")}</h2>
           {game.found ? (
-            <ul className="onboarding-checks">
-              <Row
-                ok
-                name={t("游戏目录")}
-                path={game.directory}
-                hint={t("已检测到 · 版本 {0} · 来自 {1}", {
-                  0: game.version || "—",
-                  1: game.source === "steam" ? t("Steam 库") : t("系统注册表"),
-                })}
-                action={
-                  <button
-                    type="button"
-                    className="ui-btn ui-btn--sm"
-                    disabled={busy}
-                    onClick={() => app.selectGameDirectory?.()}
-                  >
-                    {t("更改")}
-                  </button>
-                }
-              />
-              <Row
-                ok
-                name={t("用户目录")}
-                path={userData.path}
-                hint={t("{0} 个存档 · {1} 个模组描述文件", {
-                  0: userData.saveCount || 0,
-                  1: userData.descriptorCount || 0,
-                })}
-              />
-            </ul>
+            <>
+              <ul className="onboarding-checks">
+                <Row
+                  ok
+                  name={t("游戏目录")}
+                  path={game.directory}
+                  hint={t("已检测到 · 版本 {0} · 来自 {1}", {
+                    0: game.version || "—",
+                    1:
+                      game.source === "steam" ? t("Steam 库") : t("系统注册表"),
+                  })}
+                  action={
+                    <button
+                      type="button"
+                      className="ui-btn ui-btn--sm"
+                      disabled={busy}
+                      onClick={() => app.selectGameDirectory?.()}
+                    >
+                      {t("更改")}
+                    </button>
+                  }
+                />
+                <Row
+                  ok
+                  name={t("用户目录")}
+                  path={userData.path}
+                  hint={t("{0} 个存档 · {1} 个模组描述文件", {
+                    0: userData.saveCount || 0,
+                    1: userData.descriptorCount || 0,
+                  })}
+                />
+              </ul>
+              {snapshot.otherInstalls?.length ? (
+                <ul className="onboarding-options">
+                  {snapshot.otherInstalls.map((install) => (
+                    <li key={install.directory}>
+                      <label className="onboarding-option">
+                        <input
+                          type="checkbox"
+                          checked={chosenInstalls[install.directory] !== false}
+                          onChange={(event) =>
+                            setChosenInstalls((current) => ({
+                              ...current,
+                              [install.directory]: event.target.checked,
+                            }))
+                          }
+                        />
+                        <span>
+                          <span className="onboarding-option__name">
+                            {t("同时添加另一个游戏版本")}
+                          </span>
+                          <span className="onboarding-option__hint">
+                            {t(
+                              "在 {0} 找到 {1} 独立安装，添加后可以在启动区切换版本。",
+                              {
+                                0: install.directory,
+                                1: install.version || "—",
+                              },
+                            )}
+                          </span>
+                        </span>
+                      </label>
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+            </>
           ) : (
             <>
               <p className="onboarding-note">
@@ -307,9 +429,7 @@ export default function OnboardingPage({ app }) {
               {t(
                 "将导入 {0} 个播放集，共 {1} 个模组。官方启动器的数据不会被改动。",
                 {
-                  0:
-                    Object.values(chosen).filter(Boolean).length ||
-                    official.playsets.length,
+                  0: selectedPlaysets.length,
                   1: totalMods,
                 },
               )}
@@ -322,7 +442,11 @@ export default function OnboardingPage({ app }) {
         )}
         {snapshot.recentSaves.length ? (
           <label className="onboarding-option">
-            <input type="checkbox" defaultChecked />
+            <input
+              type="checkbox"
+              checked={bindSaves}
+              onChange={(event) => setBindSaves(event.target.checked)}
+            />
             <span>
               <span className="onboarding-option__name">
                 {t("把最近的 {0} 个存档绑定到战役档案", {
@@ -423,12 +547,22 @@ export default function OnboardingPage({ app }) {
                 {t("上一步")}
               </button>
             ) : null}
+            {step === 2 && error ? (
+              <button
+                type="button"
+                className="ui-btn"
+                disabled={busy}
+                onClick={completeOnly}
+              >
+                {t("仍然开始使用")}
+              </button>
+            ) : null}
             {step < 2 ? (
               <button
                 type="button"
                 className="ui-btn ui-btn--gold"
                 disabled={busy || (step === 0 && !game.found)}
-                onClick={() => setStep(step + 1)}
+                onClick={nextStep}
               >
                 {t("下一步")}
                 <ArrowRight aria-hidden="true" size={14} />

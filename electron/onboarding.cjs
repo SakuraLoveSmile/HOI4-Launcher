@@ -9,7 +9,9 @@ function buildSnapshot({ state, steam, official, saves = [], otherInstalls = [] 
   const game = state?.game || {};
   const paths = state?.paths || {};
   const playsets = (official?.playsets || []).map((playset) => ({
-    id: playset.id,
+    // The official reader identifies rows by `sourceId`; the wizard and
+    // importOfficialPlaysets both use that value as the import id.
+    id: playset.sourceId || playset.id,
     name: playset.name,
     modCount: (playset.modIds || playset.mods || []).length,
     importableCount: playset.importableCount ?? (playset.modIds || []).length,

@@ -13,6 +13,7 @@ const maintenance = require("./maintenance-service.cjs");
 const modAuthoring = require("./mod-authoring.cjs");
 const { createModThumbnails } = require("./mod-thumbnails.cjs");
 const instances = require("./game-instances.cjs");
+const gameDiscovery = require("./game-discovery.cjs");
 const modRemoval = require("./mod-removal.cjs");
 const { captureEnvironment } = require("./launch-environment.cjs");
 const { mapSystemLanguage } = require("./system-language.cjs");
@@ -630,6 +631,28 @@ function createLauncherService(options = {}) {
       }
     }
     return "";
+  }
+
+  // Contract 15.2: other HOI4 installations for the first-run wizard. Reuses the
+  // Steam library discovery above plus the current game's library, and excludes the
+  // active directory and every existing version instance.
+  async function otherGameInstalls() {
+    await loadSettings();
+    const roots = [...(await steamRoots())];
+    if (settings.gameDirectory) {
+      const index = forward(settings.gameDirectory)
+        .toLowerCase()
+        .lastIndexOf("/steamapps/common/");
+      if (index >= 0) roots.push(settings.gameDirectory.slice(0, index));
+    }
+    return gameDiscovery.discoverOtherInstalls({
+      roots: [...new Set(roots.map((item) => path.resolve(item)))],
+      currentDirectory: settings.gameDirectory,
+      instanceDirectories: settings.gameInstances.map(
+        (item) => item.gameDirectory,
+      ),
+      readMetadata: (directory) => gameSupport.readGameMetadata(directory),
+    });
   }
 
   async function loadSettings() {
@@ -2049,6 +2072,8 @@ function createLauncherService(options = {}) {
       return { found, userData: await resolveUserData() };
     },
     getModThumbnail: (modId) => thumbnails.get(modId),
+    // Main-process source for the wizard snapshot; reuses the same discovery rules.
+    getOtherGameInstalls: () => serialized(otherGameInstalls),
     detectGame: () =>
       serialized(async () => {
         await loadSettings();

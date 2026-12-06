@@ -1190,5 +1190,13 @@
   "显示": "Display",
   "界面缩放": "Interface scale",
   "在系统缩放之外单独调整，只影响 IRONCLAD。当前 {0}%，窗口最小尺寸随之变为 {1} × {2}。": "Adjust separately from the system scale; it affects IRONCLAD only. Now {0}%, and the minimum window size becomes {1} × {2}.",
-  "当前屏幕放不下这一档。": "This step does not fit on the current screen."
+  "当前屏幕放不下这一档。": "This step does not fit on the current screen.",
+  "同时添加另一个游戏版本": "Also add another game version",
+  "在 {0} 找到 {1} 独立安装，添加后可以在启动区切换版本。": "Found a separate installation of {1} at {0}; after adding it you can switch versions in the launch dock.",
+  "独立版本 {0}": "Isolated version {0}",
+  "独立版本": "Isolated version",
+  "仍然开始使用": "Start using IRONCLAD anyway",
+  "仍然启动": "Launch anyway",
+  "{0} 个模组正在更新（{1}%）": "{0} mods are updating ({1}%)",
+  "已订阅 {0}，并加入了“{1}”": "Subscribed to {0} and added it to “{1}”"
 }

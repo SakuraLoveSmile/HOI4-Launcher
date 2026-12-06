@@ -215,6 +215,10 @@ export function createPreviewApi() {
   let settings = normalize(structuredClone(defaults));
   let performanceEnabled = true;
   const scenario = previewScenario();
+  // First-run wizard fixtures: keep track of what the finish step asked for.
+  const onboardingBindings = [];
+  if (typeof window !== "undefined")
+    window.__ironcladPreviewOnboarding = { bindings: onboardingBindings };
   try {
     performanceEnabled =
       localStorage.getItem("ironclad-preview-performance") !== "disabled";
@@ -492,8 +496,9 @@ export function createPreviewApi() {
       skippedNames: [],
       gameVersion: null,
     }),
-    bindCampaignFile: async () => {
-      throw new Error("请在桌面启动器中选择和绑定本地存档。");
+    bindCampaignFile: async ({ filename, name }) => {
+      onboardingBindings.push({ filename, name });
+      return { id: "preview-campaign-" + onboardingBindings.length, filename };
     },
     dismissCampaignSaves: async () => ({ dismissed: [] }),
     reviewContinueCampaign: async () => null,
@@ -905,6 +910,7 @@ export function createPreviewApi() {
     getOnboardingSnapshot: async () => {
       // Reuse the scenario-aware state so the no-game scene really has no game.
       const state = await getState();
+      const fresh = scenario === "onboarding-fresh";
       return {
         game: {
           found: Boolean(state.game?.found),
@@ -914,10 +920,18 @@ export function createPreviewApi() {
         },
         userData: {
           path: state.paths?.userData || "",
-          saveCount: 0,
+          saveCount: fresh ? 2 : 0,
           descriptorCount: (state.mods || []).length,
         },
-        otherInstalls: [],
+        otherInstalls: fresh
+          ? [
+              {
+                directory:
+                  "D:\\SteamLibraryOlder\\steamapps\\common\\Hearts of Iron IV",
+                version: "1.14.10",
+              },
+            ]
+          : [],
         steam: {
           connected: true,
           account: "you",
@@ -930,7 +944,7 @@ export function createPreviewApi() {
           found: true,
           playsets: [
             {
-              id: "official-1",
+              id: "official-demo",
               name: "官方示例",
               modCount: 3,
               importableCount: 2,
@@ -939,7 +953,12 @@ export function createPreviewApi() {
             },
           ],
         },
-        recentSaves: [],
+        recentSaves: fresh
+          ? [
+              { filename: "铁人.hoi4", modifiedAt: "2026-12-01T10:00:00Z" },
+              { filename: "autosave.hoi4", modifiedAt: "2026-12-02T10:00:00Z" },
+            ]
+          : [],
       };
     },
     onDesktopNavigate: () => () => undefined,

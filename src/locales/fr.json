@@ -2696,5 +2696,13 @@
   "显示": "Affichage",
   "界面缩放": "Échelle de l'interface",
   "在系统缩放之外单独调整，只影响 IRONCLAD。当前 {0}%，窗口最小尺寸随之变为 {1} × {2}。": "Réglage indépendant de la mise à l'échelle du système, propre à IRONCLAD. Actuellement {0} %, la taille minimale de la fenêtre devient {1} × {2}.",
-  "当前屏幕放不下这一档。": "Ce palier ne tient pas sur l'écran actuel."
+  "当前屏幕放不下这一档。": "Ce palier ne tient pas sur l'écran actuel.",
+  "同时添加另一个游戏版本": "Ajouter aussi une autre version du jeu",
+  "在 {0} 找到 {1} 独立安装，添加后可以在启动区切换版本。": "Une installation distincte de {1} a été trouvée dans {0} ; après l’ajout, vous pourrez changer de version dans la zone de lancement.",
+  "独立版本 {0}": "Version isolée {0}",
+  "独立版本": "Version isolée",
+  "仍然开始使用": "Commencer avec IRONCLAD quand même",
+  "仍然启动": "Lancer quand même",
+  "{0} 个模组正在更新（{1}%）": "{0} mods en cours de mise à jour ({1} %)",
+  "已订阅 {0}，并加入了“{1}”": "{0} abonné et ajouté à « {1} »"
 }

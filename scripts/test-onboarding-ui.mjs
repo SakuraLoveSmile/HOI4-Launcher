@@ -50,11 +50,23 @@ try {
     (await page.getByText("找到游戏了", { exact: true }).count()) === 1,
     "step 1 reports the detected game",
   );
+  check(
+    await page.getByText("同时添加另一个游戏版本", { exact: true }).isVisible(),
+    "step 1 offers the second detected installation",
+  );
   await page.screenshot({ path: path.join(output, "onboarding-step-1.png") });
 
   await page.getByRole("button", { name: "下一步", exact: true }).click();
   await page.getByText("Steam 已连接", { exact: true }).waitFor();
   check(true, "step 2 shows the Steam state");
+  const instances = await page.evaluate(
+    () =>
+      JSON.parse(localStorage.getItem("ironclad-preview")).gameInstances.length,
+  );
+  check(
+    instances === 2,
+    "step 1 adds the detected second installation as an isolated instance",
+  );
   check(
     (await page.getByLabel("启动游戏前检查创意工坊更新").count()) === 1,
     "step 2 carries the Workshop switch",
@@ -69,6 +81,20 @@ try {
   await page.getByRole("button", { name: "开始使用", exact: true }).click();
   await page.locator(".home").waitFor();
   check(true, "finishing lands on the dashboard");
+  check(
+    (await page
+      .locator('.dock__select[aria-label="播放集"] option:checked')
+      .textContent()) === "官方预设（示例）",
+    "finishing imports the selected official playset",
+  );
+  const onboarding = await page.evaluate(
+    () => window.__ironcladPreviewOnboarding.bindings,
+  );
+  check(
+    onboarding.map((item) => item.filename).join(",") ===
+      "铁人.hoi4,autosave.hoi4",
+    "finishing binds the recent saves",
+  );
 
   // The settings entry can bring it back.
   await page.getByRole("button", { name: /设置/ }).first().click();

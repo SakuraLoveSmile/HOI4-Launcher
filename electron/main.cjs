@@ -371,6 +371,10 @@ if (!app.requestSingleInstanceLock()) {
     let changingGameDirectory = false;
     let maintaining = false;
     let installingLauncherUpdate = false;
+    // Contract 15.2: `instances:create` may reuse a directory the wizard just found.
+    // Only paths from the latest snapshot are accepted, so the renderer still cannot
+    // hand the main process arbitrary file paths.
+    let onboardingInstallDirectories = new Set();
     let activeMutations = 0;
     const passiveChannels = new Set([
       "launcher:state",
@@ -589,10 +593,17 @@ if (!app.requestSingleInstanceLock()) {
     // Contract 15.2: everything the wizard shows, assembled from the existing services.
     handle("onboarding:snapshot", async () => {
       const state = await service.getState();
-      const steam = await service.getSteamState?.().catch(() => null);
+      const steamState = await steam?.call("getState").catch(() => null);
       const official = await service
         .getOfficialPlaysets?.()
         .catch(() => ({ playsets: [] }));
+      const otherInstalls = await service
+        .getOtherGameInstalls?.()
+        .catch(() => []);
+      const installs = otherInstalls || [];
+      onboardingInstallDirectories = new Set(
+        installs.map((item) => item.directory),
+      );
       const saveGames = path.join(state.paths?.userData || "", "save games");
       const names = await fs.readdir(saveGames).catch(() => []);
       const saves = [];
@@ -606,10 +617,10 @@ if (!app.requestSingleInstanceLock()) {
       }
       return buildSnapshot({
         state,
-        steam,
+        steam: steamState,
         official,
         saves,
-        otherInstalls: [],
+        otherInstalls: installs,
       });
     });
 
@@ -714,13 +725,28 @@ if (!app.requestSingleInstanceLock()) {
           !input ||
           typeof input !== "object" ||
           Array.isArray(input) ||
-          Object.keys(input).some((key) => key !== "name") ||
+          Object.keys(input).some(
+            (key) => !["name", "gameDirectory"].includes(key),
+          ) ||
           typeof input.name !== "string" ||
           !input.name.trim() ||
           input.name.trim().length > 128 ||
           /[\0-\x1f]/.test(input.name)
         )
           throw new Error("版本实例名称须为 1 至 128 个字符。");
+        // Contract 15.2: the wizard may pass a directory from its own snapshot.
+        // Anything else still goes through the native folder picker.
+        if (input.gameDirectory !== undefined) {
+          if (
+            typeof input.gameDirectory !== "string" ||
+            !onboardingInstallDirectories.has(input.gameDirectory)
+          )
+            throw new Error("版本实例配置无效。");
+          return service.createGameInstance({
+            name: input.name,
+            gameDirectory: input.gameDirectory,
+          });
+        }
         const selected = await dialog.showOpenDialog(mainWindow, {
           title: t("选择包含 hoi4.exe 的游戏文件夹"),
           properties: ["openDirectory"],
