@@ -166,6 +166,100 @@ electron/workshop-direct-worker.cjs   （steam-user + steam-session：登录、�
 | M4   | 免客户端浏览：已登录会话查询工坊目录，发现页在没有 Steam 客户端时也能浏览                         |
 | M5   | README、CONTRACT 与打包校验同步，Windows 真实验收                                                 |
 
+## 11. 后续阶段可执行计划（M4 / M5）
+
+供后续 Harness 或维护者直接接手未完成的 M4 与 M5。M1–M3 已完成（见文末「验证记录」），不得回退既有行为。
+
+### 11.1 M4：免客户端浏览（可执行规格）
+
+#### 1) 硬性约束
+
+- **不修改第三方依赖**：`node_modules/steam-user`（5.3.0）与 `node_modules/steam-session`（1.9.4）必须保持未修改（`licenses/README.md` 与 `scripts/verify-package.cjs` 核验两者一致）。
+- **不依赖 Steam 客户端**：不加载 `steamworks.js`；只查询公开、消费应用为 `394360`（HOI4）的工坊物品。
+- **不破坏现有 Steam 在线浏览**：已连接 Steam 客户端时的 `steam:browse`、订阅状态、订阅/取消订阅及原生排序保持不变。
+- **脱敏边界**：延续第 8 节，错误信息、日志与返回给渲染层的结构中不得出现刷新令牌、`access_token` 或带凭据的完整 URL；HTTP 失败只保留服务器主机名与状态码及诊断结构。
+
+#### 2) 第 0 步：协议与枚举实测（编码前必做）
+
+编码前先用已登录的测试脚本做只读实测（不订阅、不修改本地库），确认以下两项并把结论回写到本节或「验证记录」：
+
+1. **调用路径选型（二选一）**：
+   - 现状：`steam-user` 5.3.0 的 `components/03-messages.js` 仅预注册了 `PublishedFile.GetDetails#1`，未包装 `QueryFiles`；但其 `protobufs/steammessages_publishedfile.steamclient.proto` 已包含 `CPublishedFile_QueryFiles_Request` / `CPublishedFile_QueryFiles_Response`，且 `enums/EPublishedFileQueryType.js` 已自带枚举。另一方面，`workshop-direct-engine.cjs` 登录使用的是 `EAuthTokenPlatformType.SteamClient`（`steam-session` 的 `LoginSession.refreshAccessToken()` 若直接走 HTTPS 会对 `SteamClient` 令牌返回 `AccessDenied`，除非通过已认证的 CM 会话）。
+   - 实测验证以下哪条路径稳定可用（走当前 `proxyUrl` 与 `:443` WebSocket / HTTPS 代理配置）：
+     - **路径 A（CM 协议）**：在 `workshop-direct-engine.cjs` 中用已连接的 `steam-user` 会话，借助其自带 `Schema` 编码 `CPublishedFile_QueryFiles_Request` 并经 CM 发送 `PublishedFile.QueryFiles#1`（`EMsg.ServiceMethodCallFromClient`），不改 `node_modules/steam-user`。
+     - **路径 B（Web API）**：经已认证 CM 会话取得可用的 `access_token`（或确认 `IPublishedFileService/QueryFiles/v1/` 所需参数）后，通过 `workshop-http.cjs` 调 `https://api.steampowered.com/IPublishedFileService/QueryFiles/v1/`。
+2. **`EPublishedFileQueryType` 与 `src/workshop-filters.json` 的映射核对**：
+   - **重要陷阱**：`src/workshop-filters.json` 中 `sorts` 第 3 列存的是 `steamworks.js` 的 `UGCQueryType`（以及 Windows Koffi 原生 `20`/`21`），数值**不同于** `steam-user/enums/EPublishedFileQueryType.js`：
+     - `steamworks.js`：`best`→无搜索词 `0` / 有搜索词 `11`，`weekly`/`trending`→`3`，`created`→`1`，`recent`→`19`，`subscriptions`→`12`，`rated`→`0`，`votes`→`10`，`dependencies`→`20`，`collections`→`21`。
+     - `EPublishedFileQueryType`：`RankedByVote=0`、`RankedByPublicationDate=1`、`RankedByTrend=3`、`RankedByTotalUniqueSubscriptions=9`、`RankedByVotesUp=11`、`RankedByTextSearch=12`、`RankedByLastUpdatedDate=21`；而 `20` 在 `EPublishedFileQueryType` 中是 `RankedByBanContentCheck`。
+   - 实测各排序枚举在 `PublishedFile.QueryFiles` 下的真实表现。若 `dependencies`（常用前置）或 `collections`（热门合集成员）在 `QueryFiles` 中无对应排序支持，在免客户端模式下禁用或隐藏这两个排序项（保留提示），不要传错枚举值。
+
+#### 3) 后端改动（Worker → Engine → Service → Main → Preload）
+
+1. **参数校验与查询映射**（对齐 `electron/steam-workshop.cjs` 的 `request(input)` 与 `browse()` 合同）：
+   - 入参白名单：`{ query, sort, page, category, tags, excludedTags, matchAnyTag, trendDays, language, cursor }`，沿用 `src/workshop-filters.json` 的合法集合与长度/非法字符限制（`query` ≤120 字符无控制字符，`page` 为 1–10000 整数，禁止同名标签同时包含和排除）。
+   - 查询条件：`appid: 394360`、`numperpage: 50`、`search_text`、`requiredtags`（`[category, ...tags]` 去重）、`excludedtags`、`match_all_tags: !matchAnyTag`、`days`（`weekly` 固定 `7`，`trending` 取 `trendDays`）、`return_tags: true`、`return_metadata: true`、`return_vote_data: true`、`return_short_description: true`、`strip_description_bbcode: true`。
+   - 语言筛选（`language !== "all"`）：沿用 `steam-workshop.cjs` 相同策略——提取标题/简介/标签的中文识别启发式为共享纯函数（避免前后端或两处重复），每次请求最多连扫 4 页源页、`15s` 软超时、凑满 50 条或触达上限即停，返回 `{ items, page, totalCount: null, totalPages: null, languageFiltered: true, hasMore, nextCursor }`；未开启语言过滤时返回 `totalCount` 与 `totalPages`。
+2. **返回数据清洗与形状**：
+   - 过滤掉非 `consumer_appid === 394360`、`banned === true`、或缺少有效 `publishedfileid` 的条目。
+   - 字段对齐 `SteamWorkshop` 卡片所需摘要：`id`、`name`（去 HTML/BBCode/控制字符 ≤160 字符，缺省 `Steam 模组 <id>`）、`description`（≤350 字符）、`hasChineseContent`、`previewUrl`（仅允许 `https://` 且主机属于 `steamstatic.com` / `*.steamstatic.com` / `steamusercontent.com` / `*.steamusercontent.com` / `steamuserimages-a.akamaihd.net`，长度 ≤2048）、`updatedAt`（`time_updated`）、`subscriberCount`（`subscriptions` 或 `lifetime_subscriptions`，在 `CONTRACT.md` 写明口径）、`tags`（去重 ≤32 项，每项 ≤80 字符），以及 `fileType`（用于识别合集，见下文界面规则）。
+3. **Engine / Worker / Service**：
+   - `electron/workshop-direct-engine.cjs` 新增 `browse(options)`；`electron/workshop-direct-worker.cjs` 的 `METHODS` 加入 `"browse"`。
+   - `electron/workshop-direct.cjs` 新增 `browse(options)`：通过 `connectAccount()` 确保已登录账户已连接（未登录或令牌已过期抛出 `DIRECT_NOT_SIGNED_IN` / `DIRECT_TOKEN_INVALID`，不回退匿名连接；收到 `token` 事件照常加密刷新落盘；受现有空闲断开计时器 `touch()` 管理）。
+4. **IPC 与 Preload**：
+   - `electron/main.cjs` 新增 `handle("direct:browse", (options) => workshopDirect.browse(options))`（与 `steam:browse` 同级，不加进轮询型 `passiveChannels`，也不锁写队列）。
+   - `electron/preload.cjs` 暴露 `browseDirectWorkshop: (options) => invoke("direct:browse", options)`。
+
+#### 4) 渲染层规则（`DiscoverPage.jsx` / `LauncherDownloads.jsx` / `SteamWorkshop.jsx`）
+
+1. **状态联动**：让 `DiscoverPage.jsx`（或共享读取）把当前 `direct` 账号登录态与下载队列状态同步给 `SteamWorkshop.jsx`，避免在上方 `LauncherDownloads` 登录/退出或入队下载后下方浏览区状态滞后。
+2. **浏览数据源切换**：
+   - `steam.connected === true`：保持调用 `api.browseWorkshop(...)`，完全走现有 Steam 客户端路径。
+   - `!steam.connected` 且 `direct` 已登录（`account && !account.expired`）且存在 `api.browseDirectWorkshop`：解锁搜索框、筛选控件与分页，改调 `api.browseDirectWorkshop(...)`，工具栏旁标明当前为免客户端浏览模式，排序菜单对不支持的枚举给出禁用/提示。
+   - 两者均未就绪：保留现有“连接 Steam 客户端”提示，补充说明也可在上方“启动器下载”登录账号后直接浏览。
+3. **卡片与详情行为（免客户端浏览时）**：
+   - 条目状态由 `state.mods`（`workshop:<id>`，区分 `origin: "library"` / `"steam"`）与 `direct.jobs` 共同推导：显示“在下载库中”“在 Steam 中”“正在下载”“排队中”“未下载”等，不叠加 Steam 订阅态。
+   - 主按钮改为调用 `api.downloadDirectItems([item.id])` 加入启动器下载队列（进行中禁用，展示进度或跳至队列）；详情弹窗保留“在浏览器中打开”，隐藏需要 Steam 客户端的“订阅 / 取消订阅”。
+   - 若浏览结果含合集（`fileType === 2`），点击操作提示先通过 `lookupDirectItems` 展开成员列表后再下载（不直接把合集 ID 丢给单文件下载）。
+
+#### 5) M4 完成定义与验证门槛
+
+- **文档与多语言**：同步更新 `CONTRACT.md` 与本文件第 10 节及「验证记录」；所有新增界面文案与错误诊断写入 `src/locales/` 全部 12 种语言文件。
+- **单元测试**：
+  - `tests/workshop-direct-engine.test.cjs`：覆盖 `browse` 参数校验、排序映射、条目清洗、`previewUrl` 白名单、中文过滤多页游标与超时、错误不泄漏令牌/URL。
+  - `tests/workshop-direct.test.cjs`：覆盖未登录/过期令牌拒绝、按需连接与刷新令牌持久化。
+  - `tests/main-migration.test.cjs`：覆盖 `direct:browse` IPC 转发与参数边界。
+- **界面测试**：扩展 `src/preview.js` 与 `scripts/test-workshop-ui.mjs`，增加“未连接 Steam 客户端 + 已登录启动器下载”场景（免客户端浏览加载、筛选与语言分页、点击下载入队，以及 1440×900 / 1000×740 布局无溢出）。
+- **门禁命令**（全部通过后才算 M4 完成）：
+  - `TMPDIR="$(cd "$TMPDIR" && pwd -P)" node --test tests/*.test.cjs`（macOS 仅允许既有 10 项 Windows 路径/性能监控失败；Windows 上全部通过）
+  - `node --test tests/i18n.test.cjs`
+  - `node node_modules/vite/bin/vite.js build`
+  - `npm run test:workshop-ui`、`npm run test:i18n-ui`、`npm run test:shell-ui`、`npm run test:ui`
+
+---
+
+### 11.2 M5：Windows 打包与真实验收
+
+#### 1) 可自动执行的 Windows 校验（CI / Windows Runner）
+
+在 Windows 环境（关闭干扰进程）依次执行，全部退出码为 0：
+
+1. `npm ci`
+2. `npm test`（全量单元测试 0 失败，补齐 macOS 上失败的 10 项 Windows 用例）
+3. `npm run package`（无签名环境设置 `CSC_IDENTITY_AUTO_DISCOVERY=false`）
+4. `npm run verify:package`（确认打包内 `steam-user`、`steam-session`、`uqr` 及既有原生模块与已安装依赖和许可文本一致）
+5. `npm run verify:desktop-integration` 与 `npm run verify:app-acceptance`
+
+#### 2) 必须人工交互完成的真机验收（真实账号，不可由无交互 Harness 替代）
+
+在真实 Windows 机器运行便携版 `IRONCLAD-*-portable.exe`，使用拥有《钢铁雄心 IV》的真实 Steam 账号与手机令牌：
+
+1. **登录与持久化**：测试扫码登录和/或“账号密码 + 令牌码”登录；确认代理地区提示准确、刷新令牌加密写入 `<userData>/workshop-direct/account.json`、重启启动器可自动恢复登录态。
+2. **免客户端下载与启动**：退出 Steam 客户端后，输入公开工坊模组与合集链接下载至下载库；核对 `<下载库>/394360/<物品ID>/`、`index.json`、模组管理页“下载库”标签及启用进播放集后正常启动游戏（确认不等待 Steam 下载）。
+3. **更新、防冲突与设置**：验证“检查更新”、游戏运行期间阻止替换/删除下载库条目，以及设置页切换代理方式与更改/恢复下载库位置。
+4. **模组仓库与上游更新**：在“模组管理 → 收入仓库”批量收入下载库模组与本地模组，确认播放集原地切换为仓库副本且文件夹名可读；验证二改项目上游检查/获取候选走下载库完成更新并可三方合并。
+5. **记录收口**：将便携包文件名/SHA-256、`verify:package` 报告摘要及上述人工验收结果回填到「验证记录」并更新第 10 节 M5 状态。
+
 ## 验证记录
 
 2026-12-07 至 12-08，macOS，Node 22.23.2，分支 `feat/mod-repository`（基于 `2238e93`）。
