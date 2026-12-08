@@ -6,11 +6,60 @@ const { randomUUID } = require("node:crypto");
 const { setTimeout: delay } = require("node:timers/promises");
 const clone = (value) => JSON.parse(JSON.stringify(value));
 const key = (value) => path.resolve(value).toLowerCase();
+// Sign-in problems of the launcher download; with Steam running the old path works.
+const SIGN_IN_CODES = new Set(["DIRECT_NOT_SIGNED_IN", "DIRECT_TOKEN_INVALID"]);
+const SIGN_IN_HINT =
+  "请先在发现模组的“启动器下载”里登录 Steam 账号，或打开 Steam 客户端后重试。";
+
+// Reads a small descriptor and fails when it is not a plain file or changes while
+// being read.
+async function readStableFile(filename) {
+  const before = await fs.lstat(filename);
+  if (
+    !before.isFile() ||
+    before.isSymbolicLink() ||
+    before.nlink !== 1 ||
+    before.size > 1024 * 1024
+  )
+    throw new Error("来源描述文件不是有效的普通文件。");
+  const handle = await fs.open(filename, "r");
+  try {
+    const opened = await handle.stat();
+    const bytes = await handle.readFile();
+    const after = await fs.lstat(filename);
+    if (
+      [opened, after].some(
+        (stat) =>
+          stat.dev !== before.dev ||
+          stat.ino !== before.ino ||
+          stat.size !== before.size ||
+          stat.mtimeMs !== before.mtimeMs ||
+          stat.ctimeMs !== before.ctimeMs,
+      )
+    )
+      throw new Error("来源模组或游戏目录发生变化，请重新创建快照。");
+    return bytes;
+  } finally {
+    await handle.close();
+  }
+}
+
+const sameFolder = (a, b) =>
+  Boolean(
+    a &&
+      b &&
+      a.dev === b.dev &&
+      a.ino === b.ino &&
+      a.birthtimeMs === b.birthtimeMs,
+  );
 
 function createModProjectUpstream({
   projects,
   getLauncherState,
   steam,
+  // The launcher download (docs/mod-repository.md 6.4): details, libraryEntry,
+  // matchesDownload, ensureLatest. Without it only the Steam client path exists.
+  library = null,
   isGameRunning = async () => false,
   assertOperationAllowed = () => {},
   pollMs = 1500,
@@ -20,6 +69,13 @@ function createModProjectUpstream({
     controller = null,
     pending = null;
   const active = () => pending !== null;
+  async function steamConnected() {
+    try {
+      return (await steam.call("getState"))?.connected === true;
+    } catch {
+      return false;
+    }
+  }
   async function guard(signal) {
     signal?.throwIfAborted();
     await assertOperationAllowed();
@@ -61,6 +117,15 @@ function createModProjectUpstream({
       /^local:ironclad_project_/.test(mod.id)
     )
       throw new Error("未找到可复制的原始模组，请刷新模组库。");
+    // A download library copy answers for itself (manifest and folder identity);
+    // the Steam client knows nothing about it. Only the Steam fallback of an
+    // upstream fetch (workshopInstall) wants Steam's own folder.
+    if (mod.origin === "library" && library && !workshopInstall) {
+      const entry = await library.libraryEntry(mod.remoteId);
+      if (!entry || key(entry.contentPath) !== key(mod.contentPath))
+        throw new Error("下载库里的模组已变化，请刷新模组库后重试。");
+      return { ...(await librarySource(mod.id, entry)), name: mod.name };
+    }
     let expected;
     if ((requireStable || workshopInstall) && mod.source === "workshop") {
       expected = await steam.call("getItem", mod.remoteId);
@@ -81,36 +146,7 @@ function createModProjectUpstream({
         mod.descriptorPath = path.join(mod.contentPath, "descriptor.mod");
       }
     }
-    const readDescriptor = async () => {
-      const before = await fs.lstat(mod.descriptorPath);
-      if (
-        !before.isFile() ||
-        before.isSymbolicLink() ||
-        before.nlink !== 1 ||
-        before.size > 1024 * 1024
-      )
-        throw new Error("来源描述文件不是有效的普通文件。");
-      const handle = await fs.open(mod.descriptorPath, "r");
-      try {
-        const opened = await handle.stat();
-        const bytes = await handle.readFile();
-        const after = await fs.lstat(mod.descriptorPath);
-        if (
-          [opened, after].some(
-            (stat) =>
-              stat.dev !== before.dev ||
-              stat.ino !== before.ino ||
-              stat.size !== before.size ||
-              stat.mtimeMs !== before.mtimeMs ||
-              stat.ctimeMs !== before.ctimeMs,
-          )
-        )
-          throw new Error("来源模组或游戏目录发生变化，请重新创建快照。");
-        return bytes;
-      } finally {
-        await handle.close();
-      }
-    };
+    const readDescriptor = () => readStableFile(mod.descriptorPath);
     const descriptor = await readDescriptor();
     // Only Steam has a live upstream. Installed Paradox mods stay readable, but
     // contract 16.4 no longer creates or follows a Paradox upstream.
@@ -153,6 +189,74 @@ function createModProjectUpstream({
       name: mod.name,
     };
   }
+  // A download library folder as a snapshot source. Its manifest is the revision;
+  // the check refuses when the library swapped the folder during the copy.
+  async function librarySource(modId, entry) {
+    const descriptorPath = path.join(entry.contentPath, "descriptor.mod");
+    const identity = await fs.lstat(entry.contentPath);
+    const descriptor = await readStableFile(descriptorPath);
+    return {
+      sourcePath: entry.contentPath,
+      sourceModId: modId,
+      descriptorText: descriptor.toString("utf8"),
+      upstreamRef: {
+        provider: "workshop",
+        remoteId: entry.id,
+        modId,
+        revision: entry.manifestId,
+        ...(Number.isSafeInteger(entry.updatedAt)
+          ? { updatedAt: entry.updatedAt }
+          : {}),
+      },
+      checkSource: async () => {
+        const again = await library.libraryEntry(entry.id);
+        const stat = again
+          ? await fs.lstat(again.contentPath).catch(() => null)
+          : null;
+        if (
+          !again ||
+          again.manifestId !== entry.manifestId ||
+          !sameFolder(stat, identity)
+        )
+          throw new Error("下载库里的模组在复制时被替换，请重试。");
+        if (!(await readStableFile(descriptorPath)).equals(descriptor))
+          throw new Error("来源模组或游戏目录发生变化，请重新创建快照。");
+      },
+      name: entry.title,
+    };
+  }
+  // docs/mod-repository.md 6.2: what "收入仓库" copies and whether the copy is a
+  // known original. A library download was verified file by file; Steam's folder
+  // needs the running client to say it is not mid-update; anything else is copied
+  // as an unknown baseline.
+  async function adoptionSource(modId) {
+    const current = await getLauncherState();
+    const mod = current.mods.find((item) => item.id === modId);
+    if (
+      !mod?.available ||
+      !mod.contentPath ||
+      mod.projectId ||
+      /^local:ironclad_project_/.test(mod.id)
+    )
+      throw new Error("未找到可复制的原始模组，请刷新模组库。");
+    if (mod.origin === "library" && library)
+      return {
+        ...(await sourceForMod(modId)),
+        baselineKnown: await library.matchesDownload(mod.remoteId),
+        from: "library",
+      };
+    if (mod.source === "workshop" && (await steamConnected()))
+      return {
+        ...(await sourceForMod(modId, { requireStable: true })),
+        baselineKnown: true,
+        from: "steam",
+      };
+    return {
+      ...(await sourceForMod(modId)),
+      baselineKnown: false,
+      from: mod.source === "workshop" ? "steam" : mod.source,
+    };
+  }
   async function check(projectId) {
     const { ref, project } = await context(projectId);
     if (ref.provider !== "workshop")
@@ -165,6 +269,33 @@ function createModProjectUpstream({
             entry.type === "candidate" &&
             entry.upstreamRef?.modId === ref.modId,
         )?.upstreamRef || ref;
+    // The public details need neither the Steam client nor a sign-in.
+    if (library) {
+      try {
+        const latest = await library.details(ref.remoteId);
+        const entry = await library
+          .libraryEntry(ref.remoteId)
+          .catch(() => null);
+        return {
+          provider: ref.provider,
+          via: "library",
+          checkedAt: new Date().toISOString(),
+          name: latest.title,
+          updatedAt: latest.updatedAt ?? null,
+          revision: latest.manifestId,
+          needsUpdate: false,
+          installed: !!entry,
+          inLibrary: entry?.manifestId === latest.manifestId,
+          downloading: false,
+          changed:
+            latest.updatedAt !== (observed.updatedAt ?? null) ||
+            (observed.revision !== undefined &&
+              latest.manifestId !== observed.revision),
+        };
+      } catch (error) {
+        if (!(await steamConnected())) throw error;
+      }
+    }
     const item = await steam.call("getItem", ref.remoteId);
     return {
       provider: ref.provider,
@@ -196,6 +327,44 @@ function createModProjectUpstream({
           throw new Error("上游关联已变化，请重新获取更新。");
       };
       job.status = "checking";
+      // docs/mod-repository.md 6.4: the launcher download brings the library copy up
+      // to date and the candidate is taken from there. Without a sign-in it falls
+      // back to the Steam client when that is running.
+      if (library) {
+        let latest = null;
+        try {
+          job.status = "downloading";
+          latest = await library.ensureLatest(ref.remoteId, {
+            signal,
+            onProgress: ({ done, total }) => {
+              job.progress = {
+                receivedBytes: Number.isSafeInteger(done) ? done : null,
+                totalBytes: Number.isSafeInteger(total) ? total : null,
+              };
+            },
+          });
+        } catch (error) {
+          if (signal.aborted || !SIGN_IN_CODES.has(error?.code)) throw error;
+          if (!(await steamConnected())) throw new Error(SIGN_IN_HINT);
+          job.status = "checking";
+          job.progress = null;
+        }
+        if (latest) {
+          await projectGuard();
+          job.status = "capturing";
+          const source = await librarySource(ref.modId, latest);
+          await projects.captureCandidate(project.id, {
+            ...source,
+            checkSource: async () => {
+              await captureGuard();
+              await source.checkSource();
+            },
+          });
+          job.status = "succeeded";
+          job.completedAt = new Date().toISOString();
+          return;
+        }
+      }
       let item = await steam.call("getItem", ref.remoteId);
       const actor = item.account?.steamId;
       if (
@@ -254,8 +423,11 @@ function createModProjectUpstream({
   }
   return {
     sourceForMod,
+    adoptionSource,
     check,
     isBusy: active,
+    // While a candidate is copied, the library must not swap that folder.
+    isCapturing: () => job?.status === "capturing" && active(),
     getState: () => ({ job: job ? clone(job) : null }),
     async start(projectId) {
       if (pending) throw new Error("已有上游获取任务，请等待完成或取消。");

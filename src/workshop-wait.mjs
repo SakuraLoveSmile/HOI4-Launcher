@@ -7,10 +7,18 @@ function bytes(value) {
   return Number.isFinite(value) && value >= 0 ? value : 0;
 }
 
-export function workshopWaitState(enabledModIds = [], items = []) {
+// `skip` lists mod IDs the launch does not take from Steam: items served from the
+// launcher's own download library (docs/mod-repository.md 5.3) never wait for Steam.
+export function workshopWaitState(
+  enabledModIds = [],
+  items = [],
+  { skip = [] } = {},
+) {
+  const skipped = new Set(Array.isArray(skip) ? skip : []);
   const enabled = new Set();
   for (const id of Array.isArray(enabledModIds) ? enabledModIds : []) {
     if (typeof id !== "string" || !id.startsWith("workshop:")) continue;
+    if (skipped.has(id)) continue;
     enabled.add(id.slice("workshop:".length));
   }
   const waiting = [];
@@ -51,7 +59,17 @@ export function jumpListWaitState({
   enabled = true,
   playset,
   steamState,
+  skip = [],
 } = {}) {
   if (enabled === false) return workshopWaitState([], []);
-  return workshopWaitState(playset?.modIds || [], steamState?.items || []);
+  return workshopWaitState(playset?.modIds || [], steamState?.items || [], {
+    skip,
+  });
+}
+
+// Library entries of the scanned mod list, as wait-state skip IDs.
+export function libraryModIds(mods = []) {
+  return (Array.isArray(mods) ? mods : [])
+    .filter((mod) => mod?.origin === "library" && typeof mod.id === "string")
+    .map((mod) => mod.id);
 }

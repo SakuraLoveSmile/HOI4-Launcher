@@ -11,7 +11,7 @@ import {
 import { useI18n } from "../i18n.jsx";
 import ChangesOverlay from "./ChangesOverlay.jsx";
 import Menu from "../ui/Menu.jsx";
-import { workshopWaitState } from "../workshop-wait.mjs";
+import { libraryModIds, workshopWaitState } from "../workshop-wait.mjs";
 import "./shell.css";
 
 function clock(ms) {
@@ -113,7 +113,9 @@ export default function LaunchDock({ app }) {
   }, [checkWorkshop, activePlaysetId, api]);
 
   const workshopWait = checkWorkshop
-    ? workshopWaitState(active?.modIds || [], steamItems)
+    ? workshopWaitState(active?.modIds || [], steamItems, {
+        skip: libraryModIds(state?.mods),
+      })
     : { waiting: false, count: 0, percent: 0 };
   useEffect(() => {
     if (!checkWorkshop || !workshopWait.waiting) return undefined;

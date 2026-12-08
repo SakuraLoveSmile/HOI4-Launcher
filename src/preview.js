@@ -230,6 +230,56 @@ export function createPreviewApi() {
   const dropDebug = { undoCalls: 0, playsetId: null, playsetSeq: 0 };
   if (typeof window !== "undefined") window.__ironcladPreviewDrop = dropDebug;
   let previewCampaigns = [];
+  // 启动器下载 and 模组仓库 (docs/mod-repository.md 7): a signed-out account with a
+  // small download library, and no repository folder yet.
+  const previewDirect = {
+    revision: 1,
+    encryption: true,
+    account: null,
+    login: { state: "idle" },
+    network: { country: "CN" },
+    settings: {
+      libraryRoot: "C:\\Users\\you\\AppData\\Roaming\\IRONCLAD\\workshop-library",
+      defaultLibraryRoot:
+        "C:\\Users\\you\\AppData\\Roaming\\IRONCLAD\\workshop-library",
+      customLibrary: false,
+      proxyMode: "system",
+      proxyUrl: "",
+      effectiveProxy: "",
+      proxyNote: null,
+      concurrency: 8,
+    },
+    library: {
+      root: "C:\\Users\\you\\AppData\\Roaming\\IRONCLAD\\workshop-library",
+      contentRoot:
+        "C:\\Users\\you\\AppData\\Roaming\\IRONCLAD\\workshop-library\\394360",
+      error: null,
+      items: [
+        {
+          id: "2820469328",
+          title: "Road to 56 Expanded",
+          manifestId: "5512345678901234567",
+          bytes: 734003200,
+          update: null,
+          downloading: false,
+        },
+        {
+          id: "1521695605",
+          title: "Kaiserreich",
+          manifestId: "6612345678901234567",
+          bytes: 1288490188,
+          update: { manifestId: "6612345678901234999" },
+          downloading: false,
+        },
+      ],
+      bytes: 2022493388,
+      checkedAt: null,
+    },
+    jobs: [],
+    busy: false,
+  };
+  let previewRepository = { root: null, available: false };
+  const directState = () => structuredClone(previewDirect);
   let previewOnboardingSteam = false;
   let previewOnboardingGame = false;
   try {
@@ -825,6 +875,54 @@ export function createPreviewApi() {
       account: null,
       items: [],
     }),
+    getDirectState: async () => directState(),
+    probeDirectNetwork: async () => directState().network,
+    startDirectLogin: async () => {
+      throw new Error("当前为界面预览，请在桌面版中登录 Steam 账号。");
+    },
+    submitDirectLoginCode: async () => directState(),
+    cancelDirectLogin: async () => directState(),
+    logoutDirect: async () => {
+      previewDirect.account = null;
+      previewDirect.revision++;
+      return directState();
+    },
+    lookupDirectItems: async () => {
+      throw new Error("当前为界面预览，请在桌面版中查找创意工坊物品。");
+    },
+    downloadDirectItems: async () => {
+      throw new Error("界面预览不能下载模组。");
+    },
+    cancelDirectDownload: async () => directState(),
+    clearDirectJobs: async () => directState(),
+    checkDirectUpdates: async () => directState(),
+    removeDirectItems: async () => {
+      throw new Error("界面预览不能修改下载库。");
+    },
+    setDirectSettings: async (input = {}) => {
+      if (input.proxyMode) previewDirect.settings.proxyMode = input.proxyMode;
+      if (input.proxyUrl !== undefined)
+        previewDirect.settings.proxyUrl = input.proxyUrl.trim();
+      if (input.concurrency) previewDirect.settings.concurrency = input.concurrency;
+      previewDirect.revision++;
+      return directState();
+    },
+    chooseDirectLibrary: async () => null,
+    resetDirectLibrary: async () => directState(),
+    openDirectLibrary: async () => true,
+    getModRepository: async () => ({ ...previewRepository, adoption: null }),
+    chooseModRepository: async () => {
+      previewRepository = { root: "D:\\HOI4 Mods\\仓库", available: true };
+      return { ...previewRepository };
+    },
+    clearModRepository: async () => {
+      previewRepository = { root: null, available: false };
+      return { ...previewRepository };
+    },
+    openModRepository: async () => true,
+    adoptMods: async () => {
+      throw new Error("界面预览不能收入仓库。");
+    },
     createLocalMod: async () => {
       throw new Error("当前为界面预览，请在桌面版中创建本地模组。");
     },

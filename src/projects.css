@@ -9,6 +9,41 @@
   flex-wrap: wrap;
   gap: 9px;
 }
+/* docs/mod-repository.md 7: where new projects are created. */
+.project-repository {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 12px 0 16px;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  color: var(--muted);
+}
+.project-repository > svg {
+  flex: none;
+}
+.project-repository__text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  font-size: 12px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.project-repository__text strong {
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+}
+.project-repository.warning {
+  border-color: var(--gold);
+}
+.project-repository.warning [role="alert"] {
+  color: var(--gold);
+}
 .project-layout {
   display: grid;
   grid-template-columns: 260px minmax(0, 1fr);

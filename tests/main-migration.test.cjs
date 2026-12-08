@@ -54,6 +54,7 @@ async function fixture(t) {
     settings: { playsets: [], launcherPreferences: { language: "zh-hans" } },
     projects: [],
     mods: [],
+    directLibrary: [],
   };
   const call = async (name, args, fallback) => {
     f.calls.push({ name, args });
@@ -181,6 +182,17 @@ async function fixture(t) {
   };
   const projects = {
     isBusy: () => f.flags.projectsBusy,
+    getRepository: method("projects.getRepository", () => ({
+      root: f.repositoryRoot ?? null,
+      available: Boolean(f.repositoryRoot),
+    })),
+    repositoryRoots: method("projects.repositoryRoots", () =>
+      f.repositoryRoot ? [f.repositoryRoot] : [],
+    ),
+    setRepository: method("projects.setRepository", (root) => ({
+      root,
+      available: Boolean(root),
+    })),
     list: method("projects.list", () => ({
       projects: f.projects,
       busy: f.flags.projectsBusy,
@@ -213,6 +225,7 @@ async function fixture(t) {
   };
   const projectUpstream = {
     isBusy: () => f.flags.projectUpstreamBusy,
+    isCapturing: () => f.flags.projectCapturing === true,
     getState: method("projectUpstream.getState", { job: null }),
     sourceForMod: method("projectUpstream.sourceForMod", (id) => ({
       sourcePath: path.join(root, "original-content"),
@@ -224,6 +237,7 @@ async function fixture(t) {
       },
       checkSource: method("projectUpstream.checkSource"),
     })),
+    adoptionSource: method("projectUpstream.adoptionSource"),
     check: method("projectUpstream.check"),
     start: method("projectUpstream.start"),
     cancel: method("projectUpstream.cancel", { job: null }),
@@ -332,6 +346,11 @@ async function fixture(t) {
     utilityProcess: {
       fork: () => {
         throw new Error("Native worker spawning is forbidden in this fixture");
+      },
+    },
+    session: {
+      defaultSession: {
+        resolveProxy: method("session.resolveProxy", "DIRECT"),
       },
     },
   };
@@ -567,6 +586,44 @@ async function fixture(t) {
           call: method("steam.call"),
           disconnect: method("steam.disconnect"),
           dispose: method("steam.dispose"),
+        };
+      },
+    },
+    "./workshop-direct-client.cjs": {
+      createWorkshopDirectClient: (config) => {
+        f.configs.directClient = config;
+        return {
+          call: method("directClient.call"),
+          dispose: method("directClient.dispose"),
+          running: () => false,
+        };
+      },
+    },
+    "./workshop-direct.cjs": {
+      createWorkshopDirectService: (config) => {
+        f.configs.direct = config;
+        return {
+          getState: method("direct.getState", { jobs: [] }),
+          getLibrary: method("direct.getLibrary", () => ({
+            contentRoot: path.join(root, "downloads", "394360"),
+            error: null,
+            items: new Map(f.directLibrary.map((id) => [id, {}])),
+          })),
+          probeNetwork: method("direct.probeNetwork", {}),
+          startLogin: method("direct.startLogin", {}),
+          submitLoginCode: method("direct.submitLoginCode", {}),
+          cancelLogin: method("direct.cancelLogin", {}),
+          logout: method("direct.logout", {}),
+          lookup: method("direct.lookup", { items: [] }),
+          download: method("direct.download", { queued: [], skipped: [] }),
+          cancelJob: method("direct.cancelJob", {}),
+          clearJobs: method("direct.clearJobs", {}),
+          checkUpdates: method("direct.checkUpdates", {}),
+          remove: method("direct.remove", { removed: [] }),
+          setSettings: method("direct.setSettings", {}),
+          setLibraryRoot: method("direct.setLibraryRoot", {}),
+          isBusy: () => f.flags.directBusy === true,
+          dispose: method("direct.dispose"),
         };
       },
     },
@@ -1086,6 +1143,166 @@ test("Steam context actions reserve switching and launch while a request is pend
     (call) => call.name === "steam.call" && call.args[0] === "download",
   );
   assert.equal(download.args[1], "123");
+});
+
+// main.cjs runs in its own vm realm: compare its arrays and objects by value.
+const plain = (value) => JSON.parse(JSON.stringify(value));
+
+test("library mods update and delete through the launcher download, never the Steam client", async (t) => {
+  const f = await fixture(t);
+  f.mods = [
+    { id: "workshop:11", source: "workshop", origin: "library", remoteId: "11", canDelete: true, steamCopy: false },
+    { id: "workshop:22", source: "workshop", origin: "library", remoteId: "22", canDelete: true, steamCopy: true },
+  ];
+  await f.invoke("mods:update", "workshop:11");
+  assert.deepEqual(plain(f.calls.find((call) => call.name === "direct.download").args[0]), ["11"]);
+  await f.invoke("mods:delete", "workshop:11");
+  assert.deepEqual(plain(f.calls.find((call) => call.name === "direct.remove").args[0]), ["11"]);
+  assert.equal(f.count("launcher.forgetMod"), 1);
+  // Steam's own copy takes over, so playsets keep the entry.
+  await f.invoke("mods:delete", "workshop:22");
+  assert.equal(f.count("direct.remove"), 2);
+  assert.equal(f.count("launcher.forgetMod"), 1);
+  assert.equal(f.count("steam.call"), 0);
+  // The scan sees the library lazily, and replacing library files waits for other file work.
+  assert.equal(
+    (await f.configs.launcher.getDownloadLibrary()).contentRoot,
+    path.join(f.root, "downloads", "394360"),
+  );
+  assert.equal(typeof f.configs.direct.assertReplaceAllowed, "function");
+  await f.configs.direct.assertReplaceAllowed();
+  assert.equal(await f.configs.direct.resolveSystemProxy("https://api.steampowered.com/"), "DIRECT");
+  // A running download blocks a launcher update install.
+  f.flags.directBusy = true;
+  await assert.rejects(f.invoke("update:install"), /启动器下载/);
+});
+
+test("launcher download IPC passes only plain arguments to the service", async (t) => {
+  const f = await fixture(t);
+  const state = await f.invoke("direct:state");
+  assert.deepEqual(plain(state), { jobs: [] });
+  await f.invoke("direct:download", ["1", "2"], { force: "yes", extra: 1 });
+  assert.deepEqual(plain(f.calls.find((call) => call.name === "direct.download").args), [["1", "2"], { force: false }]);
+  await f.invoke("direct:probe", { force: true });
+  assert.deepEqual(plain(f.calls.find((call) => call.name === "direct.probeNetwork").args), [{ force: true }]);
+  f.hooks["dialog.open"] = async () => ({ canceled: true, filePaths: [] });
+  assert.equal(await f.invoke("direct:choose-library"), null);
+  assert.equal(f.count("direct.setLibraryRoot"), 0);
+  await assert.rejects(f.invoke("direct:open", "../x"), /ID 无效/);
+  await f.invoke("direct:open", "123");
+  assert.equal(f.calls.find((call) => call.name === "shell.path").args[0], path.join(f.root, "downloads", "394360", "123"));
+});
+
+test("收入仓库 copies each mod, switches the active playset in place and keeps going after a failure", async (t) => {
+  const f = await fixture(t);
+  f.repositoryRoot = path.join(f.root, "repository");
+  const projectMod = (id) => "local:ironclad_project_" + id.split(":")[1] + ".mod";
+  f.settings = {
+    ...f.settings,
+    activePlaysetId: "main",
+    playsets: [
+      {
+        id: "main",
+        name: "Main",
+        modIds: ["workshop:1", "workshop:3"],
+        modOrder: ["workshop:1", "workshop:2", "workshop:3", "local:other.mod"],
+        modReferences: [
+          { id: "workshop:1", name: "One", source: "workshop", remoteId: "1" },
+          { id: "local:other.mod", name: "Other", source: "local", remoteId: null },
+        ],
+      },
+      { id: "mp", name: "Multiplayer", modIds: ["workshop:1"], modOrder: ["workshop:1"], modReferences: [] },
+    ],
+  };
+  f.hooks["projectUpstream.adoptionSource"] = async (id) => {
+    if (id === "workshop:2") throw new Error("来源已变化");
+    return {
+      sourcePath: path.join(f.root, "content", id),
+      sourceModId: id,
+      descriptorText: 'name="x"',
+      upstreamRef: { provider: "workshop", remoteId: id.split(":")[1], modId: id },
+      checkSource: async () => {},
+      name: "Mod\u0000 " + id,
+      baselineKnown: id === "workshop:1",
+      from: "library",
+    };
+  };
+  f.hooks["projects.create"] = async (input) => ({
+    id: "project-" + input.sourceModId,
+    modId: projectMod(input.sourceModId),
+    name: input.name,
+    workPath: path.join(f.repositoryRoot, input.name),
+  });
+  const result = await f.invoke("projects:adopt-mods", {
+    modIds: ["workshop:1", "workshop:2", "workshop:3", "workshop:1"],
+  });
+  assert.deepEqual(
+    plain(result.results).map((item) => [item.modId, item.ok, item.error ?? null]),
+    [
+      ["workshop:1", true, null],
+      ["workshop:2", false, "来源已变化"],
+      ["workshop:3", true, null],
+    ],
+  );
+  const created = f.calls.filter((call) => call.name === "projects.create").map((call) => call.args[0]);
+  assert.deepEqual(
+    created.map((input) => [input.name, input.baselineKnown, Object.keys(input).sort().join()]),
+    [
+      ["Mod workshop:1", true, "baselineKnown,checkSource,descriptorText,name,sourceModId,sourcePath,upstreamRef"],
+      ["Mod workshop:3", false, "baselineKnown,checkSource,descriptorText,name,sourceModId,sourcePath,upstreamRef"],
+    ],
+  );
+  const main = f.settings.playsets.find((item) => item.id === "main");
+  assert.deepEqual(plain(main.modOrder), [projectMod("workshop:1"), "workshop:2", projectMod("workshop:3"), "local:other.mod"]);
+  assert.deepEqual(plain(main.modIds), [projectMod("workshop:1"), projectMod("workshop:3")]);
+  assert.deepEqual(plain(main.modReferences).map((ref) => ref.id), ["local:other.mod", projectMod("workshop:1"), projectMod("workshop:3")]);
+  assert.deepEqual(plain(f.settings.playsets.find((item) => item.id === "mp").modOrder), ["workshop:1"]);
+  assert.deepEqual(plain(result.replaced), ["workshop:1", "workshop:3"]);
+  assert.equal(result.otherPlaysets, 1);
+  assert.equal((await f.invoke("projects:get-mod-repository")).adoption, null);
+
+  await assert.rejects(f.invoke("projects:adopt-mods", { modIds: [], extra: 1 }), /参数无效/);
+  await assert.rejects(f.invoke("projects:adopt-mods", { modIds: [] }), /请选择/);
+  f.repositoryRoot = null;
+  await assert.rejects(f.invoke("projects:adopt-mods", { modIds: ["workshop:1"] }), /请先选择模组仓库位置/);
+});
+
+test("the repository folder comes from a native picker and never overlaps the download library", async (t) => {
+  const f = await fixture(t);
+  f.hooks["dialog.open"] = async () => ({ canceled: true, filePaths: [] });
+  assert.equal(await f.invoke("projects:choose-mod-repository"), null);
+  assert.equal(f.count("projects.setRepository"), 0);
+  const chosen = path.join(f.root, "repository");
+  f.hooks["dialog.open"] = async (_window, options) => {
+    assert.deepEqual(plain(options.properties), ["openDirectory", "createDirectory"]);
+    return { canceled: false, filePaths: [chosen] };
+  };
+  assert.equal((await f.invoke("projects:choose-mod-repository")).root, chosen);
+  await f.invoke("projects:clear-mod-repository");
+  assert.deepEqual(
+    plain(f.calls.filter((call) => call.name === "projects.setRepository").map((call) => call.args[0])),
+    [chosen, null],
+  );
+  f.flags.projectsBusy = true;
+  await assert.rejects(f.invoke("projects:choose-mod-repository"), /等待完成/);
+  f.flags.projectsBusy = false;
+
+  f.repositoryRoot = chosen;
+  assert.deepEqual(plain(await f.configs.direct.reservedRoots()), [chosen]);
+  assert.deepEqual(plain(await f.configs.projects.reservedRoots()), [path.join(f.root, "downloads")]);
+  assert.deepEqual(plain(await f.configs.launcher.getTrashRoots()), [chosen]);
+  assert.equal(f.configs.projectUpstream.library.getLibrary !== undefined, true);
+
+  // A project fetch waits for its own library download; only its copy step and
+  // project file work block a library swap.
+  await f.configs.direct.assertReplaceAllowed();
+  f.flags.projectUpstreamBusy = true;
+  await f.configs.direct.assertReplaceAllowed();
+  f.flags.projectCapturing = true;
+  assert.throws(() => f.configs.direct.assertReplaceAllowed(), /本地项目/);
+  f.flags.projectCapturing = false;
+  f.flags.projectsBusy = true;
+  assert.throws(() => f.configs.direct.assertReplaceAllowed(), /本地项目/);
 });
 
 test("context delete respects source capabilities and running-game exclusion before native writes", async (t) => {

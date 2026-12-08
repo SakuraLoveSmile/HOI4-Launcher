@@ -61,10 +61,7 @@ test("jump-list launches fail open without Steam state and respect the switch", 
       .waiting,
     false,
   );
-  assert.equal(
-    jumpListWaitState({ playset, steamState: null }).waiting,
-    false,
-  );
+  assert.equal(jumpListWaitState({ playset, steamState: null }).waiting, false);
   assert.equal(
     jumpListWaitState({ playset, steamState: { connected: false, items: [] } })
       .waiting,
@@ -73,5 +70,38 @@ test("jump-list launches fail open without Steam state and respect the switch", 
   assert.equal(
     jumpListWaitState({ playset, steamState: { items } }).waiting,
     true,
+  );
+});
+
+test("items served from the download library never wait for Steam", async () => {
+  const { workshopWaitState, jumpListWaitState, libraryModIds } = await import(
+    "../src/workshop-wait.mjs"
+  );
+  const items = [
+    { id: "101", needsUpdate: true, downloadedBytes: 0, totalBytes: 100 },
+    { id: "102", downloading: true, downloadedBytes: 10, totalBytes: 20 },
+  ];
+  const skip = libraryModIds([
+    { id: "workshop:101", origin: "library" },
+    { id: "workshop:102", source: "workshop" },
+    { id: "local:x", origin: "library" },
+    null,
+  ]);
+  assert.deepEqual(skip, ["workshop:101", "local:x"]);
+  const state = workshopWaitState(["workshop:101", "workshop:102"], items, {
+    skip,
+  });
+  assert.deepEqual(
+    state.items.map((item) => item.id),
+    ["102"],
+  );
+  assert.equal(state.percent, 50);
+  assert.equal(
+    jumpListWaitState({
+      playset: { modIds: ["workshop:101"] },
+      steamState: { items },
+      skip: ["workshop:101"],
+    }).waiting,
+    false,
   );
 });

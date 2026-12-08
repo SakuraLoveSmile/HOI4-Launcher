@@ -130,6 +130,32 @@ async function verify() {
       );
     }
   }
+  // Launcher downloads (docs/mod-repository.md 3): the download worker's Steam
+  // login and QR libraries ship unmodified, with their license texts.
+  const downloadDependencies = {};
+  for (const [dependency, entry] of [
+    ["steam-user", "index.js"],
+    ["steam-session", "dist/index.js"],
+    ["uqr", "dist/index.cjs"],
+  ]) {
+    const relative = (name) => path.join("node_modules", dependency, name);
+    const packedDependency = JSON.parse(
+      asar.extractFile(archive, relative("package.json")),
+    );
+    assert.equal(packedDependency.name, dependency);
+    assert.equal(
+      packedDependency.version,
+      manifest.dependencies[dependency],
+      `${dependency}: version`,
+    );
+    for (const name of [entry, "LICENSE"])
+      assert.equal(
+        hash(asar.extractFile(archive, relative(name))),
+        hash(await fs.readFile(path.join(root, relative(name)))),
+        `Packaged launcher download dependency differs: ${relative(name)}`,
+      );
+    downloadDependencies[dependency] = packedDependency.version;
+  }
   const resourcesDirectory = path.dirname(archive);
   const performanceMonitor = await fs.readFile(
     path.join(resourcesDirectory, "performance-monitor.exe"),
@@ -220,6 +246,7 @@ async function verify() {
     },
     publicationDependencies:
       "yazl and sanitize-html match installed dependencies",
+    launcherDownloadDependencies: downloadDependencies,
     portableExecuted: false,
   };
   await fs.writeFile(

@@ -46,6 +46,27 @@ const uuid = (v) =>
   /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(
     v,
   );
+// docs/mod-repository.md 6.1: projects created after the user picks a repository
+// live in `<repository>/<readable name>/`; swap bookkeeping for them stays in
+// `<repository>/.ironclad/<project id>/` so the folder itself lists only mods.
+const CONTROL_DIR = ".ironclad";
+const FOLDER_CHARS = 80;
+const WINDOWS_RESERVED = /^(?:con|prn|aux|nul|com[1-9\u00b9\u00b2\u00b3]|lpt[1-9\u00b9\u00b2\u00b3])(?:\..*)?$/i;
+function folderStem(value, limit) {
+  return Array.from(value).slice(0, limit).join("").replace(/[\s.]+$/u, "");
+}
+// A folder name Windows accepts, made from the mod name.
+function folderName(name, fallback) {
+  const value = folderStem(
+    String(name)
+      .normalize("NFC")
+      .replace(/[<>:"/\\|?*\u0000-\u001f\u007f]/g, " ")
+      .replace(/\s+/gu, " ")
+      .replace(/^[\s.]+/u, ""),
+    FOLDER_CHARS,
+  );
+  return value && !WINDOWS_RESERVED.test(value) ? value : fallback;
+}
 function problem(message, code = "PROJECT_INVALID") {
   return Object.assign(new Error(message), { code });
 }
@@ -528,9 +549,23 @@ function paths(record) {
     modRoot = path.join(absolute(record.userData), "mod");
   return {
     modId: "local:" + stem + ".mod",
-    workPath: path.join(modRoot, stem),
+    workPath: record.workPath
+      ? absolute(record.workPath)
+      : path.join(modRoot, stem),
     descriptorPath: path.join(modRoot, stem + ".mod"),
     modRoot,
+  };
+}
+// Where a swap stages the next work tree (`stage`) and keeps the one it replaces
+// (`old`). Both sit on the work tree's own drive so the swap is a rename.
+function swapPaths(record, txId) {
+  const work = paths(record).workPath;
+  if (!record.workPath)
+    return { stage: work + ".pending-" + txId, old: work + ".previous-" + txId };
+  const control = path.join(path.dirname(work), CONTROL_DIR, id(record.id));
+  return {
+    stage: path.join(control, "pending-" + txId),
+    old: path.join(control, "previous-" + txId),
   };
 }
 function context(record) {
@@ -622,6 +657,13 @@ function validateRecord(record) {
     record.retainedTrees.some((v) => !uuid(v))
   )
     throw problem("项目记录损坏，原文件已保留。");
+  if (
+    record.workPath !== undefined &&
+    (absolute(record.workPath) !== record.workPath ||
+      path.parse(record.workPath).root === record.workPath ||
+      path.basename(record.workPath).startsWith("."))
+  )
+    throw problem("项目记录损坏，原文件已保留。");
   upstream(record.upstreamRef);
   if (record.originRef !== undefined) upstream(record.originRef);
   if (
@@ -680,9 +722,14 @@ function createModProjectService({
   // Optional: lets `remove` refuse while a playset still pins the project. The desktop
   // entry point passes the launcher service; tests can omit it to skip that check.
   launcher = null,
+  // Folders the repository must not overlap, such as the launcher download library.
+  reservedRoots = async () => [],
+  // Moves a directory; tests replace it to act like another drive (EXDEV).
+  renameDirectory = (from, to) => fs.rename(from, to),
 } = {}) {
   const storage = absolute(storageDirectory),
-    projectsRoot = path.join(storage, "projects");
+    projectsRoot = path.join(storage, "projects"),
+    repositoryFile = path.join(storage, "repository.json");
   if (typeof getUserDataPath !== "function")
     throw new Error("getUserDataPath is required");
   let pending = Promise.resolve(),
@@ -697,12 +744,120 @@ function createModProjectService({
     if (await isGameRunning())
       throw problem("请先关闭游戏，再修改二改项目。", "PROJECT_GAME_RUNNING");
   }
+
+  // ---- repository root (docs/mod-repository.md 6.1) ------------------------------------
+  // `roots` remembers earlier choices, so the mod trash can still put a deleted
+  // project back where it lived after the user picked another folder.
+  async function readRepository() {
+    if (!(await optional(repositoryFile)))
+      return { bytes: null, value: { version: 1, root: null, roots: [] } };
+    const bytes = await readSmall(repositoryFile, 64 * 1024);
+    let raw = null;
+    try {
+      raw = JSON.parse(bytes);
+    } catch {}
+    const valid = (v) =>
+      typeof v === "string" &&
+      v.length <= 4096 &&
+      path.isAbsolute(v) &&
+      !/[\0-\x1f\x7f]/.test(v);
+    return {
+      bytes,
+      value: {
+        version: 1,
+        root: object(raw) && valid(raw.root) ? path.resolve(raw.root) : null,
+        roots:
+          object(raw) && Array.isArray(raw.roots)
+            ? raw.roots
+                .filter(valid)
+                .map((v) => path.resolve(v))
+                .slice(-20)
+            : [],
+      },
+    };
+  }
+  async function repositoryFolder(root) {
+    const stat = await optional(root);
+    if (!stat)
+      throw problem(
+        "模组仓库文件夹不存在：" +
+          root +
+          "。请在模组仓库页面重新选择位置。",
+        "PROJECT_REPOSITORY_MISSING",
+      );
+    if (!stat.isDirectory() && !stat.isSymbolicLink())
+      throw problem("模组仓库位置必须是文件夹。", "PROJECT_REPOSITORY_INVALID");
+    // Links and junctions are refused like everywhere else in projects.
+    await chain(root);
+    return root;
+  }
+  async function assertRepositoryRoot(root) {
+    const invalid = (message) =>
+      problem(message, "PROJECT_REPOSITORY_INVALID");
+    if (path.parse(root).root === root)
+      throw invalid("请选择一个具体的文件夹，不要直接使用磁盘根目录。");
+    if (root.split(path.sep).some((part) => part.toLowerCase() === "steamapps"))
+      throw invalid(
+        "不能把模组仓库放在 Steam 的文件夹里：Steam 更新或校验时可能改动它。",
+      );
+    const overlaps = (other) => within(other, root) || within(root, other);
+    if (overlaps(storage))
+      throw invalid("不能把模组仓库放在启动器自己的数据目录里。");
+    for (const other of (await reservedRoots()) || [])
+      if (
+        typeof other === "string" &&
+        path.isAbsolute(other) &&
+        overlaps(path.resolve(other))
+      )
+        throw invalid("模组仓库不能和启动器下载库放在同一个位置。");
+    await repositoryFolder(root);
+    const probe = path.join(root, ".ironclad-write-check-" + randomUUID());
+    try {
+      await exclusive(probe, Buffer.alloc(0));
+    } catch {
+      throw invalid("无法写入所选文件夹，请检查权限或换一个位置。");
+    } finally {
+      await fs.rm(probe, { force: true }).catch(() => {});
+    }
+  }
+  // A folder name nobody in the repository uses yet, compared without case as
+  // Windows does: "Name", then "Name (2)", "Name (3)" …
+  async function freeFolder(root, name, fallback) {
+    const taken = new Set(
+      (await fs.readdir(root)).map((entry) =>
+        entry.normalize("NFC").toLowerCase(),
+      ),
+    );
+    const base = folderName(name, fallback);
+    for (let n = 1; n <= 999; n++) {
+      const suffix = n === 1 ? "" : ` (${n})`;
+      const candidate =
+        (folderStem(base, FOLDER_CHARS - suffix.length) || fallback) + suffix;
+      if (!taken.has(candidate.toLowerCase()))
+        return path.join(root, candidate);
+    }
+    throw problem("模组仓库里同名的文件夹太多，请先整理。", "PROJECT_LIMIT");
+  }
+  // Moves a directory; across drives (EXDEV) it copies, checks both trees and only
+  // then deletes the original.
+  async function moveTree(source, destination) {
+    try {
+      await renameDirectory(source, destination);
+      return;
+    } catch (error) {
+      if (error?.code !== "EXDEV") throw error;
+    }
+    const copied = await copyTree(source, destination);
+    await assertScan(source, copied);
+    await fs.rm(source, { recursive: true });
+  }
   const present = (record) => ({
     ...clone(record),
     originRef: clone(
       record.originRef === undefined ? record.upstreamRef : record.originRef,
     ),
     ...paths(record),
+    inRepository: Boolean(record.workPath),
     snapshots: record.snapshots.map((s) => publicSnapshot(record, s, storage)),
   });
   async function readRecord(projectId) {
@@ -858,9 +1013,9 @@ function createModProjectService({
     )
       throw problem("项目恢复绑定无效。", "PROJECT_RECOVERY_BLOCKED");
     const p = paths(next),
-      stage = p.workPath + ".pending-" + journal.id,
-      old = p.workPath + ".previous-" + journal.id;
+      { stage, old } = swapPaths(next, journal.id);
     await chain(p.modRoot);
+    if (next.workPath) await chain(path.dirname(p.workPath));
     const savedBytes = await optionalBytes(recordPath(projectId));
     const expectedPrevious = previous ? JSON.stringify(previous) : null;
     if (savedBytes) {
@@ -972,8 +1127,9 @@ function createModProjectService({
   async function transition(previous, record, source, expectedWork, event) {
     const p = paths(record),
       txId = randomUUID(),
-      stage = p.workPath + ".pending-" + txId;
+      { stage } = swapPaths(record, txId);
     await chain(p.modRoot, true);
+    if (record.workPath) await repositoryFolder(path.dirname(p.workPath));
     await copyTree(source, stage);
     await sanitize(stage, record.name);
     const staged = await scan(stage);
@@ -1047,6 +1203,8 @@ function createModProjectService({
       createdAt: now(),
       updatedAt: now(),
     };
+    const repository = (await readRepository()).value.root;
+    if (repository) await repositoryFolder(repository);
     const captured = await snapshot(
       record,
       absolute(input.sourcePath),
@@ -1058,6 +1216,12 @@ function createModProjectService({
     );
     record.baseSnapshotId = captured.entry.id;
     await input.checkSource?.();
+    if (repository)
+      record.workPath = await freeFolder(
+        await repositoryFolder(repository),
+        record.name,
+        "mod-" + record.id.slice(0, 8),
+      );
     return transition(null, record, captured.contentPath, null, {
       type: "created",
       snapshotId: captured.entry.id,
@@ -1328,6 +1492,47 @@ function createModProjectService({
 
   return {
     isBusy: () => busy > 0,
+    getRepository: async () => {
+      const { value } = await readRepository();
+      const stat = value.root ? await optional(value.root) : null;
+      return {
+        root: value.root,
+        available: Boolean(stat?.isDirectory() && !stat.isSymbolicLink()),
+      };
+    },
+    // Every folder that has held repository projects, newest first, for the trash.
+    repositoryRoots: async () => {
+      const { value } = await readRepository();
+      return [
+        ...new Set([
+          ...(value.root ? [value.root] : []),
+          ...value.roots.slice().reverse(),
+        ]),
+      ];
+    },
+    setRepository: (value) =>
+      serial(false, async () => {
+        const { bytes, value: current } = await readRepository();
+        const root = value === null ? null : absolute(value);
+        if (root) await assertRepositoryRoot(root);
+        const next = {
+          version: 1,
+          root,
+          roots: [
+            ...new Set([
+              ...current.roots,
+              ...(current.root ? [current.root] : []),
+              ...(root ? [root] : []),
+            ]),
+          ].slice(-20),
+        };
+        await replaceFile(
+          repositoryFile,
+          Buffer.from(JSON.stringify(next, null, 2)),
+          bytes,
+        );
+        return { root, available: Boolean(root) };
+      }),
     list: () =>
       serial(false, async () => {
         const projects = [];
@@ -1738,6 +1943,7 @@ function createModProjectService({
         );
         const metadata = clone(record);
         delete metadata.userData;
+        delete metadata.workPath;
         delete metadata.registrationText;
         metadata.retainedTrees = [];
         for (const s of record.snapshots) {
@@ -1812,8 +2018,11 @@ function createModProjectService({
         )
           throw problem("不是有效的 IRONCLAD 项目备份。");
         const userData = absolute(await getUserDataPath()),
-          original = validateRecord({ ...backup.project, userData }),
-          newId = randomUUID();
+          { workPath: _ignored, ...portable } = backup.project,
+          original = validateRecord({ ...portable, userData }),
+          newId = randomUUID(),
+          repository = (await readRepository()).value.root;
+        if (repository) await repositoryFolder(repository);
         const record = {
           ...clone(original),
           id: newId,
@@ -1847,6 +2056,12 @@ function createModProjectService({
           );
           await exclusive(path.join(target, "manifest.json"), bytes);
         }
+        if (repository)
+          record.workPath = await freeFolder(
+            await repositoryFolder(repository),
+            record.name,
+            "mod-" + newId.slice(0, 8),
+          );
         return transition(null, record, path.join(imported, "work"), null, {
           type: "imported",
           originalProjectId: original.id,
@@ -1887,6 +2102,7 @@ function createModProjectService({
         let trashId = null;
         const content = await optional(p.workPath),
           registrationFile = await optional(p.descriptorPath);
+        if (content && record.workPath) await chain(path.dirname(p.workPath));
         if (content || registrationFile) {
           const trashRoot = path.join(
             absolute(record.userData),
@@ -1898,7 +2114,9 @@ function createModProjectService({
           await fs.mkdir(directory);
           const entries = [];
           if (content) {
-            await fs.rename(p.workPath, path.join(directory, "content"));
+            // A repository on another drive than the game's user folder needs the
+            // copy-then-delete path; the trash keeps the original location.
+            await moveTree(p.workPath, path.join(directory, "content"));
             entries.push({ originalPath: p.workPath, backupName: "content" });
           }
           if (registrationFile) {
@@ -1929,6 +2147,22 @@ function createModProjectService({
               ),
             ),
           );
+        }
+        // Earlier work trees a repository project kept for its swaps go with it, as its
+        // snapshots do.
+        if (record.workPath) {
+          const control = path.join(
+            path.dirname(p.workPath),
+            CONTROL_DIR,
+            record.id,
+          );
+          try {
+            if (await optional(control)) {
+              await chain(control);
+              await fs.rm(control, { recursive: true, force: true });
+            }
+            await fs.rmdir(path.dirname(control));
+          } catch {}
         }
         // Only the project's own record directory is removed; snapshots live inside it,
         // and an exported ZIP remains the durable backup (the UI asks for one first when

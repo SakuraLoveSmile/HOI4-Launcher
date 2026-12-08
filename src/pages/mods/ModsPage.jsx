@@ -8,6 +8,7 @@ import {
   ChevronDown,
   Download,
   FolderInput,
+  GitBranch,
   GripVertical,
   Image as ImageIcon,
   LayoutList,
@@ -49,6 +50,7 @@ import Callout from "../../ui/Callout.jsx";
 import Dialog from "../../ui/Dialog.jsx";
 import Drawer from "../../ui/Drawer.jsx";
 import ImportExportDialogs from "./ImportExportDialogs.jsx";
+import AdoptDialog from "./AdoptDialog.jsx";
 import "./mods.css";
 
 // 模组管理 (docs/ui-refactor/pages/mods.md, features/mods-safety.md).
@@ -129,6 +131,7 @@ export default function ModsPage({ app }) {
   const [view, updateView] = useRememberedView("mods-page", MODS_VIEW_DEFAULTS);
   const [ioOpen, setIoOpen] = useState(false);
   const [ioMode, setIoMode] = useState(null);
+  const [adoptOpen, setAdoptOpen] = useState(false);
   const [setMenuOpen, setSetMenuOpen] = useState(false);
   const [suggestOpen, setSuggestOpen] = useState(false);
   const [suggestMode, setSuggestMode] = useState("fix");
@@ -291,6 +294,7 @@ export default function ModsPage({ app }) {
       setIoOpen(false);
       setIoMode(id);
     },
+    openAdopt: () => setAdoptOpen(true),
   };
   const ioItems = [
     {
@@ -359,6 +363,16 @@ export default function ModsPage({ app }) {
         >
           {t("找出导致崩溃的模组")}
         </Button>
+        {api.adoptMods ? (
+          <Button
+            variant="secondary"
+            icon={GitBranch}
+            disabled={isBusy || launchPending}
+            onClick={() => live.current.openAdopt()}
+          >
+            {t("收入仓库")}
+          </Button>
+        ) : null}
       </div>,
     );
     return () => setPageActions(null);
@@ -630,6 +644,9 @@ export default function ModsPage({ app }) {
 
   // ------- row renderers -------------------------------------------------------
   function sourceLabel(mod) {
+    // docs/mod-repository.md 7: where the copy that will load comes from.
+    if (mod.origin === "library") return t("下载库");
+    if (mod.projectId) return t("模组仓库");
     if (mod.source === "workshop") return "Steam";
     if (mod.source === "pdx") return t("Paradox（旧）");
     return t("本地");
@@ -1485,6 +1502,17 @@ export default function ModsPage({ app }) {
         onState={setState}
         Dialog={Dialog}
       />
+      {adoptOpen ? (
+        <AdoptDialog
+          api={api}
+          mods={modsList}
+          modOrder={modOrderIds}
+          busy={isBusy}
+          perform={perform}
+          onState={setState}
+          onClose={() => setAdoptOpen(false)}
+        />
+      ) : null}
 
       <div className="mods-order-drawer">
         <Drawer

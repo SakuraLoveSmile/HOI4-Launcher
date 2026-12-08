@@ -75,7 +75,7 @@ try {
   const navLabels = await page.locator(".shell-nav__item").allTextContents();
   check(
     navLabels.join("|") ===
-      "总览|模组管理5|DLC 管理|发现模组|战役档案|游戏统计|本地项目|设置",
+      "总览|模组管理5|DLC 管理|发现模组|战役档案|游戏统计|模组仓库|设置",
     "navigation follows the documented order and count: " + navLabels.join("|"),
   );
   check(
@@ -96,7 +96,7 @@ try {
     ["发现模组", "发现模组"],
     ["战役档案", "战役档案"],
     ["游戏统计", "游戏统计"],
-    ["本地项目", "本地项目"],
+    ["模组仓库", "模组仓库"],
     ["设置", "设置"],
     ["总览", "总览"],
   ];

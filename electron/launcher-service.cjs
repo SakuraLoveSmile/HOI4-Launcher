@@ -773,6 +773,51 @@ function createLauncherService(options = {}) {
     }
   }
 
+  // Mod repository folders (docs/mod-repository.md 6.1) whose deleted projects the
+  // trash may put back; the user directory itself is always allowed.
+  async function trashRoots() {
+    try {
+      const roots = await options.getTrashRoots?.();
+      return Array.isArray(roots) ? roots : [];
+    } catch {
+      return [];
+    }
+  }
+
+  // A Workshop-layout folder (Steam's or the download library's) as a library entry.
+  async function workshopFolderMod(itemId, contentPath, existing) {
+    const descriptorPath = path.join(contentPath, "descriptor.mod");
+    const text = await readOptional(descriptorPath);
+    if (text === null) return null;
+    const document = parseDocument(text.replace(/^\uFEFF/, ""));
+    const list = (key) =>
+      Array.isArray(document.get(key))
+        ? document.get(key).filter((value) => !["{", "}", "="].includes(value))
+        : [];
+    const field = (key) =>
+      typeof document.get(key) === "string" ? document.get(key) : "";
+    return {
+      id: "workshop:" + itemId,
+      name: field("name") || "Workshop " + itemId,
+      source: "workshop",
+      descriptorPath,
+      contentPath,
+      supportedVersion: field("supported_version"),
+      tags: list("tags"),
+      replacePaths: Array.isArray(document.get("replace_path"))
+        ? document.get("replace_path")
+        : [],
+      dependencies: list("dependencies"),
+      remoteId: itemId,
+      version: field("version"),
+      picture: field("picture"),
+      available: true,
+      workshopId: itemId,
+      descriptorText: text,
+      managedDescriptorPath: existing?.managedDescriptorPath,
+    };
+  }
+
   async function scanMods(warnings, { includeProjects = true } = {}) {
     const found = new Map();
     const references =
@@ -962,60 +1007,74 @@ function createLauncherService(options = {}) {
           if (existing?.available && !existing.managedDescriptorPath)
             return null;
           const contentPath = path.join(workshopDirectory, item.name);
-          const descriptorPath = path.join(contentPath, "descriptor.mod");
           try {
-            const text = await readOptional(descriptorPath);
-            if (text === null) return null;
-            const document = parseDocument(text.replace(/^\uFEFF/, ""));
-            return {
-              id,
-              mod: {
-                id,
-                name:
-                  typeof document.get("name") === "string"
-                    ? document.get("name")
-                    : "Workshop " + item.name,
-                source: "workshop",
-                descriptorPath,
-                contentPath,
-                supportedVersion:
-                  typeof document.get("supported_version") === "string"
-                    ? document.get("supported_version")
-                    : "",
-                tags: Array.isArray(document.get("tags"))
-                  ? document
-                      .get("tags")
-                      .filter((tag) => !["{", "}", "="].includes(tag))
-                  : [],
-                replacePaths: Array.isArray(document.get("replace_path"))
-                  ? document.get("replace_path")
-                  : [],
-                dependencies: Array.isArray(document.get("dependencies"))
-                  ? document
-                      .get("dependencies")
-                      .filter((value) => !["{", "}", "="].includes(value))
-                  : [],
-                remoteId: item.name,
-                version:
-                  typeof document.get("version") === "string"
-                    ? document.get("version")
-                    : "",
-                picture:
-                  typeof document.get("picture") === "string"
-                    ? document.get("picture")
-                    : "",
-                available: true,
-                workshopId: item.name,
-                descriptorText: text,
-                managedDescriptorPath: existing?.managedDescriptorPath,
-              },
-            };
+            const mod = await workshopFolderMod(item.name, contentPath, existing);
+            return mod ? { id, mod } : null;
           } catch {
             return { warning: "无法读取创意工坊模组：" + item.name };
           }
         },
       );
       // Apply in directory order; identifier collisions keep the later descriptor.
+      for (const candidate of scanned) {
+        if (!candidate) continue;
+        if (candidate.warning) {
+          warnings.push(candidate.warning);
+          continue;
+        }
+        found.set(candidate.id, candidate.mod);
+      }
+    }
+    // The launcher's own download library (docs/mod-repository.md 5.3) has the same
+    // layout as a Workshop folder. Its copy wins over Steam's: the user fetched it in
+    // the launcher on purpose. A descriptor the user wrote for some other folder
+    // keeps its place, as it does against Steam's folder.
+    const library = options.getDownloadLibrary
+      ? await Promise.resolve()
+          .then(() => options.getDownloadLibrary())
+          .catch(() => null)
+      : null;
+    if (library?.contentRoot) {
+      let items = [];
+      try {
+        items = await fs.readdir(library.contentRoot, { withFileTypes: true });
+      } catch (error) {
+        if (error.code !== "ENOENT") warnings.push("无法读取下载库目录。");
+      }
+      const scanned = await mapLimit(
+        items.filter(
+          (entry) => entry.isDirectory() && /^\d+$/.test(entry.name),
+        ),
+        MOD_SCAN_CONCURRENCY,
+        async (item) => {
+          const id = "workshop:" + item.name;
+          const existing = found.get(id);
+          const steamCopy =
+            !!existing &&
+            /\/workshop\/content\/394360\/\d+$/i.test(
+              forward(path.resolve(existing.contentPath || "")),
+            );
+          if (
+            existing?.available &&
+            existing.localDescriptor &&
+            !existing.managedDescriptorPath &&
+            !steamCopy
+          )
+            return null;
+          try {
+            const mod = await workshopFolderMod(
+              item.name,
+              path.join(library.contentRoot, item.name),
+              existing,
+            );
+            return mod
+              ? { id, mod: { ...mod, origin: "library", steamCopy: steamCopy && !!existing.available } }
+              : null;
+          } catch {
+            return { warning: "无法读取下载库里的模组：" + item.name };
+          }
+        },
+      );
       for (const candidate of scanned) {
         if (!candidate) continue;
         if (candidate.warning) {
@@ -2234,7 +2293,7 @@ function createLauncherService(options = {}) {
       serialized(async () => {
         await loadSettings();
         await resolveUserData();
-        return modRemoval.listTrash({ userData });
+        return modRemoval.listTrash({ userData, roots: await trashRoots() });
       }),
     restoreModTrash: (id) =>
       serialized(async () => {
@@ -2243,7 +2302,11 @@ function createLauncherService(options = {}) {
         await resolveUserData();
         if ((await readLaunchStatus()).running)
           throw new Error("请先退出游戏，再恢复已删除的模组。");
-        const result = await modRemoval.restoreTrash({ userData, id });
+        const result = await modRemoval.restoreTrash({
+          userData,
+          id,
+          roots: await trashRoots(),
+        });
         return { ...result, state: await state() };
       }),
     deleteModTrash: (id) =>

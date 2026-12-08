@@ -21,7 +21,7 @@ export const navGroups = [
   [
     { id: "campaigns", label: "战役档案", icon: FileText },
     { id: "performance", label: "游戏统计", icon: Activity },
-    { id: "projects", label: "本地项目", icon: Folder },
+    { id: "projects", label: "模组仓库", icon: Folder },
   ],
   [{ id: "settings", label: "设置", icon: Settings2 }],
 ];

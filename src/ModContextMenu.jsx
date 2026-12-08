@@ -2,6 +2,7 @@ import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   Copy,
   ExternalLink,
+  FolderInput,
   FolderOpen,
   GitBranch,
   Languages,
@@ -12,6 +13,11 @@ import {
   Trash2,
 } from "lucide-react";
 import { useI18n } from "./i18n.jsx";
+import {
+  adoptable,
+  adoptIntoRepository,
+  adoptionSummary,
+} from "./repository-actions.mjs";
 import "./mod-context-menu.css";
 
 export default function ModContextMenu({
@@ -26,7 +32,7 @@ export default function ModContextMenu({
   onRemoveMember,
   onCreateProject,
 }) {
-  const { t } = useI18n();
+  const { t, message } = useI18n();
   const menu = useRef(null);
   const nameInput = useRef(null);
   const previousFocus = useRef(document.activeElement);
@@ -345,6 +351,19 @@ export default function ModContextMenu({
           /^local:ironclad_project_/.test(mod.id) ||
           !api.createModProject ||
           !onCreateProject,
+      )}
+      {item(
+        FolderInput,
+        "收入仓库",
+        () =>
+          action(
+            () => adoptIntoRepository(api, [mod.id]),
+            (result) => adoptionSummary(t, message, result),
+          ),
+        running ||
+          mod.source === "pdx" ||
+          !adoptable(mod) ||
+          !api.adoptMods,
       )}
       <div role="separator" />
       {item(

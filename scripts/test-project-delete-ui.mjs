@@ -166,7 +166,7 @@ async function main() {
   await page.goto(origin);
   await page.waitForSelector("main", { timeout: 60000 });
   await page
-    .getByRole("button", { name: /本地项目/ })
+    .getByRole("button", { name: "模组仓库", exact: true })
     .first()
     .click();
   await page.locator(".project-item").first().click();

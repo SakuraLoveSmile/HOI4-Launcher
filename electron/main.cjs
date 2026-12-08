@@ -7,6 +7,7 @@ const {
   shell,
   safeStorage,
   screen,
+  session,
   utilityProcess,
   // Desktop integration (contract 13): inert off Windows, so importing them is safe.
   Tray,
@@ -34,6 +35,8 @@ const { createModCoverageService } = require("./mod-coverage.cjs");
 const { createDisplayService } = require("./display-service.cjs");
 const { createNewsService } = require("./news-service.cjs");
 const { createSteamWorkerClient } = require("./steam-worker-client.cjs");
+const { createWorkshopDirectClient } = require("./workshop-direct-client.cjs");
+const { createWorkshopDirectService } = require("./workshop-direct.cjs");
 const { createSteamMissingService } = require("./steam-missing.cjs");
 const { createModProjectService } = require("./mod-projects.cjs");
 const { createModProjectUpstream } = require("./mod-project-upstream.cjs");
@@ -123,6 +126,8 @@ if (!app.requestSingleInstanceLock()) {
         });
     });
     let modProjects, projectUpstream, playsetSnapshots, modCoverage;
+    // Created with the Steam handlers below; the scan asks it lazily.
+    let workshopDirect;
     service = createLauncherService({
       settingsPath: path.join(app.getPath("userData"), "settings.json"),
       documentsPath: app.getPath("documents"),
@@ -131,6 +136,11 @@ if (!app.requestSingleInstanceLock()) {
       systemLanguage: () => app.getLocale(),
       getModProjects: async () =>
         modProjects ? (await modProjects.list()).projects : [],
+      // docs/mod-repository.md 5.3: the download library is one more Workshop root.
+      getDownloadLibrary: () => workshopDirect?.getLibrary() ?? null,
+      // 6.1: deleted repository projects can go back to their repository folder.
+      getTrashRoots: async () =>
+        modProjects ? modProjects.repositoryRoots() : [],
       resolveProjectVersion: (id, version) =>
         modProjects.resolveVersion(id, version),
       // Contract 7.5: a plain launch belongs to the campaign whose save changed while
@@ -355,6 +365,8 @@ if (!app.requestSingleInstanceLock()) {
             const { jumpListWaitState } = await import(
               "../src/workshop-wait.mjs"
             );
+            // Items served from the download library do not wait for Steam.
+            const library = await workshopDirect?.getLibrary().catch(() => null);
             if (
               jumpListWaitState({
                 enabled:
@@ -362,6 +374,9 @@ if (!app.requestSingleInstanceLock()) {
                   false,
                 playset,
                 steamState,
+                skip: [...(library?.items?.keys() || [])].map(
+                  (itemId) => "workshop:" + itemId,
+                ),
               }).waiting
             ) {
               desktopIntegration.showWindow(true);
@@ -411,6 +426,7 @@ if (!app.requestSingleInstanceLock()) {
       "window:close",
       "mods:thumbnail",
       "steam:state",
+      "direct:state",
       "steam-missing:state",
       "publish:status",
       "campaigns:state",
@@ -423,6 +439,7 @@ if (!app.requestSingleInstanceLock()) {
       "performance:compare",
       "projects:get-mod-projects",
       "projects:get-mod-project-upstream",
+      "projects:get-mod-repository",
       "news:state",
       "system:displays",
     ]);
@@ -523,6 +540,8 @@ if (!app.requestSingleInstanceLock()) {
       storageIdle();
       if (publisher.isPublishing())
         throw new Error("请先完成模组操作，再安装启动器更新。");
+      if (workshopDirect?.isBusy())
+        throw new Error("请等待启动器下载完成或取消下载，再安装启动器更新。");
       if (launching || (await service.getLaunchStatus()).running)
         throw new Error("请先退出游戏，再安装启动器更新。");
     }
@@ -862,6 +881,72 @@ if (!app.requestSingleInstanceLock()) {
       return steam.disconnect();
     });
     handle("steam:browse", (options) => steam.call("browse", options));
+    // Launcher download (docs/mod-repository.md): the user's own Steam account,
+    // no Steam client; items land in a separate, read-only download library.
+    workshopDirect = createWorkshopDirectService({
+      storageDirectory: path.join(app.getPath("userData"), "workshop-direct"),
+      defaultLibraryRoot: path.join(app.getPath("userData"), "workshop-library"),
+      createClient: (hooks) =>
+        createWorkshopDirectClient({
+          fork: (...args) => utilityProcess.fork(...args),
+          scriptPath: path.join(__dirname, "workshop-direct-worker.cjs"),
+          ...hooks,
+        }),
+      safeStorage,
+      resolveSystemProxy: (url) => session.defaultSession.resolveProxy(url),
+      isGameRunning: async () =>
+        launching || (await service.getLaunchStatus()).running,
+      // Library folders are read by snapshots, coverage and project copies. A project
+      // upstream fetch waits for its own library download (6.4), so only its copy
+      // step blocks a swap.
+      assertReplaceAllowed: () => {
+        storageIdle({ skipProjects: true });
+        if (modProjects?.isBusy() || projectUpstream?.isCapturing())
+          throw new Error("本地项目正在处理文件或获取上游更新，请等待完成。");
+      },
+      reservedRoots: async () => {
+        const repository = await modProjects?.getRepository().catch(() => null);
+        return repository?.root ? [repository.root] : [];
+      },
+    });
+    app.once("will-quit", () => workshopDirect.dispose());
+    handle("direct:state", () => workshopDirect.getState());
+    handle("direct:probe", (options) =>
+      workshopDirect.probeNetwork({ force: options?.force === true }),
+    );
+    handle("direct:login", (input) => workshopDirect.startLogin(input));
+    handle("direct:login-code", (code) => workshopDirect.submitLoginCode(code));
+    handle("direct:login-cancel", () => workshopDirect.cancelLogin());
+    handle("direct:logout", () => workshopDirect.logout());
+    handle("direct:lookup", (text) => workshopDirect.lookup(text));
+    handle("direct:download", (ids, options) =>
+      workshopDirect.download(ids, { force: options?.force === true }),
+    );
+    handle("direct:cancel", (jobId) => workshopDirect.cancelJob(jobId));
+    handle("direct:clear-jobs", () => workshopDirect.clearJobs());
+    handle("direct:check-updates", () => workshopDirect.checkUpdates());
+    handle("direct:remove", (ids) => workshopDirect.remove(ids));
+    handle("direct:settings", (input) => workshopDirect.setSettings(input));
+    handle("direct:choose-library", async () => {
+      const result = await dialog.showOpenDialog(mainWindow, {
+        title: t("选择下载库位置"),
+        properties: ["openDirectory", "createDirectory"],
+      });
+      if (result.canceled || !result.filePaths[0]) return null;
+      return workshopDirect.setLibraryRoot(result.filePaths[0]);
+    });
+    handle("direct:reset-library", () => workshopDirect.setLibraryRoot(null));
+    handle("direct:open", async (id) => {
+      const { contentRoot } = await workshopDirect.getLibrary();
+      let target = path.dirname(contentRoot);
+      if (id === undefined || id === null) await fs.mkdir(target, { recursive: true });
+      else if (typeof id === "string" && /^\d{1,20}$/.test(id))
+        target = path.join(contentRoot, id);
+      else throw new Error("工坊物品 ID 无效。");
+      const error = await shell.openPath(target);
+      if (error) throw new Error(error);
+      return true;
+    });
     for (const method of ["subscribe", "unsubscribe", "download"])
       handle(`steam:${method}`, async (id) => {
         storageIdle();
@@ -940,6 +1025,11 @@ if (!app.requestSingleInstanceLock()) {
         throw new Error("Paradox 模组只读保留，不再支持更新。");
       if (mod.source !== "workshop" || mod.projectId)
         throw new Error("本地模组没有可请求的在线更新。");
+      // Download-library copies update through the launcher, not the Steam client.
+      if (mod.origin === "library") {
+        const direct = await workshopDirect.download([mod.remoteId]);
+        return { state: await service.getState(), direct };
+      }
       return maintainFiles(async () => {
         await contextMod(id, current);
         if (launching || (await service.getLaunchStatus()).running)
@@ -964,6 +1054,13 @@ if (!app.requestSingleInstanceLock()) {
       // Contract 16.3: installed Paradox mods stay where they are; no uninstall path.
       if (mod.source === "pdx")
         throw new Error("Paradox 模组只读保留，需要时请到模组目录手动删除。");
+      if (mod.origin === "library") {
+        // The library checks the game and other file work itself.
+        await workshopDirect.remove([mod.remoteId]);
+        // Steam's copy, if any, takes over; otherwise playsets drop the entry.
+        if (mod.steamCopy) return { state: await service.getState() };
+        return { state: await service.forgetMod(id, current.paths.userData) };
+      }
       return maintainFiles(async () => {
         await contextMod(id, current);
         if (launching || (await service.getLaunchStatus()).running)
@@ -984,6 +1081,11 @@ if (!app.requestSingleInstanceLock()) {
       },
       isGameRunning: async () =>
         launching || (await service.getLaunchStatus()).running,
+      // The repository may not overlap the launcher download library.
+      reservedRoots: async () => {
+        const library = await workshopDirect.getLibrary().catch(() => null);
+        return library?.contentRoot ? [path.dirname(library.contentRoot)] : [];
+      },
     });
     playsetSnapshots = createPlaysetSnapshotService({
       storageDirectory: path.join(app.getPath("userData"), "playset-snapshots"),
@@ -1027,6 +1129,8 @@ if (!app.requestSingleInstanceLock()) {
       projects: modProjects,
       getLauncherState: () => service.getSourceState(),
       steam,
+      // 6.4: author updates come through the download library, no Steam client.
+      library: workshopDirect,
       isGameRunning: async () =>
         launching || (await service.getLaunchStatus()).running,
       assertOperationAllowed: () => {
@@ -1060,6 +1164,13 @@ if (!app.requestSingleInstanceLock()) {
           isGameRunning: async () => (await service.getLaunchStatus()).running,
         });
         return result.canceled ? null : result.filePaths[0];
+      },
+      chooseDirectory: async () => {
+        const result = await dialog.showOpenDialog(mainWindow, {
+          title: t("选择模组仓库位置"),
+          properties: ["openDirectory", "createDirectory"],
+        });
+        return result.canceled ? null : result.filePaths[0] || null;
       },
       chooseSave: async () => {
         const result = await dialog.showSaveDialog(mainWindow, {

@@ -19,6 +19,8 @@ const ACTION_KEYS = [
   [/^coverage/, "coverage"],
   [/^snapshot/, "snapshots"],
   [/^steam/, "steam"],
+  // Launcher download (docs/mod-repository.md): its own queue, apart from Steam's.
+  [/^direct/, "direct"],
   [/^campaign/, "campaign"],
   [/^project/, "project"],
   [/^mod/, "playset"],

@@ -64,7 +64,7 @@
     "scenario": "default",
     "steps": [
       {
-        "click": "本地项目"
+        "click": "模组仓库"
       }
     ],
     "reference": "Unchanged"

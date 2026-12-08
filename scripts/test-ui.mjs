@@ -758,8 +758,8 @@ try {
     "enabled missing imported mod blocks launch",
   );
   check(errors.length === 0, `no browser runtime errors: ${errors.join("; ")}`);
-  // Creating a local mod moved to the local projects page (other-pages.md 4).
-  await page.getByRole("button", { name: "本地项目", exact: true }).click();
+  // Creating a local mod moved to the mod repository page (other-pages.md 4).
+  await page.getByRole("button", { name: "模组仓库", exact: true }).click();
   await page.getByRole("button", { name: "创建本地模组", exact: true }).click();
   await page.getByLabel("模组名称", { exact: true }).fill("My first mod");
   // The backend rejects path separators, reserved names and trailing dots/spaces.

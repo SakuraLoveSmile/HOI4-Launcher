@@ -14,8 +14,8 @@ import "./settings.css";
 const GROUPS = [
   ["general", "常规", "语言、启动偏好", Settings2],
   ["game", "游戏", "安装目录、版本隔离、游戏内设置", Gamepad2],
-  ["steam", "Steam", "客户端连接、创意工坊", User],
-  ["storage", "存储", "本地资料与目录", HardDrive],
+  ["steam", "Steam", "客户端连接、创意工坊、启动器下载", User],
+  ["storage", "存储", "本地资料、模组仓库与下载库", HardDrive],
   ["maintenance", "维护", "更新、缓存、诊断", Wrench],
 ];
 

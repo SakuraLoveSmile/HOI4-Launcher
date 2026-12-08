@@ -1,0 +1,180 @@
+/* 发现模组 · 启动器下载 (docs/mod-repository.md 7). Shared surfaces come from the
+   global theme; this file only lays the panel out. */
+.direct-panel {
+  margin: 0 0 16px;
+  padding: 0;
+  overflow: hidden;
+}
+.direct-panel__toggle {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 12px 16px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.direct-panel__toggle:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: -2px;
+}
+.direct-panel__title {
+  font-size: 15px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.direct-panel__summary {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.direct-panel__toggle svg {
+  flex: none;
+  transition: transform 0.15s ease;
+}
+.direct-panel__toggle svg.is-open {
+  transform: rotate(180deg);
+}
+.direct-panel__body {
+  display: grid;
+  gap: 14px;
+  padding: 0 16px 16px;
+  border-top: 1px solid var(--line);
+}
+.direct-panel__body > .section-description:first-child {
+  margin-top: 12px;
+}
+.direct-account {
+  display: grid;
+  gap: 8px;
+}
+.direct-account__line,
+.direct-section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.direct-account__line > span:first-child {
+  flex: 1;
+  min-width: 0;
+}
+.direct-account__actions,
+.direct-section-actions,
+.direct-row__actions,
+.direct-form__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.direct-section-actions {
+  margin-left: auto;
+}
+.direct-section-head h3 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+.direct-form {
+  display: grid;
+  gap: 8px;
+  max-width: 420px;
+}
+.direct-form label {
+  display: grid;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.direct-form input {
+  min-height: 30px;
+}
+.direct-login {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+}
+.direct-login p {
+  margin: 0;
+}
+.direct-qr {
+  width: 176px;
+  height: 176px;
+  border-radius: 6px;
+}
+.direct-lookup {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 4px 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+}
+.direct-lookup input {
+  flex: 1;
+  min-width: 0;
+  min-height: 34px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+}
+.direct-lookup input:focus {
+  outline: none;
+}
+.direct-lookup:focus-within {
+  border-color: var(--gold);
+}
+.direct-results ul,
+.direct-jobs ul,
+.direct-library ul {
+  display: grid;
+  gap: 2px;
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.direct-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 8px;
+  border-radius: 6px;
+}
+.direct-row:hover {
+  background: color-mix(in srgb, var(--text) 4%, transparent);
+}
+.direct-row.is-child {
+  padding-left: 24px;
+}
+.direct-row__main {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  min-width: 0;
+}
+.direct-row__main .ui-progress {
+  flex-basis: 100%;
+}
+.direct-row__title {
+  min-width: 0;
+  overflow: hidden;
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.direct-row__meta {
+  color: var(--muted);
+  font-size: 12px;
+}
+.direct-row__meta.is-bad {
+  color: var(--bad, #e07a6e);
+}

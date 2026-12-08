@@ -91,6 +91,72 @@ async function chain(io, directory) {
   return entries;
 }
 
+// Folders outside the user directory whose content the trash may put back: the
+// mod repository (docs/mod-repository.md 6.1), where projects can live.
+function extraRoots(roots) {
+  if (!Array.isArray(roots)) return [];
+  const result = [];
+  for (const value of roots.slice(0, 50)) {
+    try {
+      const root = absolute(value);
+      if (path.parse(root).root !== root) result.push(root);
+    } catch {}
+  }
+  return result;
+}
+
+// What a tree holds, by relative path and size, for comparing a copy.
+async function treeListing(io, target) {
+  const stat = await io.lstat(target);
+  if (!stat.isDirectory()) return [["", stat.isFile() ? stat.size : "other"]];
+  const result = [];
+  const walk = async (directory, prefix) => {
+    const entries = (await io.readdir(directory, { withFileTypes: true })).sort(
+      (a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0),
+    );
+    for (const entry of entries) {
+      const filename = path.join(directory, entry.name);
+      const name = prefix + entry.name;
+      if (entry.isDirectory()) {
+        result.push([name, "directory"]);
+        await walk(filename, name + "/");
+      } else
+        result.push([
+          name,
+          entry.isFile() ? (await io.lstat(filename)).size : "other",
+        ]);
+    }
+  };
+  await walk(target, "");
+  return result;
+}
+
+// Puts a trash entry back. Across drives (EXDEV) it copies, compares the two trees
+// and only then deletes the trash copy; a mismatch leaves the trash as it was.
+async function moveBack(io, source, destination) {
+  try {
+    await io.rename(source, destination);
+    return;
+  } catch (error) {
+    if (error?.code !== "EXDEV") throw error;
+  }
+  await io.cp(source, destination, {
+    recursive: true,
+    errorOnExist: true,
+    force: false,
+    preserveTimestamps: true,
+  });
+  const [before, after] = await Promise.all([
+    treeListing(io, source),
+    treeListing(io, destination),
+  ]);
+  if (JSON.stringify(before) !== JSON.stringify(after)) {
+    await io.rm(destination, { recursive: true, force: true }).catch(() => {});
+    throw new Error("跨盘恢复时复制结果不一致，回收项保持原样。");
+  }
+  await io.rm(source, { recursive: true, force: true });
+}
+
 async function anchors(io, entries) {
   for (const entry of entries) {
     const current = await io.lstat(entry.path);
@@ -250,9 +316,10 @@ async function canRemoveLocalMod(input = {}) {
 // cheap to offer.
 const MAX_TRASH_ENTRIES = 500;
 
-async function listTrash({ userData, fileOps } = {}) {
+async function listTrash({ userData, roots = [], fileOps } = {}) {
   const io = { ...fs, ...fileOps };
   const root = absolute(userData);
+  const allowed = [root, ...extraRoots(roots)];
   const trash = path.join(root, TRASH_DIRECTORY);
   const stat = await optional(io, trash);
   if (!stat || !stat.isDirectory()) return [];
@@ -275,14 +342,14 @@ async function listTrash({ userData, fileOps } = {}) {
       )
         throw new Error();
       // Only offer an undo when every recorded original path is still inside the
-      // user directory and free.
+      // user directory (or the mod repository) and free.
       const targets = [];
       for (const item of manifest.entries) {
         if (
           !object(item) ||
           typeof item.originalPath !== "string" ||
           typeof item.backupName !== "string" ||
-          !inside(root, item.originalPath) ||
+          !allowed.some((base) => inside(base, item.originalPath)) ||
           !inside(directory, path.join(directory, item.backupName))
         )
           throw new Error();
@@ -301,7 +368,9 @@ async function listTrash({ userData, fileOps } = {}) {
         modId: typeof manifest.modId === "string" ? manifest.modId : null,
         modName: typeof manifest.modName === "string" ? manifest.modName : null,
         locations: targets.map((target) =>
-          path.relative(root, target.originalPath).replace(/\\/g, "/"),
+          inside(root, target.originalPath)
+            ? path.relative(root, target.originalPath).replace(/\\/g, "/")
+            : target.originalPath,
         ),
         restorable: true,
       });
@@ -321,9 +390,10 @@ async function listTrash({ userData, fileOps } = {}) {
   return items.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 }
 
-async function restoreTrash({ userData, id, fileOps } = {}) {
+async function restoreTrash({ userData, id, roots = [], fileOps } = {}) {
   const io = { ...fs, ...fileOps };
   const root = absolute(userData);
+  const allowed = [root, ...extraRoots(roots)];
   if (typeof id !== "string" || !/^[0-9a-f-]{36}$/i.test(id))
     throw new Error("回收项标识无效。");
   const trash = path.join(root, TRASH_DIRECTORY);
@@ -354,7 +424,7 @@ async function restoreTrash({ userData, id, fileOps } = {}) {
       !object(item) ||
       typeof item.originalPath !== "string" ||
       typeof item.backupName !== "string" ||
-      !inside(root, item.originalPath) ||
+      !allowed.some((base) => inside(base, item.originalPath)) ||
       !inside(directory, path.join(directory, item.backupName))
     )
       throw new Error("回收项位置无效，未恢复任何文件。");
@@ -367,7 +437,7 @@ async function restoreTrash({ userData, id, fileOps } = {}) {
   const restored = [];
   for (const item of plan) {
     await io.mkdir(path.dirname(item.originalPath), { recursive: true });
-    await io.rename(path.join(directory, item.backupName), item.originalPath);
+    await moveBack(io, path.join(directory, item.backupName), item.originalPath);
     restored.push(item.originalPath);
   }
   // The directory now holds only the manifest; remove it so the listing stays honest.

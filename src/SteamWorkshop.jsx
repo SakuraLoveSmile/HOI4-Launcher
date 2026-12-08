@@ -278,7 +278,11 @@ export default function SteamWorkshop({
     });
   }
   // discover.md 2.1: the title row carries the source subtitle, the connection state
-  // and the plain "open in browser" action.
+  // and the plain "open in browser" action. perform() is a new function on every App
+  // render and this effect itself re-renders App, so the buttons reach it through a
+  // ref; with perform in the dependencies the page re-rendered without end.
+  const live = useRef(null);
+  live.current = { connect, perform };
   useEffect(() => {
     if (!setPageActions) return;
     setPageActions(
@@ -296,7 +300,7 @@ export default function SteamWorkshop({
           type="button"
           className="ui-btn ui-btn--sm"
           disabled={busy}
-          onClick={connect}
+          onClick={() => live.current.connect()}
         >
           {steam.connected ? <Unplug size={14} /> : <Plug size={14} />}
           {t(steam.connected ? "断开连接" : "连接 Steam")}
@@ -305,7 +309,9 @@ export default function SteamWorkshop({
           type="button"
           className="ui-btn ui-btn--sm"
           disabled={busy}
-          onClick={() => perform("open", () => api.openLink("workshop"))}
+          onClick={() =>
+            live.current.perform("open", () => api.openLink("workshop"))
+          }
         >
           <ExternalLink size={14} />
           {t("在浏览器中打开")}
@@ -313,15 +319,7 @@ export default function SteamWorkshop({
       </>,
     );
     return () => setPageActions(null);
-  }, [
-    busy,
-    locale,
-    perform,
-    setPageActions,
-    steam.account,
-    steam.connected,
-    t,
-  ]);
+  }, [api, busy, locale, setPageActions, steam.account, steam.connected, t]);
 
   // Contract 15.3: a subscription made inside IRONCLAD joins the end of the current
   // playset when the preference is on. Undo only removes that addition; the Steam

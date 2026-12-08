@@ -163,7 +163,7 @@ app
     );
     checks.push("native IPC checkpoint and playset pin survive serialization");
     await evalJS(
-      'Array.from(document.querySelectorAll("button")).find(b=>b.textContent.trim()==="本地项目").click()',
+      'Array.from(document.querySelectorAll("button")).find(b=>b.textContent.trim()==="模组仓库").click()',
     );
     const deadline = Date.now() + 10000;
     while (

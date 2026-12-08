@@ -92,6 +92,8 @@ export default function ModProjects({
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(0);
   const [group, setGroup] = useState("all");
+  // docs/mod-repository.md 6.1: the folder new projects are created in.
+  const [repository, setRepository] = useState(null);
   // The upstream poll runs on a delay that depends on whether a job is active,
   // and its effect must not re-subscribe on every job update, so read the job
   // from a ref.
@@ -128,7 +130,25 @@ export default function ModProjects({
     onCreationRequestHandled?.();
   }, [creationRequest, onCreationRequestHandled]);
 
+  async function loadRepository() {
+    if (!api.getModRepository) return;
+    try {
+      setRepository(await api.getModRepository());
+    } catch {
+      // The bar keeps its last value; the actions report their own errors.
+    }
+  }
+  async function chooseRepository() {
+    const result = await perform(
+      "mod-project",
+      () => api.chooseModRepository(),
+      (value) =>
+        value && "模组仓库位置已更新。已有的模组留在原来的文件夹，之后收入的模组放到新位置。",
+    );
+    if (result) setRepository(result);
+  }
   async function reload(id = selected) {
+    loadRepository();
     const result = await api.getModProjects();
     setProjects(result.projects);
     if (id) setDetail(await api.inspectModProject(id));
@@ -146,6 +166,16 @@ export default function ModProjects({
       return result;
     });
   }
+  useEffect(() => {
+    let alive = true;
+    api
+      .getModRepository?.()
+      .then((value) => alive && setRepository(value))
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [api]);
   useEffect(() => {
     let alive = true;
     if (!api.getModProjects) {
@@ -303,7 +333,7 @@ export default function ModProjects({
       <div className="section-heading">
         <div>
           <h2>
-            <GitBranch size={20} /> {t("本地项目")}
+            <GitBranch size={20} /> {t("模组仓库")}
           </h2>
           <p className="section-description">
             {t("保留自己的改动，选择吸收作者更新。")}
@@ -334,6 +364,54 @@ export default function ModProjects({
           </button>
         </div>
       </div>
+      {repository && (
+        <div
+          className={`project-repository${repository.root && !repository.available ? " warning" : ""}`}
+          data-testid="project-repository"
+        >
+          <FolderOpen size={17} aria-hidden="true" />
+          <div className="project-repository__text">
+            <strong>{t("仓库位置")}</strong>
+            {repository.root ? (
+              <span translate="no" title={repository.root}>
+                {repository.root}
+              </span>
+            ) : (
+              <span>
+                {t(
+                  "还没有选择。选好后，每个收入仓库的模组各占一个子文件夹，可以直接用编辑器或 Git 修改。",
+                )}
+              </span>
+            )}
+            {repository.root && !repository.available && (
+              <span role="alert">
+                {t("找不到这个文件夹。重新连接它所在的磁盘，或者另选位置。")}
+              </span>
+            )}
+          </div>
+          <div className="button-row">
+            {repository.root && repository.available && (
+              <button
+                className="button subtle"
+                disabled={busy}
+                onClick={() =>
+                  perform("mod-project", () => api.openModRepository(), null)
+                }
+              >
+                <FolderOpen size={15} />
+                {t("打开文件夹")}
+              </button>
+            )}
+            <button
+              className="button subtle"
+              disabled={locked}
+              onClick={chooseRepository}
+            >
+              {repository.root ? t("更改位置") : t("选择位置")}
+            </button>
+          </div>
+        </div>
+      )}
       {loadError && (
         <p role="alert" className="project-notice warning">
           {message(loadError)}
@@ -589,7 +667,7 @@ export default function ModProjects({
                   {project.upstreamRef?.provider === "workshop" && (
                     <p className="section-description">
                       {t(
-                        "请先在 Steam 工坊页面连接客户端。停止获取不会撤销 Steam 已接受的下载。",
+                        "获取候选会先把作者的最新版下载到启动器下载库，需要在“发现模组 · 启动器下载”登录 Steam 账号；没有登录时改用已连接的 Steam 客户端。",
                       )}
                     </p>
                   )}
